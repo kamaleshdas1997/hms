@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { NoAccess, Shell } from "@/components/shell";
+import { Empty } from "@/components/state";
 import { requireActor } from "@/server/request";
 import { listManagers } from "@/server/staff";
 import { formatDate } from "@/shared/format";
@@ -18,7 +19,7 @@ export default async function ManagersPage() {
     <Shell actor={actor}>
       <h1>Managers</h1>
       {managers.length === 0 ? (
-        <p className="empty">No managers yet.</p>
+        <Empty>No managers yet.</Empty>
       ) : (
         <ul className="list">
           {managers.map((m) => (

@@ -29,4 +29,8 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
-export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"] };
+// Files that are the same for everyone skip the login check, so that they also load
+// when the person is offline or logged out.
+export const config = {
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|sw.js|manifest.webmanifest|icons/|offline).*)"],
+};

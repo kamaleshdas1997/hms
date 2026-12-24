@@ -1,7 +1,5 @@
-export default function Loading() {
-  return (
-    <main className="narrow" role="status">
-      Loading…
-    </main>
-  );
+import { Loading } from "@/components/state";
+
+export default function LoadingPage() {
+  return <Loading />;
 }

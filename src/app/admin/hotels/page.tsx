@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { NoAccess, Shell } from "@/components/shell";
+import { Empty } from "@/components/state";
 import { listHotels } from "@/server/hotels";
 import { requireActor } from "@/server/request";
 import { formatDate } from "@/shared/format";
@@ -18,7 +19,7 @@ export default async function HotelsPage() {
         <Link href="/admin/hotels/new" className="button">Add a hotel</Link>
       </div>
       {hotels.length === 0 ? (
-        <p className="empty">No hotels yet. Add the first one to give its owner a login.</p>
+        <Empty>No hotels yet. Add the first one to give its owner a login.</Empty>
       ) : (
         <ul className="list">
           {hotels.map((h) => (
