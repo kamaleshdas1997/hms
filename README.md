@@ -2,7 +2,7 @@
 
 An internal app for running hotels: rooms, bookings, guests, payments, GST bills and reports. It has three roles: super user (app owner), hotel owner and manager. It is not a public booking site.
 
-**Status:** planning is done and building has started. Login, hotel onboarding, managers and manager permissions work. Deployment applies once [#57](https://github.com/kamaleshdas1997/hms/issues/57) is merged.
+**Status:** planning is done and building has started. Login, password reset, hotel onboarding, managers and manager permissions work. Deployment applies once [#57](https://github.com/kamaleshdas1997/hms/issues/57) is merged.
 
 ## Documents
 
@@ -57,7 +57,7 @@ The last command but one prints a temporary password, which you replace at your 
 | `npm test` | Tests roles, the forced password change, isolation between hotels and the audit log |
 | `npm run test:e2e` | Builds the app and tests it in a browser, on desktop and phone sizes. Run `npx playwright install chromium` once first. |
 | `npm run lint`, `npm run typecheck` | Checks the code |
-| `npm run user:reset-password -- person@example.com` | Gives someone a new temporary password, until reset by email exists ([#5](https://github.com/kamaleshdas1997/hms/issues/5)) |
+| `npm run user:reset-password -- person@example.com` | Gives someone a new temporary password, for when they cannot use the reset link |
 
 Tests need the local Supabase to be running. They use databases of their own (`hms_test` and `hms_e2e`), so your development data is safe. They do leave test logins ending in `@example.com` in the local Supabase Auth.
 
@@ -94,6 +94,10 @@ New projects should use the publishable and secret keys. Supabase is [retiring t
 - Switch **sign-up off**. People are added only by the super user or an owner.
 - Minimum password length 10, with letters and digits.
 - Raise the rate limit for sign-ins. Logins reach Supabase from our server, so all hotels share one address and one limit.
+- **Lock logins after wrong passwords.** After `npx prisma migrate deploy`, open Authentication, then Hooks, add the **Password verification attempt** hook, choose Postgres function and pick `hms.auth_password_attempt`. Without it nothing locks a login that calls Supabase directly. I have not checked which Supabase plans include this hook, so confirm yours does. The numbers are 5 wrong passwords and 15 minutes, and you change them with `update hms.security_settings set max_failed_logins = 5, lockout_minutes = 15;`.
+- **Password reset emails.** Set the Site URL to the app's address. Set the email link lifetime to 3600 seconds. In the Recovery email template, use the link from `supabase/templates/recovery.html`. Before launch, add the project's own email sender under SMTP settings, because Supabase's built-in sender is only for testing and allows very few emails.
+
+Locally, reset emails go to the mail catcher at http://127.0.0.1:54324.
 
 ## Deployment
 

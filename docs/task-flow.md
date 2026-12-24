@@ -11,7 +11,7 @@ Complete the tasks from top to bottom. A task can start once every task after "n
 - [ ] [#57](https://github.com/kamaleshdas1997/hms/issues/57) Set up deployment and rollback in GitHub Actions (needs #1, #2)
 - [x] [#3](https://github.com/kamaleshdas1997/hms/issues/3) Build login, logout and session timeout (needs #2)
 - [x] [#4](https://github.com/kamaleshdas1997/hms/issues/4) Force a password change at first login (needs #3)
-- [ ] [#5](https://github.com/kamaleshdas1997/hms/issues/5) Add password reset by email and login lockout (needs #3)
+- [x] [#5](https://github.com/kamaleshdas1997/hms/issues/5) Add password reset by email and login lockout (needs #3)
 - [x] [#6](https://github.com/kamaleshdas1997/hms/issues/6) Record an audit log from the start (needs #2)
 - [x] [#7](https://github.com/kamaleshdas1997/hms/issues/7) Build the permission catalog and server checks (needs #3, #6)
 - [ ] [#8](https://github.com/kamaleshdas1997/hms/issues/8) Build the responsive React app layout, installable as a PWA (needs #3, #7)

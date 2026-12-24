@@ -17,7 +17,7 @@
     "db:app-login": "node --env-file-if-exists=.env --import tsx scripts/app-login.ts",
     "user:create-super": "node --env-file-if-exists=.env --import tsx scripts/create-super-user.ts",
     "user:reset-password": "node --env-file-if-exists=.env --import tsx scripts/reset-password.ts",
-    "supabase:start": "supabase start -x realtime,storage-api,imgproxy,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor"
+    "supabase:start": "supabase start -x realtime,storage-api,imgproxy,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

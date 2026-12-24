@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { changePassword, logIn, logOut, selectHotel } from "@/server/auth";
+import { requestPasswordReset, resetPassword } from "@/server/password-reset";
 import { onboardHotel, type OnboardedHotel } from "@/server/hotels";
 import { resetManagerPermissions, setManagerPermissions } from "@/server/manager-permissions";
 import {
@@ -23,6 +24,25 @@ export async function logInAction(_: FormState, form: FormData): Promise<FormSta
   );
   if (result.error) return { error: result.error };
   redirect("/");
+}
+
+export async function requestPasswordResetAction(
+  _: FormState<true>,
+  form: FormData,
+): Promise<FormState<true>> {
+  return formResult(async () => {
+    await requestPasswordReset(text(form, "email"));
+    return true as const;
+  });
+}
+
+export async function resetPasswordAction(_: FormState, form: FormData): Promise<FormState> {
+  const next = text(form, "next");
+  if (next !== text(form, "repeat")) return { error: "The two new passwords do not match." };
+  const supabase = await getSupabase();
+  const result = await formResult(() => resetPassword(supabase, text(form, "token"), next));
+  if (result.error) return { error: result.error };
+  redirect("/login?reset=1");
 }
 
 export async function logOutAction(): Promise<void> {

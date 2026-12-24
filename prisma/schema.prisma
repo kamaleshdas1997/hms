@@ -171,3 +171,28 @@ model AuditEntry {
   @@map("audit_log")
   @@schema("hms")
 }
+
+/// One row. Read by the Supabase Auth password hook, not by the app. Change the numbers
+/// with SQL: update hms.security_settings set max_failed_logins = 5, lockout_minutes = 15;
+model SecuritySetting {
+  id              Boolean @id @default(true)
+  maxFailedLogins Int     @default(5) @map("max_failed_logins")
+  lockoutMinutes  Int     @default(15) @map("lockout_minutes")
+
+  @@map("security_settings")
+  @@schema("hms")
+}
+
+/// Wrong passwords per Supabase Auth user, kept by the password hook. There is no link to
+/// the users table, because the hook also sees logins that were never added to the app.
+model LoginAttempt {
+  userId             String    @id @map("user_id") @db.Uuid
+  failedCount        Int       @default(0) @map("failed_count")
+  lastFailedAt       DateTime? @map("last_failed_at") @db.Timestamptz(6)
+  lockedUntil        DateTime? @map("locked_until") @db.Timestamptz(6)
+  /// The password when the lock began. A new password lifts the lock.
+  lockedPasswordHash String?   @map("locked_password_hash")
+
+  @@map("login_attempts")
+  @@schema("hms")
+}

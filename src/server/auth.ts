@@ -57,6 +57,9 @@ export async function logIn(
       throw new AppError("Too many logins right now. Wait a few minutes, then try again.");
     }
     if (error.code !== "invalid_credentials") throw error;
+    // The password hook in the database (see the lockout migration) refuses a login
+    // after too many wrong passwords and says so. Supabase's own message is different.
+    const locked = error.message.startsWith("Too many wrong passwords.");
     // The typed email is not stored: people sometimes type a password there.
     await withDb({}, async (db) => {
       const [found] = await db.$queryRaw<{ id: string | null }[]>`
@@ -68,7 +71,7 @@ export async function logIn(
         entityId: found?.id,
       });
     });
-    throw wrong;
+    throw locked ? new AppError(error.message) : wrong;
   }
 
   const token = await readToken(supabase);

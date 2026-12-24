@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState } from "react";
 import { logInAction } from "@/app/actions";
 import { Field, FormError, SubmitButton } from "@/components/form";
@@ -20,6 +21,9 @@ export function LoginForm() {
       />
       <Field label="Password" name="password" type="password" autoComplete="current-password" />
       <SubmitButton>Log in</SubmitButton>
+      <p>
+        <Link href="/forgot-password">Forgot your password?</Link>
+      </p>
     </form>
   );
 }

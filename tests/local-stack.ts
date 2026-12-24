@@ -1,4 +1,6 @@
 import { execFileSync } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { Client } from "pg";
 import { ensureAppLogin } from "../scripts/app-login";
 
@@ -13,7 +15,7 @@ export function localEnv(database: string) {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
     }),
-  ) as Record<"DB_URL" | "API_URL" | "PUBLISHABLE_KEY" | "SECRET_KEY", string>;
+  ) as Record<"DB_URL" | "API_URL" | "PUBLISHABLE_KEY" | "SECRET_KEY" | "MAILPIT_URL", string>;
   const direct = new URL(status.DB_URL);
   direct.pathname = `/${database}`;
   direct.search = "?schema=hms";
@@ -27,6 +29,7 @@ export function localEnv(database: string) {
     NEXT_PUBLIC_SUPABASE_URL: status.API_URL,
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: status.PUBLISHABLE_KEY,
     SUPABASE_SECRET_KEY: status.SECRET_KEY,
+    MAILPIT_URL: status.MAILPIT_URL,
   };
 }
 
@@ -47,4 +50,26 @@ export async function rebuildDatabase(env: LocalEnv): Promise<void> {
     stdio: ["ignore", "ignore", "inherit"],
   });
   await ensureAppLogin(env.DIRECT_URL, env.DATABASE_URL);
+  await installPasswordHook(env);
+}
+
+/**
+ * Supabase Auth runs the lockout hook in its own database, "postgres", while the tests
+ * build a database of their own. So the hook is installed there too. The migration can
+ * be run again without harm.
+ */
+async function installPasswordHook(env: LocalEnv): Promise<void> {
+  const migrations = path.join(import.meta.dirname, "../prisma/migrations");
+  const folder = readdirSync(migrations).find((name) => name.endsWith("_lockout"));
+  if (!folder) throw new Error("The lockout migration is missing.");
+  const target = new URL(env.DIRECT_URL);
+  target.pathname = "/postgres";
+  target.search = "";
+  const auth = new Client({ connectionString: target.href });
+  await auth.connect();
+  try {
+    await auth.query(readFileSync(path.join(migrations, folder, "migration.sql"), "utf8"));
+  } finally {
+    await auth.end();
+  }
 }
