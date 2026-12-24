@@ -1,14 +1,14 @@
 # Hotel app task list
 
-55 tasks in build order. The app is a React web app that works offline by default and syncs when the internet returns. Each task lists the earlier tasks it depends on. Items marked (assumed) are not in the plan and are easy to change.
+56 tasks in build order. The app is a React web app that works offline by default and syncs when the internet returns. Items marked (assumed) are not in the plan and are easy to change.
 
-Task numbers match the GitHub issue numbers. The issues hold the current status, and issue 56 lists them all in build order. See the [plan](plan.md) for the background.
+Task numbers are GitHub issue numbers, so they are not always in sequence. Tick finished tasks in the [task flow](task-flow.md), not here. See the [plan](plan.md) for the background.
 
 ## Phase 1: Foundation
 
-### 1. Set up the React (Next.js) and Postgres project
+### #1 Set up the React (Next.js), Prisma and Supabase project
 
-Create the application skeleton that every other task builds on: a React web app using Next.js, Postgres, database migrations, and automated checks on each pull request. There is no Tauri desktop app in this plan. Tauri can wrap the same React code later if a hotel needs direct printer or hardware access.
+Create the application skeleton that every other task builds on: a React web app using Next.js, PostgreSQL on Supabase, Prisma for data access and migrations, and automated checks on each pull request. There is no Tauri desktop app in this plan. Tauri can wrap the same React code later if a hotel needs direct printer or hardware access.
 
 **Depends on:** nothing
 
@@ -16,17 +16,17 @@ Create the application skeleton that every other task builds on: a React web app
 
 - The interface is built in React with TypeScript and runs in a normal browser, with nothing to install
 - Screens do not depend on desktop-only features, so a Tauri wrapper stays possible
-- The app starts locally against a local Postgres by following the README only
-- Database changes are applied through versioned migrations
+- The app starts locally against a local Supabase by following the README only
+- Database changes are applied through Prisma migrations
 - Lint, type check and tests run automatically on every pull request
 - Shared code can run both in the browser and on the server, which offline use needs
 - Secrets come from environment variables, with an example file and no real values committed
 
-### 2. Create the core data model with hotel isolation
+### #2 Create the core data model with hotel isolation
 
 Add hotels, users, and the link between users and hotels. Every hotel-owned row carries its hotel, and Postgres row-level security keeps hotels apart. One owner can own several hotels, so ownership is a link and not a column on the user.
 
-**Depends on:** 1
+**Depends on:** [#1](https://github.com/kamaleshdas1997/hms/issues/1)
 
 **Done when:**
 
@@ -36,27 +36,48 @@ Add hotels, users, and the link between users and hotels. Every hotel-owned row 
 - One user can be linked to several hotels
 - Deleting a record hides it instead of erasing it, and normal lists leave it out
 - Times are stored in UTC and shown in the hotel's time zone, which defaults to IST
+- Prisma sets the current user and hotel for each transaction, and a test shows that row-level security uses them
+- The app's database role is separate from the migration role, because the role in Supabase's Prisma guide bypasses row-level security
 
-### 3. Build login, logout and session timeout
+### #57 Set up deployment and rollback in GitHub Actions
 
-One login page for the super user, owners and managers. Each person lands on the right area for their role.
+Deploy through GitHub Actions, with a tested way back. The README describes the flow.
 
-**Depends on:** 2
+**Depends on:** [#1](https://github.com/kamaleshdas1997/hms/issues/1), [#2](https://github.com/kamaleshdas1997/hms/issues/2)
+
+**Done when:**
+
+- A pull request runs lint, type check, tests, and all migrations against an empty Postgres
+- A merge to the production branch applies migrations, deploys the app, and runs a smoke check
+- If migrations fail, the app is not deployed
+- If the smoke check fails, the previous release is restored automatically
+- A manual workflow restores a chosen earlier release
+- Each migration works with the previous release too, so the app can be rolled back without touching the database
+- Each migration has a reviewed way to undo it, applied as a new migration
+- Secrets are kept in GitHub environments, and production needs an approval
+- One app rollback and one database rollback have been rehearsed on a test environment
+
+### #3 Build login, logout and session timeout
+
+One login page for the super user, owners and managers, using Supabase Auth. Each person lands on the right area for their role.
+
+**Depends on:** [#2](https://github.com/kamaleshdas1997/hms/issues/2)
 
 **Done when:**
 
 - All three roles can log in with email and password, and log out
-- Passwords are stored only as strong salted hashes
+- Supabase Auth holds the passwords, and the app's own tables never do
+- Each Supabase Auth user is linked to one app user, who holds the role and hotels
 - An idle session ends after a set period, 30 minutes unless configured (assumed)
-- There is no public sign-up page
+- There is no public sign-up page, and sign-up is switched off in Supabase
 - A documented command creates the first super user
 - A wrong email and a wrong password show the same message
 
-### 4. Force a password change at first login
+### #4 Force a password change at first login
 
 Every new user is given a temporary password and must replace it before doing anything else.
 
-**Depends on:** 3
+**Depends on:** [#3](https://github.com/kamaleshdas1997/hms/issues/3)
 
 **Done when:**
 
@@ -65,25 +86,28 @@ Every new user is given a temporary password and must replace it before doing an
 - The new password must differ from the temporary one and meet the minimum strength rule
 - Other sessions of that user end after the change
 - The rule applies to super users, owners and managers
+- The rule also holds for requests sent straight to Supabase, not only through the app's pages
 
-### 5. Add password reset by email and login lockout
+### #5 Add password reset by email and login lockout
 
 Let people recover their own account, and slow down password guessing.
 
-**Depends on:** 3
+**Depends on:** [#3](https://github.com/kamaleshdas1997/hms/issues/3)
 
 **Done when:**
 
-- A reset link arrives by email, works once, and expires after 1 hour (assumed)
+- A Supabase Auth reset link arrives by email, works once, and expires after 1 hour (assumed)
 - The reset page does not reveal whether an email address has an account
 - The account locks for 15 minutes after 5 failed attempts (assumed), and both numbers are configurable
 - A reset ends every existing session of that user
+- The lockout cannot be avoided by calling Supabase Auth directly
+- Emails go through the project's own email sender before launch
 
-### 6. Record an audit log from the start
+### #6 Record an audit log from the start
 
 Record who did what and when, so that history exists before the audit log screen arrives in phase 5.
 
-**Depends on:** 2
+**Depends on:** [#2](https://github.com/kamaleshdas1997/hms/issues/2)
 
 **Done when:**
 
@@ -93,11 +117,11 @@ Record who did what and when, so that history exists before the audit log screen
 - One shared helper writes entries, and later tasks use it
 - Login, failed login and password changes are recorded
 
-### 7. Build the permission catalog and server checks
+### #7 Build the permission catalog and server checks
 
 Define the fixed list of permissions from the plan and check them on the server for every action. Owner and Manager start with the default sets in the plan.
 
-**Depends on:** 3, 6
+**Depends on:** [#3](https://github.com/kamaleshdas1997/hms/issues/3), [#6](https://github.com/kamaleshdas1997/hms/issues/6)
 
 **Done when:**
 
@@ -108,11 +132,11 @@ Define the fixed list of permissions from the plan and check them on the server 
 - Every protected action is refused on the server without the permission, even if the button is hidden
 - Tests cover allowed and refused access for each role
 
-### 8. Build the responsive React app layout, installable as a PWA
+### #8 Build the responsive React app layout, installable as a PWA
 
 Shared layout and navigation for phone and desktop. The menu shows only what the person is allowed to use.
 
-**Depends on:** 3, 7
+**Depends on:** [#3](https://github.com/kamaleshdas1997/hms/issues/3), [#7](https://github.com/kamaleshdas1997/hms/issues/7)
 
 **Done when:**
 
@@ -122,11 +146,11 @@ Shared layout and navigation for phone and desktop. The menu shows only what the
 - The app files are saved on the device, so the layout opens without internet
 - Forms, loading, empty and error states share the same components
 
-### 9. Open and run the app offline from data on the device
+### #9 Open and run the app offline from data on the device
 
 The app works offline by default. Front desk screens read and write a database on the device first, and the server is updated afterwards. The device holds only the selected hotel's working data.
 
-**Depends on:** 7, 8
+**Depends on:** [#7](https://github.com/kamaleshdas1997/hms/issues/7), [#8](https://github.com/kamaleshdas1997/hms/issues/8)
 
 **Done when:**
 
@@ -138,11 +162,11 @@ The app works offline by default. Front desk screens read and write a database o
 - An app update never drops changes that are waiting to sync, and changes to the local database are tested
 - Work done online only is listed and says so clearly: first login, password reset, hotel onboarding, staff, permissions, plans, credit notes and exports
 
-### 10. Sync changes when the internet returns
+### #10 Sync changes when the internet returns
 
 Send waiting changes to the server and bring down changes from other devices, without the user doing anything.
 
-**Depends on:** 9, 6
+**Depends on:** [#9](https://github.com/kamaleshdas1997/hms/issues/9), [#6](https://github.com/kamaleshdas1997/hms/issues/6)
 
 **Done when:**
 
@@ -155,11 +179,11 @@ Send waiting changes to the server and bring down changes from other devices, wi
 - The audit log keeps both the time on the device and the time the server received the change
 - Tests cover a connection lost halfway, a closed app and a wrong device clock
 
-### 11. Handle conflicts between devices
+### #11 Handle conflicts between devices
 
 Decide what happens when two people change the same thing while one or both are offline. The server's copy is the final one.
 
-**Depends on:** 10
+**Depends on:** [#10](https://github.com/kamaleshdas1997/hms/issues/10)
 
 **Done when:**
 
@@ -170,11 +194,11 @@ Decide what happens when two people change the same thing while one or both are 
 - Each conflict and its result is in the audit log
 - The rules are written down for each record type, and later tasks add theirs
 
-### 12. Secure offline access on each device
+### #12 Secure offline access on each device
 
 Allow offline use only on known devices, and limit what a lost device or a removed manager can reach.
 
-**Depends on:** 5, 10
+**Depends on:** [#5](https://github.com/kamaleshdas1997/hms/issues/5), [#10](https://github.com/kamaleshdas1997/hms/issues/10)
 
 **Done when:**
 
@@ -186,11 +210,11 @@ Allow offline use only on known devices, and limit what a lost device or a remov
 - A removed manager, a suspended hotel or a changed permission takes effect at the device's next connection, and offline changes made after that point are held for the owner to review
 - Logging out warns about changes that have not synced
 
-### 13. Let the super user onboard a hotel
+### #13 Let the super user onboard a hotel
 
 The super user creates a hotel with its name, owner credentials and subscription plan. This needs a basic plans table now; plan limits and expiry come in phase 5.
 
-**Depends on:** 4, 7, 8
+**Depends on:** [#4](https://github.com/kamaleshdas1997/hms/issues/4), [#7](https://github.com/kamaleshdas1997/hms/issues/7), [#8](https://github.com/kamaleshdas1997/hms/issues/8)
 
 **Open question:** Plan pricing is still open. Build with the placeholder plans and prices, kept as editable data.
 
@@ -204,11 +228,11 @@ The super user creates a hotel with its name, owner credentials and subscription
 - Only the super user can open this area
 - The super user sees a list of hotels with owner, plan and status
 
-### 14. Let the super user suspend and open a hotel
+### #14 Let the super user suspend and open a hotel
 
 Give the super user control and support access, always leaving a trace. Suspension comes from the first version of the plan.
 
-**Depends on:** 13
+**Depends on:** [#13](https://github.com/kamaleshdas1997/hms/issues/13)
 
 **Done when:**
 
@@ -217,11 +241,11 @@ Give the super user control and support access, always leaving a trace. Suspensi
 - A banner shows during support access
 - Entry, exit and every change made during support access are in the audit log under the super user's name
 
-### 15. Let the super user manage default permissions
+### #15 Let the super user manage default permissions
 
 The super user decides which existing permissions the Owner and Manager defaults contain.
 
-**Depends on:** 7, 8
+**Depends on:** [#7](https://github.com/kamaleshdas1997/hms/issues/7), [#8](https://github.com/kamaleshdas1997/hms/issues/8)
 
 **Done when:**
 
@@ -230,11 +254,11 @@ The super user decides which existing permissions the Owner and Manager defaults
 - Reports cannot be added to the manager default
 - Each change is in the audit log
 
-### 16. Let the owner add and remove managers
+### #16 Let the owner add and remove managers
 
 The owner manages the managers of their own hotel.
 
-**Depends on:** 4, 7, 8
+**Depends on:** [#4](https://github.com/kamaleshdas1997/hms/issues/4), [#7](https://github.com/kamaleshdas1997/hms/issues/7), [#8](https://github.com/kamaleshdas1997/hms/issues/8)
 
 **Done when:**
 
@@ -244,11 +268,11 @@ The owner manages the managers of their own hotel.
 - An owner sees and changes only staff of their own hotel
 - A manager can do this only if the owner has switched the permission on, and cannot raise their own access
 
-### 17. Build the Manager permissions page for owners
+### #17 Build the Manager permissions page for owners
 
 The owner switches manager permissions on or off in plain language, for all managers of the hotel.
 
-**Depends on:** 7, 8
+**Depends on:** [#7](https://github.com/kamaleshdas1997/hms/issues/7), [#8](https://github.com/kamaleshdas1997/hms/issues/8)
 
 **Done when:**
 
@@ -259,11 +283,11 @@ The owner switches manager permissions on or off in plain language, for all mana
 - Reports are not offered as a switch
 - Each change is in the audit log
 
-### 18. Let owners switch between their hotels
+### #18 Let owners switch between their hotels
 
 An owner with several hotels uses one login and moves between them.
 
-**Depends on:** 13, 10
+**Depends on:** [#13](https://github.com/kamaleshdas1997/hms/issues/13), [#10](https://github.com/kamaleshdas1997/hms/issues/10)
 
 **Done when:**
 
@@ -274,11 +298,11 @@ An owner with several hotels uses one login and moves between them.
 - Tests cover switching and isolation
 - Switching needs internet the first time a hotel is opened on a device, and waiting changes stay with the right hotel
 
-### 19. Set up daily backups with a restore test
+### #19 Set up daily backups with a restore test
 
 Protect hotel data before any real hotel uses the app. ID photo storage joins this once it exists in phase 3.
 
-**Depends on:** 2
+**Depends on:** [#2](https://github.com/kamaleshdas1997/hms/issues/2)
 
 **Done when:**
 
@@ -286,14 +310,15 @@ Protect hotel data before any real hotel uses the app. ID photo storage joins th
 - A failed backup alerts the super user
 - Restore steps are written down, and one restore into a separate database has been done and recorded
 - Backup access is limited to the app owner
+- The Supabase plan's own backup period has been checked against this, and a separate backup covers any gap
 
 ## Phase 2: Setup
 
-### 20. Build the hotel details and settings page
+### #20 Build the hotel details and settings page
 
 The owner completes the hotel profile. Bills, times and prices read from it.
 
-**Depends on:** 7, 8, 13, 10
+**Depends on:** [#7](https://github.com/kamaleshdas1997/hms/issues/7), [#8](https://github.com/kamaleshdas1997/hms/issues/8), [#13](https://github.com/kamaleshdas1997/hms/issues/13), [#10](https://github.com/kamaleshdas1997/hms/issues/10)
 
 **Open question:** Whether room prices are quoted before or including GST is still open. Default to before GST, with the hotel setting for including it.
 
@@ -306,11 +331,11 @@ The owner completes the hotel profile. Bills, times and prices read from it.
 - Defaults are INR and IST
 - A manager needs the hotel details permission to edit
 
-### 21. Let the super user manage GST brackets
+### #21 Let the super user manage GST brackets
 
 Keep GST rates as data, so that a rate change needs no code.
 
-**Depends on:** 13
+**Depends on:** [#13](https://github.com/kamaleshdas1997/hms/issues/13)
 
 **Done when:**
 
@@ -321,11 +346,11 @@ Keep GST rates as data, so that a rate change needs no code.
 - An accountant has confirmed the starting rates before launch
 - Devices keep the brackets and their start dates, so offline bills use the right rate for the date
 
-### 22. Build room types
+### #22 Build room types
 
 The owner defines types such as Single, Double or Suite, with a usual price that new rooms start from.
 
-**Depends on:** 20
+**Depends on:** [#20](https://github.com/kamaleshdas1997/hms/issues/20)
 
 **Done when:**
 
@@ -334,11 +359,11 @@ The owner defines types such as Single, Double or Suite, with a usual price that
 - Names are unique within a hotel
 - A type with rooms cannot be removed until its rooms are moved or hidden
 
-### 23. Build the shared price and GST calculation
+### #23 Build the shared price and GST calculation
 
 One tested calculation for price, GST, deductions and net income, used by rooms, bookings, bills and reports.
 
-**Depends on:** 20, 21
+**Depends on:** [#20](https://github.com/kamaleshdas1997/hms/issues/20), [#21](https://github.com/kamaleshdas1997/hms/issues/21)
 
 **Open question:** Whether room prices are quoted before or including GST is still open. Default to before GST, with the hotel setting for including it.
 
@@ -353,11 +378,11 @@ One tested calculation for price, GST, deductions and net income, used by rooms,
 - Tests cover ₹7,500, just above it, and zero
 - The same code runs on the device and the server and gives the same result, so bills work offline
 
-### 24. Build rooms with price and GST bracket
+### #24 Build rooms with price and GST bracket
 
 The owner sets up each room with its number, type, price and GST bracket.
 
-**Depends on:** 22, 23, 11
+**Depends on:** [#22](https://github.com/kamaleshdas1997/hms/issues/22), [#23](https://github.com/kamaleshdas1997/hms/issues/23), [#11](https://github.com/kamaleshdas1997/hms/issues/11)
 
 **Open question:** Whether room prices are quoted before or including GST is still open. Default to before GST, with the hotel setting for including it.
 
@@ -371,11 +396,11 @@ The owner sets up each room with its number, type, price and GST bracket.
 - A manager needs the room and price permission to edit
 - Rooms and prices can be read offline, and changing them needs internet (assumed)
 
-### 25. Add several rooms at once by type and count
+### #25 Add several rooms at once by type and count
 
 Let the owner set up a hotel quickly, for example 10 Double rooms numbered 101 to 110.
 
-**Depends on:** 24
+**Depends on:** [#24](https://github.com/kamaleshdas1997/hms/issues/24)
 
 **Done when:**
 
@@ -384,11 +409,11 @@ Let the owner set up a hotel quickly, for example 10 Double rooms numbered 101 t
 - Duplicate room numbers are pointed out, and nothing is saved until they are fixed
 - All rooms are created together or not at all
 
-### 26. Build room deductions and net income per room
+### #26 Build room deductions and net income per room
 
 The owner adds named deductions, such as commission, to see what a room really earns.
 
-**Depends on:** 24, 23
+**Depends on:** [#24](https://github.com/kamaleshdas1997/hms/issues/24), [#23](https://github.com/kamaleshdas1997/hms/issues/23)
 
 **Done when:**
 
@@ -400,11 +425,11 @@ The owner adds named deductions, such as commission, to see what a room really e
 
 ## Phase 3: Daily work
 
-### 27. Create bookings with double-booking protection
+### #27 Create bookings with double-booking protection
 
 Create the booking data, with the overlap rule in the database itself and a saved copy of the prices.
 
-**Depends on:** 24, 26, 23, 11
+**Depends on:** [#24](https://github.com/kamaleshdas1997/hms/issues/24), [#26](https://github.com/kamaleshdas1997/hms/issues/26), [#23](https://github.com/kamaleshdas1997/hms/issues/23), [#11](https://github.com/kamaleshdas1997/hms/issues/11)
 
 **Done when:**
 
@@ -417,11 +442,11 @@ Create the booking data, with the overlap rule in the database itself and a save
 - Two devices can book the same room offline; at sync the first to reach the server keeps it and the other goes to "Needs attention" with free rooms offered
 - A booking made offline is marked "not confirmed yet" until it syncs
 
-### 28. Build the booking form
+### #28 Build the booking form
 
 The manager books a room with a main guest, dates and price.
 
-**Depends on:** 27, 8
+**Depends on:** [#27](https://github.com/kamaleshdas1997/hms/issues/27), [#8](https://github.com/kamaleshdas1997/hms/issues/8)
 
 **Done when:**
 
@@ -434,11 +459,11 @@ The manager books a room with a main guest, dates and price.
 - Creating and editing are in the audit log
 - Bookings can be created, edited and searched offline
 
-### 29. Build the booking calendar by room number
+### #29 Build the booking calendar by room number
 
 Show which rooms are free or taken at a glance.
 
-**Depends on:** 28
+**Depends on:** [#28](https://github.com/kamaleshdas1997/hms/issues/28)
 
 **Done when:**
 
@@ -450,11 +475,11 @@ Show which rooms are free or taken at a glance.
 - 100 rooms over 30 days loads in under 2 seconds (assumed)
 - The calendar works offline and shows when it was last synced
 
-### 30. Add several guests to a booking
+### #30 Add several guests to a booking
 
 Record everyone staying in the room, not only the person who booked.
 
-**Depends on:** 28
+**Depends on:** [#28](https://github.com/kamaleshdas1997/hms/issues/28)
 
 **Done when:**
 
@@ -464,11 +489,11 @@ Record everyone staying in the room, not only the person who booked.
 - Adding, changing and removing guests needs the guest permission
 - Guests can be added and changed offline
 
-### 31. Upload ID photos to private storage
+### #31 Upload ID photos to private storage
 
 Store 1 or 2 ID photos per guest safely.
 
-**Depends on:** 30, 12
+**Depends on:** [#30](https://github.com/kamaleshdas1997/hms/issues/30), [#12](https://github.com/kamaleshdas1997/hms/issues/12)
 
 **Done when:**
 
@@ -480,11 +505,11 @@ Store 1 or 2 ID photos per guest safely.
 - A guest consent notice for the DPDP law is shown, and the consent and its time are saved with the guest
 - A photo taken offline waits encrypted on the device, uploads at sync, and is then removed from the device
 
-### 32. View ID photos through short-lived, logged links
+### #32 View ID photos through short-lived, logged links
 
 Let allowed staff see a saved ID photo without leaving it exposed.
 
-**Depends on:** 31
+**Depends on:** [#31](https://github.com/kamaleshdas1997/hms/issues/31)
 
 **Done when:**
 
@@ -494,11 +519,11 @@ Let allowed staff see a saved ID photo without leaving it exposed.
 - A user of another hotel is refused
 - Photos do not appear in lists, and viewing a saved photo needs internet so that every view is logged
 
-### 33. Delete ID photos automatically after a set period
+### #33 Delete ID photos automatically after a set period
 
 Remove ID photos when they are no longer needed. The plan does not set the period, so it must be decided before this goes live.
 
-**Depends on:** 31
+**Depends on:** [#31](https://github.com/kamaleshdas1997/hms/issues/31)
 
 **Open question:** How long ID photos are kept is still open, and the plan gives no default.
 
@@ -512,11 +537,11 @@ Remove ID photos when they are no longer needed. The plan does not set the perio
 - Copies in backups are gone once the backup period ends
 - Photos still waiting on a device past the period are erased there too
 
-### 34. Record foreign guests and export Form C
+### #34 Record foreign guests and export Form C
 
 Collect what the hotel needs to report foreign guests. The manager files it themselves.
 
-**Depends on:** 30
+**Depends on:** [#30](https://github.com/kamaleshdas1997/hms/issues/30)
 
 **Done when:**
 
@@ -527,11 +552,11 @@ Collect what the hotel needs to report foreign guests. The manager files it them
 - The app states that it does not file Form C
 - Details can be entered offline, and the export needs internet
 
-### 35. Build the payments ledger and balance
+### #35 Build the payments ledger and balance
 
 Record each payment separately and work out the balance from the entries.
 
-**Depends on:** 28, 11
+**Depends on:** [#28](https://github.com/kamaleshdas1997/hms/issues/28), [#11](https://github.com/kamaleshdas1997/hms/issues/11)
 
 **Done when:**
 
@@ -542,11 +567,11 @@ Record each payment separately and work out the balance from the entries.
 - A payment above the balance asks for confirmation and shows as an advance
 - Payments can be recorded offline, and payments from two devices are both kept; a resulting overpayment is flagged
 
-### 36. Record refunds
+### #36 Record refunds
 
 Record money returned to a guest as its own ledger entry.
 
-**Depends on:** 35
+**Depends on:** [#35](https://github.com/kamaleshdas1997/hms/issues/35)
 
 **Done when:**
 
@@ -556,11 +581,11 @@ Record money returned to a guest as its own ledger entry.
 - The balance updates at once, and the refund is in the audit log
 - Refunds can be recorded offline (assumed), and if the synced refunds exceed the amount paid, the owner is alerted
 
-### 37. Build check-in and checkout
+### #37 Build check-in and checkout
 
 Move a booking from booked to checked in to checked out, including early and late cases.
 
-**Depends on:** 28, 35
+**Depends on:** [#28](https://github.com/kamaleshdas1997/hms/issues/28), [#35](https://github.com/kamaleshdas1997/hms/issues/35)
 
 **Done when:**
 
@@ -572,11 +597,11 @@ Move a booking from booked to checked in to checked out, including early and lat
 - Each change is in the audit log
 - Check-in and checkout work offline, and the same step done on two devices is applied once
 
-### 38. Extend a stay or change the room
+### #38 Extend a stay or change the room
 
 Handle a guest who stays longer or moves to another room.
 
-**Depends on:** 37
+**Depends on:** [#37](https://github.com/kamaleshdas1997/hms/issues/37)
 
 **Done when:**
 
@@ -587,11 +612,11 @@ Handle a guest who stays longer or moves to another room.
 - The total and balance update after either change
 - Offline extensions and room changes are checked again at sync, and a clash goes to "Needs attention"
 
-### 39. Cancel a booking or mark a no-show
+### #39 Cancel a booking or mark a no-show
 
 Close a booking that will not happen and settle its money.
 
-**Depends on:** 28, 36
+**Depends on:** [#28](https://github.com/kamaleshdas1997/hms/issues/28), [#36](https://github.com/kamaleshdas1997/hms/issues/36)
 
 **Done when:**
 
@@ -602,11 +627,11 @@ Close a booking that will not happen and settle its money.
 - Both need the cancel permission and are in the audit log
 - Cancelling offline while another device checks the guest in goes to "Needs attention"
 
-### 40. Track clean, dirty and under-repair rooms
+### #40 Track clean, dirty and under-repair rooms
 
 Show staff which rooms are ready.
 
-**Depends on:** 37, 29
+**Depends on:** [#37](https://github.com/kamaleshdas1997/hms/issues/37), [#29](https://github.com/kamaleshdas1997/hms/issues/29)
 
 **Done when:**
 
@@ -617,11 +642,11 @@ Show staff which rooms are ready.
 - Check-in to a dirty room shows a warning
 - Room status can be changed offline, and the latest change wins
 
-### 41. Create bills with the GST tick box
+### #41 Create bills with the GST tick box
 
 Create the bill for a stay, with GST ticked by default and removable for that bill only.
 
-**Depends on:** 37, 23
+**Depends on:** [#37](https://github.com/kamaleshdas1997/hms/issues/37), [#23](https://github.com/kamaleshdas1997/hms/issues/23)
 
 **Open question:** Whether room prices are quoted before or including GST is still open. Default to before GST, with the hotel setting for including it.
 
@@ -637,11 +662,11 @@ Create the bill for a stay, with GST ticked by default and removable for that bi
 - Bills can be prepared offline with the prices and GST rates on the device
 - Two devices cannot both keep an active bill for the same stay; the second is flagged at sync
 
-### 42. Number bills safely while offline
+### #42 Number bills safely while offline
 
 Let a device issue a final bill offline without two devices ever using the same number. GST invoice rules allow several number series, so each device has its own.
 
-**Depends on:** 41, 12, 11
+**Depends on:** [#41](https://github.com/kamaleshdas1997/hms/issues/41), [#12](https://github.com/kamaleshdas1997/hms/issues/12), [#11](https://github.com/kamaleshdas1997/hms/issues/11)
 
 **Done when:**
 
@@ -654,11 +679,11 @@ Let a device issue a final bill offline without two devices ever using the same 
 - An offline bill is final once issued; at sync the server checks the GST and flags a difference for a credit note instead of changing the bill
 - An accountant has confirmed the use of one series per device
 
-### 43. Issue numbered bills and produce a PDF
+### #43 Issue numbered bills and produce a PDF
 
 Finalise the bill with a serial number and a PDF to print or share.
 
-**Depends on:** 41, 42
+**Depends on:** [#41](https://github.com/kamaleshdas1997/hms/issues/41), [#42](https://github.com/kamaleshdas1997/hms/issues/42)
 
 **Done when:**
 
@@ -670,11 +695,11 @@ Finalise the bill with a serial number and a PDF to print or share.
 - A hotel that is not GST registered gets a bill without GST fields
 - An accountant has checked a sample bill before launch
 
-### 44. Cancel a bill with a credit note
+### #44 Cancel a bill with a credit note
 
 Correct an issued bill without changing it.
 
-**Depends on:** 43, 36
+**Depends on:** [#43](https://github.com/kamaleshdas1997/hms/issues/43), [#36](https://github.com/kamaleshdas1997/hms/issues/36)
 
 **Done when:**
 
@@ -687,11 +712,11 @@ Correct an issued bill without changing it.
 
 ## Phase 4: Reports
 
-### 45. Build report totals and date ranges
+### #45 Build report totals and date ranges
 
 Define each figure once and calculate it for any period, so that all reports agree.
 
-**Depends on:** 43, 44, 38, 39
+**Depends on:** [#43](https://github.com/kamaleshdas1997/hms/issues/43), [#44](https://github.com/kamaleshdas1997/hms/issues/44), [#38](https://github.com/kamaleshdas1997/hms/issues/38), [#39](https://github.com/kamaleshdas1997/hms/issues/39)
 
 **Done when:**
 
@@ -703,11 +728,11 @@ Define each figure once and calculate it for any period, so that all reports agr
 - Only the owner can request report data, and managers are refused on the server
 - Totals come from synced data on the server, and changes still waiting on other devices are not included
 
-### 46. Build the owner's report screens
+### #46 Build the owner's report screens
 
 Show the owner how the hotel is doing.
 
-**Depends on:** 45, 8
+**Depends on:** [#45](https://github.com/kamaleshdas1997/hms/issues/45), [#8](https://github.com/kamaleshdas1997/hms/issues/8)
 
 **Done when:**
 
@@ -720,11 +745,11 @@ Show the owner how the hotel is doing.
 - The last opened report can be seen offline with its date and time (assumed)
 - The report shows when any registered device has not synced recently
 
-### 47. Build the GST summary
+### #47 Build the GST summary
 
 Give the owner and accountant the GST figures for a period.
 
-**Depends on:** 45
+**Depends on:** [#45](https://github.com/kamaleshdas1997/hms/issues/45)
 
 **Done when:**
 
@@ -735,11 +760,11 @@ Give the owner and accountant the GST figures for a period.
 - The page says it is a summary and not a filed return
 - Bills are listed by device series, with missing or late numbers pointed out
 
-### 48. Record expenses and show profit
+### #48 Record expenses and show profit
 
 Let the owner record running costs, so that reports show real profit.
 
-**Depends on:** 46
+**Depends on:** [#46](https://github.com/kamaleshdas1997/hms/issues/46)
 
 **Done when:**
 
@@ -748,11 +773,11 @@ Let the owner record running costs, so that reports show real profit.
 - Reports show profit as net income minus expenses for the period
 - Only the owner can see expenses
 
-### 49. Export reports to CSV
+### #49 Export reports to CSV
 
 Let the owner take the figures to a spreadsheet or accountant.
 
-**Depends on:** 46, 47, 48
+**Depends on:** [#46](https://github.com/kamaleshdas1997/hms/issues/46), [#47](https://github.com/kamaleshdas1997/hms/issues/47), [#48](https://github.com/kamaleshdas1997/hms/issues/48)
 
 **Done when:**
 
@@ -764,11 +789,11 @@ Let the owner take the figures to a spreadsheet or accountant.
 
 ## Phase 5: Business
 
-### 50. Manage subscription plans and invoices
+### #50 Manage subscription plans and invoices
 
 Let the super user manage plans and keep subscription invoices, ready for a payment gateway later. Payment integration itself is out of scope.
 
-**Depends on:** 13
+**Depends on:** [#13](https://github.com/kamaleshdas1997/hms/issues/13)
 
 **Open question:** Plan pricing is still open. Build with the placeholder plans and prices, kept as editable data.
 
@@ -781,11 +806,11 @@ Let the super user manage plans and keep subscription invoices, ready for a paym
 - Invoice records hold hotel, plan, period, amount and status, and can be marked paid by hand
 - The tables have room for a gateway's reference, so adding one needs no reshaping
 
-### 51. Enforce plan limits
+### #51 Enforce plan limits
 
 Apply the room, staff, report history and export limits of each plan.
 
-**Depends on:** 50, 25, 16, 46, 49
+**Depends on:** [#50](https://github.com/kamaleshdas1997/hms/issues/50), [#25](https://github.com/kamaleshdas1997/hms/issues/25), [#16](https://github.com/kamaleshdas1997/hms/issues/16), [#46](https://github.com/kamaleshdas1997/hms/issues/46), [#49](https://github.com/kamaleshdas1997/hms/issues/49)
 
 **Open question:** Plan pricing is still open. Build with the placeholder plans and prices, kept as editable data.
 
@@ -799,11 +824,11 @@ Apply the room, staff, report history and export limits of each plan.
 - The owner sees current use against the limits
 - Limits are also applied when offline changes sync, without losing the changes
 
-### 52. Handle trial end, grace period and read-only mode
+### #52 Handle trial end, grace period and read-only mode
 
 Decide what a hotel can do after its plan ends.
 
-**Depends on:** 50, 12
+**Depends on:** [#50](https://github.com/kamaleshdas1997/hms/issues/50), [#12](https://github.com/kamaleshdas1997/hms/issues/12)
 
 **Open question:** Plan pricing is still open. Build with the placeholder plans and prices, kept as editable data.
 
@@ -817,11 +842,11 @@ Decide what a hotel can do after its plan ends.
 - Renewing restores full use at once
 - The plan end date is stored on the device, so read-only mode also starts offline
 
-### 53. Build the audit log screen
+### #53 Build the audit log screen
 
 Show the recorded history to the owner, on plans that include it, and to the super user.
 
-**Depends on:** 6, 50, 8
+**Depends on:** [#6](https://github.com/kamaleshdas1997/hms/issues/6), [#50](https://github.com/kamaleshdas1997/hms/issues/50), [#8](https://github.com/kamaleshdas1997/hms/issues/8)
 
 **Open question:** Plan pricing is still open. Build with the placeholder plans and prices, kept as editable data.
 
@@ -833,11 +858,11 @@ Show the recorded history to the owner, on plans that include it, and to the sup
 - Super user access to the hotel is clearly marked
 - The screen is available on Pro as the plan states, and on Enterprise (assumed)
 
-### 54. Add optional two-step login
+### #54 Add optional two-step login
 
-Let any user protect their account with a code from an authenticator app.
+Let any user protect their account with a code from an authenticator app, using the two-step login in Supabase Auth.
 
-**Depends on:** 5
+**Depends on:** [#5](https://github.com/kamaleshdas1997/hms/issues/5)
 
 **Done when:**
 
@@ -848,11 +873,11 @@ Let any user protect their account with a code from an authenticator app.
 - Wrong codes count towards the lockout
 - The code is asked for at online login, and offline unlock keeps using the PIN
 
-### 55. Harden security and check launch readiness
+### #55 Harden security and check launch readiness
 
 Final checks before a real hotel puts guest data in the app.
 
-**Depends on:** 32, 33, 49, 34, 40, 18, 14, 15, 17, 19, 51, 52, 53, 54
+**Depends on:** [#32](https://github.com/kamaleshdas1997/hms/issues/32), [#33](https://github.com/kamaleshdas1997/hms/issues/33), [#49](https://github.com/kamaleshdas1997/hms/issues/49), [#34](https://github.com/kamaleshdas1997/hms/issues/34), [#40](https://github.com/kamaleshdas1997/hms/issues/40), [#18](https://github.com/kamaleshdas1997/hms/issues/18), [#14](https://github.com/kamaleshdas1997/hms/issues/14), [#15](https://github.com/kamaleshdas1997/hms/issues/15), [#17](https://github.com/kamaleshdas1997/hms/issues/17), [#19](https://github.com/kamaleshdas1997/hms/issues/19), [#51](https://github.com/kamaleshdas1997/hms/issues/51), [#52](https://github.com/kamaleshdas1997/hms/issues/52), [#53](https://github.com/kamaleshdas1997/hms/issues/53), [#54](https://github.com/kamaleshdas1997/hms/issues/54)
 
 **Done when:**
 

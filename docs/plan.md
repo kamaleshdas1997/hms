@@ -4,7 +4,7 @@
 
 This is an internal hotel management web app for three roles: super user (app owner), owner and manager. It is not a public booking site.
 
-- **Stack:** a React web app using Next.js, with Postgres, one database for all hotels, each row locked to its hotel. ID photos sit in private file storage.
+- **Stack:** a React web app using Next.js, with PostgreSQL and login on Supabase, and Prisma for data access and migrations. There is one database for all hotels, with each row locked to its hotel. ID photos sit in private file storage. GitHub Actions handles deployment and rollback.
 - **Devices:** one responsive web app, installable on phones and desktops (PWA). It works offline by default. Tauri can wrap the same code later if a hotel needs direct printer or hardware access.
 - **Permissions:** managers start with a default set. The owner can change it.
 - **GST:** each room has its own GST rate. Bills have GST ticked by default, and a manager or owner can untick it for one bill.
