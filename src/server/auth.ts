@@ -1,0 +1,241 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { emailSchema, newPasswordSchema } from "@/shared/validation";
+import type { HotelRole, Permission } from "@/shared/permissions";
+import { visitorClient } from "./accounts";
+import { recordAudit } from "./audit";
+import { withDb } from "./db";
+import { AppError, ForbiddenError } from "./errors";
+
+export interface HotelLink {
+  id: string;
+  name: string;
+  timeZone: string;
+  role: HotelRole;
+}
+
+/** The logged-in person, reloaded from the database on every request. */
+export interface Actor {
+  sessionId: string;
+  userId: string;
+  name: string;
+  email: string;
+  isSuperUser: boolean;
+  mustChangePassword: boolean;
+  hotels: HotelLink[];
+  /** The selected hotel, or null for a super user and for someone with no hotel. */
+  hotel: HotelLink | null;
+  permissions: ReadonlySet<Permission>;
+}
+
+function idleMinutes(): number {
+  const minutes = Number(process.env.SESSION_IDLE_MINUTES || 30);
+  if (!Number.isInteger(minutes) || minutes < 1) {
+    throw new Error("SESSION_IDLE_MINUTES must be a whole number of minutes, 1 or more.");
+  }
+  return minutes;
+}
+
+/** Who the Supabase token says is asking. This alone gives no access. */
+async function readToken(supabase: SupabaseClient) {
+  const { data } = await supabase.auth.getClaims();
+  return data ? { userId: data.claims.sub, sessionId: data.claims.session_id } : null;
+}
+
+/** Logs `supabase` in, which also saves the login in its cookies. */
+export async function logIn(
+  supabase: SupabaseClient,
+  typedEmail: string,
+  password: string,
+): Promise<void> {
+  const wrong = new AppError("The email or password is not correct.");
+  const email = emailSchema.safeParse(typedEmail).data;
+  if (!email || !password) throw wrong;
+
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) {
+    if (error.code === "over_request_rate_limit") {
+      throw new AppError("Too many logins right now. Wait a few minutes, then try again.");
+    }
+    if (error.code !== "invalid_credentials") throw error;
+    // The typed email is not stored: people sometimes type a password there.
+    await withDb({}, async (db) => {
+      const [found] = await db.$queryRaw<{ id: string | null }[]>`
+        select hms.auth_find_user_id(${email}) as id`;
+      await recordAudit(db, {
+        actorId: null,
+        action: "login.failed",
+        entityType: "user",
+        entityId: found?.id,
+      });
+    });
+    throw wrong;
+  }
+
+  const token = await readToken(supabase);
+  if (!token) throw new Error("Supabase returned a login without a valid token.");
+  const { userId, sessionId } = token;
+  const known = await withDb({ userId }, async (db) => {
+    if (!(await db.user.findUnique({ where: { id: userId } }))) return false;
+    const idleSince = new Date(Date.now() - idleMinutes() * 60_000);
+    await db.session.deleteMany({ where: { userId, lastSeenAt: { lt: idleSince } } });
+    await db.session.createMany({ data: { id: sessionId, userId } });
+    await recordAudit(db, {
+      actorId: userId,
+      action: "login.succeeded",
+      entityType: "user",
+      entityId: userId,
+    });
+    return true;
+  });
+  if (!known) {
+    // The login exists in Supabase, but nobody added this person to the app.
+    await supabase.auth.signOut({ scope: "local" });
+    throw wrong;
+  }
+}
+
+export async function logOut(supabase: SupabaseClient): Promise<void> {
+  const actor = await findActor(supabase);
+  if (actor) {
+    await withDb({ userId: actor.userId }, async (db) => {
+      await db.session.deleteMany({ where: { id: actor.sessionId } });
+      await recordAudit(db, {
+        actorId: actor.userId,
+        action: "logout",
+        entityType: "user",
+        entityId: actor.userId,
+      });
+    });
+  }
+  await supabase.auth.signOut({ scope: "local" });
+}
+
+interface SessionRow {
+  hotel_id: string | null;
+  name: string;
+  email: string;
+  is_super_user: boolean;
+  must_change_password: boolean;
+}
+
+export async function findActor(supabase: SupabaseClient): Promise<Actor | null> {
+  const token = await readToken(supabase);
+  if (!token) return null;
+  const { userId, sessionId } = token;
+  const [session] = await withDb(
+    {},
+    (db) => db.$queryRaw<SessionRow[]>`
+      select * from hms.auth_use_session(${sessionId}::uuid, ${userId}::uuid, ${idleMinutes()}::int)`,
+  );
+  if (!session) return null;
+
+  const actor: Actor = {
+    sessionId,
+    userId,
+    name: session.name,
+    email: session.email,
+    isSuperUser: session.is_super_user,
+    mustChangePassword: session.must_change_password,
+    hotels: [],
+    hotel: null,
+    permissions: new Set(),
+  };
+  if (actor.mustChangePassword || actor.isSuperUser) return actor;
+
+  const links = await withDb({ userId }, (db) =>
+    db.hotelMember.findMany({
+      where: { userId, removedAt: null, hotel: { deletedAt: null } },
+      select: { role: true, hotel: { select: { id: true, name: true, timeZone: true } } },
+      orderBy: [{ hotel: { name: "asc" } }, { hotelId: "asc" }],
+    }),
+  );
+  actor.hotels = links.map(({ role, hotel }) => ({ ...hotel, role }));
+  const hotel = actor.hotels.find((h) => h.id === session.hotel_id) ?? actor.hotels[0];
+  if (hotel) {
+    actor.hotel = hotel;
+    const granted = await withDb(scopeOf(actor), (db) =>
+      db.rolePermission.findMany({ where: { hotelId: hotel.id, role: hotel.role } }),
+    );
+    actor.permissions = new Set(granted.map((g) => g.permissionCode as Permission));
+  }
+  return actor;
+}
+
+/** Ends the person's other sessions. The current one stays logged in. */
+export async function changePassword(
+  supabase: SupabaseClient,
+  actor: Actor,
+  current: string,
+  next: string,
+): Promise<void> {
+  const parsed = newPasswordSchema.safeParse(next);
+  if (!parsed.success) throw new AppError(parsed.error.issues[0]!.message);
+
+  const check = visitorClient();
+  const { error: checkError } = await check.auth.signInWithPassword({
+    email: actor.email,
+    password: current,
+  });
+  if (checkError?.code === "invalid_credentials") {
+    throw new AppError("The current password is not correct.");
+  }
+  if (checkError) throw checkError;
+  await check.auth.signOut({ scope: "local" });
+  if (current === next) {
+    throw new AppError("Choose a password that is different from the current one.");
+  }
+
+  const { error } = await supabase.auth.updateUser({ password: next });
+  if (error?.code === "weak_password") {
+    throw new AppError("This password is too easy to guess. Choose another one.");
+  }
+  if (error) throw error;
+  await supabase.auth.signOut({ scope: "others" });
+
+  await withDb({ userId: actor.userId }, async (db) => {
+    await db.user.updateMany({
+      where: { id: actor.userId },
+      data: { mustChangePassword: false },
+    });
+    await db.session.deleteMany({
+      where: { userId: actor.userId, id: { not: actor.sessionId } },
+    });
+    await recordAudit(db, {
+      actorId: actor.userId,
+      action: "password.changed",
+      entityType: "user",
+      entityId: actor.userId,
+    });
+  });
+}
+
+export async function selectHotel(actor: Actor, hotelId: string): Promise<void> {
+  assertReady(actor);
+  if (!actor.hotels.some((h) => h.id === hotelId)) throw new ForbiddenError();
+  await withDb({ userId: actor.userId }, (db) =>
+    db.session.updateMany({ where: { id: actor.sessionId }, data: { hotelId } }),
+  );
+}
+
+// ------------------------------------------------------------------- checks
+// Every service function starts with one of these. The database repeats them.
+
+export function assertReady(actor: Actor): void {
+  if (actor.mustChangePassword) throw new ForbiddenError("Change your password first.");
+}
+
+export function assertSuperUser(actor: Actor): void {
+  assertReady(actor);
+  if (!actor.isSuperUser) throw new ForbiddenError();
+}
+
+/** Returns the selected hotel, so callers cannot forget which one they act on. */
+export function requirePermission(actor: Actor, permission: Permission): HotelLink {
+  assertReady(actor);
+  if (!actor.hotel || !actor.permissions.has(permission)) throw new ForbiddenError();
+  return actor.hotel;
+}
+
+export function scopeOf(actor: Actor): { userId: string; hotelId: string | null } {
+  return { userId: actor.userId, hotelId: actor.hotel?.id ?? null };
+}

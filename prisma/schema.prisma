@@ -1,0 +1,173 @@
+// Tables live in the `hms` schema, not `public`, because Supabase publishes
+// `public` through its Data API. Row-level security, grants and check rules are
+// in the SQL migrations: Prisma cannot describe them here.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["hms"]
+}
+
+enum HotelRole {
+  owner
+  manager
+
+  @@map("hotel_role")
+  @@schema("hms")
+}
+
+enum HotelStatus {
+  active
+  suspended
+
+  @@map("hotel_status")
+  @@schema("hms")
+}
+
+/// Prices are per month. An empty price is a custom one, an empty limit is no limit.
+model Plan {
+  code          String         @id
+  name          String
+  pricePaise    Int?           @map("price_paise")
+  trialDays     Int?           @map("trial_days")
+  roomLimit     Int?           @map("room_limit")
+  staffLimit    Int?           @map("staff_limit")
+  reportMonths  Int?           @map("report_months")
+  sortOrder     Int            @map("sort_order")
+  subscriptions Subscription[]
+
+  @@map("plans")
+  @@schema("hms")
+}
+
+/// The wording people see lives in src/shared/permissions.ts.
+model Permission {
+  code     String                  @id
+  defaults DefaultRolePermission[]
+  granted  RolePermission[]
+
+  @@map("permissions")
+  @@schema("hms")
+}
+
+/// What a new hotel starts with, and what "Reset to default" restores.
+model DefaultRolePermission {
+  role           HotelRole
+  permissionCode String     @map("permission")
+  permission     Permission @relation(fields: [permissionCode], references: [code])
+
+  @@id([role, permissionCode])
+  @@map("default_role_permissions")
+  @@schema("hms")
+}
+
+/// The id is the Supabase Auth user id. Passwords are kept only by Supabase.
+model User {
+  id                 String        @id @db.Uuid
+  email              String        @unique
+  name               String
+  isSuperUser        Boolean       @default(false) @map("is_super_user")
+  mustChangePassword Boolean       @default(true) @map("must_change_password")
+  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  memberships        HotelMember[]
+  sessions           Session[]
+  auditEntries       AuditEntry[]
+
+  @@map("users")
+  @@schema("hms")
+}
+
+model Hotel {
+  id              String           @id @db.Uuid
+  name            String
+  timeZone        String           @default("Asia/Kolkata") @map("time_zone")
+  status          HotelStatus      @default(active)
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt       DateTime?        @map("deleted_at") @db.Timestamptz(6)
+  members         HotelMember[]
+  rolePermissions RolePermission[]
+  subscription    Subscription?
+  sessions        Session[]
+  auditEntries    AuditEntry[]
+
+  @@map("hotels")
+  @@schema("hms")
+}
+
+model HotelMember {
+  hotelId   String    @map("hotel_id") @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  role      HotelRole
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  removedAt DateTime? @map("removed_at") @db.Timestamptz(6)
+  hotel     Hotel     @relation(fields: [hotelId], references: [id])
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@id([hotelId, userId])
+  @@index([userId])
+  @@map("hotel_members")
+  @@schema("hms")
+}
+
+model RolePermission {
+  hotelId        String     @map("hotel_id") @db.Uuid
+  role           HotelRole
+  permissionCode String     @map("permission")
+  hotel          Hotel      @relation(fields: [hotelId], references: [id])
+  permission     Permission @relation(fields: [permissionCode], references: [code])
+
+  @@id([hotelId, role, permissionCode])
+  @@map("role_permissions")
+  @@schema("hms")
+}
+
+model Subscription {
+  hotelId     String    @id @map("hotel_id") @db.Uuid
+  planCode    String    @map("plan_code")
+  startedAt   DateTime  @default(now()) @map("started_at") @db.Timestamptz(6)
+  trialEndsAt DateTime? @map("trial_ends_at") @db.Timestamptz(6)
+  hotel       Hotel     @relation(fields: [hotelId], references: [id])
+  plan        Plan      @relation(fields: [planCode], references: [code])
+
+  @@map("subscriptions")
+  @@schema("hms")
+}
+
+/// One row per login, with the id of the Supabase Auth session. Without a row the
+/// login is over, even while its Supabase token is still valid.
+model Session {
+  id         String   @id @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  hotelId    String?  @map("hotel_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastSeenAt DateTime @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  user       User     @relation(fields: [userId], references: [id])
+  hotel      Hotel?   @relation(fields: [hotelId], references: [id])
+
+  @@index([userId])
+  @@map("sessions")
+  @@schema("hms")
+}
+
+/// Can only be added to and read.
+model AuditEntry {
+  id          String   @id @db.Uuid
+  hotelId     String?  @map("hotel_id") @db.Uuid
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  action      String
+  entityType  String   @map("entity_type")
+  entityId    String?  @map("entity_id")
+  before      Json?
+  after       Json?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  hotel       Hotel?   @relation(fields: [hotelId], references: [id])
+  actor       User?    @relation(fields: [actorUserId], references: [id])
+
+  @@index([hotelId, createdAt])
+  @@map("audit_log")
+  @@schema("hms")
+}

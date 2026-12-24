@@ -1,0 +1,32 @@
+import { createServerClient } from "@supabase/ssr";
+import { NextResponse, type NextRequest } from "next/server";
+import { LOGIN_COOKIE } from "@/server/cookies";
+import { env } from "@/server/env";
+
+/**
+ * Renews the Supabase token before a page runs, because pages cannot set cookies.
+ * It does not decide who may see what: each page and action does that itself.
+ */
+export async function proxy(request: NextRequest) {
+  let response = NextResponse.next({ request });
+  const supabase = createServerClient(
+    env("NEXT_PUBLIC_SUPABASE_URL"),
+    env("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"),
+    {
+      cookieOptions: LOGIN_COOKIE,
+      cookies: {
+        getAll: () => request.cookies.getAll(),
+        setAll: (changed, headers) => {
+          for (const { name, value } of changed) request.cookies.set(name, value);
+          response = NextResponse.next({ request });
+          for (const { name, value, options } of changed) response.cookies.set(name, value, options);
+          for (const [name, value] of Object.entries(headers)) response.headers.set(name, value);
+        },
+      },
+    },
+  );
+  await supabase.auth.getClaims();
+  return response;
+}
+
+export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"] };

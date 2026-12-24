@@ -1,0 +1,12 @@
+node_modules/
+.next/
+src/generated/
+next-env.d.ts
+*.tsbuildinfo
+.env
+.env.local
+test-results/
+playwright-report/
+
+# Written again by every `next dev`. Our own rules are in CLAUDE.md.
+AGENTS.md

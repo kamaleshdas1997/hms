@@ -1,0 +1,99 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { changePassword, logIn, logOut, selectHotel } from "@/server/auth";
+import { onboardHotel, type OnboardedHotel } from "@/server/hotels";
+import { resetManagerPermissions, setManagerPermissions } from "@/server/manager-permissions";
+import {
+  formResult,
+  getSupabase,
+  homeFor,
+  requireActor,
+  requireLogin,
+  text,
+  type FormState,
+} from "@/server/request";
+import { addManager, removeManager, type AddedManager } from "@/server/staff";
+
+export async function logInAction(_: FormState, form: FormData): Promise<FormState> {
+  const supabase = await getSupabase();
+  const result = await formResult(() =>
+    logIn(supabase, text(form, "email"), text(form, "password")),
+  );
+  if (result.error) return { error: result.error };
+  redirect("/");
+}
+
+export async function logOutAction(): Promise<void> {
+  await logOut(await getSupabase());
+  redirect("/login");
+}
+
+export async function changePasswordAction(_: FormState, form: FormData): Promise<FormState> {
+  const actor = await requireLogin();
+  const supabase = await getSupabase();
+  const next = text(form, "next");
+  if (next !== text(form, "repeat")) return { error: "The two new passwords do not match." };
+  const result = await formResult(() =>
+    changePassword(supabase, actor, text(form, "current"), next),
+  );
+  if (result.error) return { error: result.error };
+  redirect(homeFor({ ...actor, mustChangePassword: false }));
+}
+
+export async function selectHotelAction(form: FormData): Promise<void> {
+  await selectHotel(await requireActor(), text(form, "hotelId"));
+  redirect("/hotel");
+}
+
+export async function onboardHotelAction(
+  _: FormState<OnboardedHotel>,
+  form: FormData,
+): Promise<FormState<OnboardedHotel>> {
+  const actor = await requireActor();
+  return formResult(() =>
+    onboardHotel(actor, {
+      hotelName: text(form, "hotelName"),
+      planCode: text(form, "planCode"),
+      owner:
+        text(form, "ownerKind") === "existing"
+          ? { kind: "existing", userId: text(form, "ownerId") }
+          : { kind: "new", name: text(form, "ownerName"), email: text(form, "ownerEmail") },
+    }),
+  );
+}
+
+export async function addManagerAction(
+  _: FormState<AddedManager>,
+  form: FormData,
+): Promise<FormState<AddedManager>> {
+  const actor = await requireActor();
+  const result = await formResult(() =>
+    addManager(actor, { name: text(form, "name"), email: text(form, "email") }),
+  );
+  revalidatePath("/hotel/managers");
+  return result;
+}
+
+export async function removeManagerAction(_: FormState, form: FormData): Promise<FormState> {
+  const actor = await requireActor();
+  const { error } = await formResult(() => removeManager(actor, text(form, "userId")));
+  revalidatePath("/hotel/managers");
+  return { error };
+}
+
+export async function saveManagerPermissionsAction(
+  _: FormState<number>,
+  form: FormData,
+): Promise<FormState<number>> {
+  const actor = await requireActor();
+  const wanted = form.getAll("permission").map(String);
+  const result = await formResult(async () => {
+    if (text(form, "intent") === "reset") await resetManagerPermissions(actor);
+    else await setManagerPermissions(actor, wanted);
+    return Date.now();
+  });
+  revalidatePath("/hotel/permissions");
+  return result;
+}

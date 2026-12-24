@@ -2,7 +2,7 @@
 
 An internal app for running hotels: rooms, bookings, guests, payments, GST bills and reports. It has three roles: super user (app owner), hotel owner and manager. It is not a public booking site.
 
-**Status:** planning is done and building has started. The commands below apply once task [#1](https://github.com/kamaleshdas1997/hms/issues/1) is merged, and deployment once [#57](https://github.com/kamaleshdas1997/hms/issues/57) is merged.
+**Status:** planning is done and building has started. Login, hotel onboarding, managers and manager permissions work. Deployment applies once [#57](https://github.com/kamaleshdas1997/hms/issues/57) is merged.
 
 ## Documents
 
@@ -41,12 +41,33 @@ You need Node.js 22 or later, Docker, and Git.
 git clone https://github.com/kamaleshdas1997/hms.git
 cd hms
 npm install
-cp .env.example .env          # then fill in the values
-npx supabase start            # local Postgres and Auth, prints the local keys
+cp .env.example .env
+npm run supabase:start        # local Postgres and Auth
+npx supabase status           # shows the publishable and secret keys: put both in .env
 npx prisma migrate dev        # apply migrations
-npx prisma generate
-npm run dev
+npm run db:app-login          # create the web app's own database login
+npm run user:create-super -- you@example.com "Your Name"
+npm run dev                   # http://localhost:3000
 ```
+
+The last command but one prints a temporary password, which you replace at your first login. Then add a hotel, and log in as its owner with the password the app shows you.
+
+| Command | What it does |
+| --- | --- |
+| `npm test` | Tests roles, the forced password change, isolation between hotels and the audit log |
+| `npm run test:e2e` | Builds the app and tests it in a browser, on desktop and phone sizes. Run `npx playwright install chromium` once first. |
+| `npm run lint`, `npm run typecheck` | Checks the code |
+| `npm run user:reset-password -- person@example.com` | Gives someone a new temporary password, until reset by email exists ([#5](https://github.com/kamaleshdas1997/hms/issues/5)) |
+
+Tests need the local Supabase to be running. They use databases of their own (`hms_test` and `hms_e2e`), so your development data is safe. They do leave test logins ending in `@example.com` in the local Supabase Auth.
+
+## How access works
+
+- **Login:** Supabase Auth keeps the passwords. Our `hms.users` table has the same id, plus the person's name and whether they must change their password. A Supabase login works only after our own login page has recorded it in `hms.sessions`, which is also how an idle login ends.
+- **Permissions:** the catalog and its wording are in `src/shared/permissions.ts`. Who may change manager permissions is one rule there, `canEditManagerPermissions`. The database repeats it in the `role_permissions` policies, so change both.
+- **Isolation:** every query runs through `withDb` in `src/server/db.ts`, which tells Postgres who is asking and for which hotel. The policies then check that the person really belongs to that hotel.
+- **A new hotel-owned table** needs a `hotel_id`, row-level security with `hms.app_can_access(hotel_id)`, grants for `hms_app`, and a line in `tests/isolation.test.ts`. That test fails if one is missing.
+- **Where tables live:** in the `hms` schema. Supabase publishes the `public` schema through its Data API, so nothing goes there.
 
 ## Environment variables
 
@@ -55,15 +76,24 @@ Only names are listed here. Real values go in `.env` locally, in the hosting set
 | Name | Used for | Secret |
 | --- | --- | --- |
 | `DATABASE_URL` | App queries, through Supabase's transaction pooler (port 6543, with `?pgbouncer=true`) | Yes |
-| `DIRECT_URL` | Prisma migrations, through the session pooler (port 5432) | Yes |
+| `DIRECT_URL` | Prisma migrations and the user commands, through the session pooler (port 5432, with `?schema=hms`) | Yes |
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project address | No |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Login from the browser | No |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Login | No |
 | `SUPABASE_SECRET_KEY` | Creating users from the server. It bypasses row-level security. | Yes |
+| `SESSION_IDLE_MINUTES` | Minutes without activity before a login ends. 30 if left out. | No |
 | `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` | Deployment, in GitHub Actions only | Yes |
 
 New projects should use the publishable and secret keys. Supabase is [retiring the older `anon` and `service_role` keys](https://supabase.com/docs/guides/api/api-keys).
 
-**Two database users are needed.** Supabase's Prisma guide creates a `prisma` user with `bypassrls`, which ignores row-level security. Use a user like that only in `DIRECT_URL`. The user in `DATABASE_URL` must not have `bypassrls`, or one hotel could see another hotel's data.
+**Two database users are needed.** Supabase's Prisma guide creates a `prisma` user with `bypassrls`, which ignores row-level security. Use a user like that only in `DIRECT_URL`. The user in `DATABASE_URL` must not have `bypassrls`, or one hotel could see another hotel's data. `npm run db:app-login` creates it from `DATABASE_URL`, and the app refuses to start its database connection with an unsafe user.
+
+## Hosted Supabase settings
+
+`supabase/config.jsonc` applies to local work only. Set these on the hosted project too, under Authentication:
+
+- Switch **sign-up off**. People are added only by the super user or an owner.
+- Minimum password length 10, with letters and digits.
+- Raise the rate limit for sign-ins. Logins reach Supabase from our server, so all hotels share one address and one limit.
 
 ## Deployment
 
@@ -95,10 +125,10 @@ vercel rollback <deployment-url>
 Prisma has no single "undo" command, so the way back is prepared with each change.
 
 - **Keep changes compatible.** Add new columns first, move the app over, and remove old columns in a later release. The previous release then still works with the new database.
-- **Prepare the undo script before creating the migration.** After editing the schema, run the command below and keep the reviewed `down.sql` in the new migration's folder. Row-level security policies and other hand-written SQL are not included, so add their undo by hand.
+- **Prepare the undo script before creating the migration.** After editing the schema, run the command below against your local database, which still has the old tables, and keep the reviewed `down.sql` in the new migration's folder. Row-level security policies and other hand-written SQL are not included, so add their undo by hand.
 
   ```bash
-  npx prisma migrate diff --from-schema prisma/schema.prisma --to-migrations prisma/migrations --script > down.sql
+  npx prisma migrate diff --from-schema prisma/schema.prisma --to-config-datasource --script > down.sql
   ```
 
 - **To undo a migration that succeeded:** restore the old schema and create a new migration from the undo script. Never delete or edit an applied migration.

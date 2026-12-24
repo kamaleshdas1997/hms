@@ -6,20 +6,20 @@ Complete the tasks from top to bottom. A task can start once every task after "n
 
 ## Phase 1: Foundation
 
-- [ ] [#1](https://github.com/kamaleshdas1997/hms/issues/1) Set up the React (Next.js), Prisma and Supabase project
-- [ ] [#2](https://github.com/kamaleshdas1997/hms/issues/2) Create the core data model with hotel isolation (needs #1)
+- [x] [#1](https://github.com/kamaleshdas1997/hms/issues/1) Set up the React (Next.js), Prisma and Supabase project
+- [x] [#2](https://github.com/kamaleshdas1997/hms/issues/2) Create the core data model with hotel isolation (needs #1)
 - [ ] [#57](https://github.com/kamaleshdas1997/hms/issues/57) Set up deployment and rollback in GitHub Actions (needs #1, #2)
-- [ ] [#3](https://github.com/kamaleshdas1997/hms/issues/3) Build login, logout and session timeout (needs #2)
-- [ ] [#4](https://github.com/kamaleshdas1997/hms/issues/4) Force a password change at first login (needs #3)
+- [x] [#3](https://github.com/kamaleshdas1997/hms/issues/3) Build login, logout and session timeout (needs #2)
+- [x] [#4](https://github.com/kamaleshdas1997/hms/issues/4) Force a password change at first login (needs #3)
 - [ ] [#5](https://github.com/kamaleshdas1997/hms/issues/5) Add password reset by email and login lockout (needs #3)
-- [ ] [#6](https://github.com/kamaleshdas1997/hms/issues/6) Record an audit log from the start (needs #2)
-- [ ] [#7](https://github.com/kamaleshdas1997/hms/issues/7) Build the permission catalog and server checks (needs #3, #6)
+- [x] [#6](https://github.com/kamaleshdas1997/hms/issues/6) Record an audit log from the start (needs #2)
+- [x] [#7](https://github.com/kamaleshdas1997/hms/issues/7) Build the permission catalog and server checks (needs #3, #6)
 - [ ] [#8](https://github.com/kamaleshdas1997/hms/issues/8) Build the responsive React app layout, installable as a PWA (needs #3, #7)
 - [ ] [#9](https://github.com/kamaleshdas1997/hms/issues/9) Open and run the app offline from data on the device (needs #7, #8)
 - [ ] [#10](https://github.com/kamaleshdas1997/hms/issues/10) Sync changes when the internet returns (needs #9, #6)
 - [ ] [#11](https://github.com/kamaleshdas1997/hms/issues/11) Handle conflicts between devices (needs #10)
 - [ ] [#12](https://github.com/kamaleshdas1997/hms/issues/12) Secure offline access on each device (needs #5, #10)
-- [ ] [#13](https://github.com/kamaleshdas1997/hms/issues/13) Let the super user onboard a hotel (needs #4, #7, #8)
+- [x] [#13](https://github.com/kamaleshdas1997/hms/issues/13) Let the super user onboard a hotel (needs #4, #7, #8)
 - [ ] [#14](https://github.com/kamaleshdas1997/hms/issues/14) Let the super user suspend and open a hotel (needs #13)
 - [ ] [#15](https://github.com/kamaleshdas1997/hms/issues/15) Let the super user manage default permissions (needs #7, #8)
 - [ ] [#16](https://github.com/kamaleshdas1997/hms/issues/16) Let the owner add and remove managers (needs #4, #7, #8)

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  // Local development only. Set the same auth rules on the hosted project (see README.md).
+  "project_id": "hms",
+  "auth": {
+    "site_url": "http://localhost:3000",
+    // People are added by the super user or an owner. There is no public sign-up.
+    "enable_signup": false,
+    "minimum_password_length": 10,
+    "password_requirements": "letters_digits",
+    // Logins reach Supabase from the web server, so everyone shares one address.
+    "rate_limit": { "sign_in_sign_ups": 3000 }
+  }
+}
