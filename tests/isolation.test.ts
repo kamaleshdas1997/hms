@@ -1,0 +1,141 @@
+import { randomUUID } from "node:crypto";
+import { beforeAll, describe, expect, it } from "vitest";
+import type { Actor } from "@/server/auth";
+import { closeDb, withDb } from "@/server/db";
+import { admin, createHotel, createSuperUser, type TestHotel } from "./helpers";
+
+// These tests write SQL with no hotel filter on purpose. The database alone must
+// keep hotels apart when application code forgets to.
+
+const TENANT_TABLES = ["hotel_members", "role_permissions", "subscriptions", "audit_log"];
+
+let superUser: Actor;
+let a: TestHotel;
+let b: TestHotel;
+beforeAll(async () => {
+  superUser = await createSuperUser();
+  [a, b] = await Promise.all([createHotel(superUser, "Hotel A"), createHotel(superUser, "Hotel B")]);
+});
+
+type Rows = Record<string, unknown>[];
+const read = (actor: Actor | null, hotelId: string | null, sql: string) =>
+  withDb({ userId: actor?.userId, hotelId }, (db) => db.$queryRawUnsafe<Rows>(sql));
+/** Returns the number of changed rows. */
+const write = (actor: Actor, hotelId: string | null, sql: string, values: string[] = []) =>
+  withDb({ userId: actor.userId, hotelId }, (db) => db.$executeRawUnsafe(sql, ...values));
+
+describe("isolation between hotels", () => {
+  it("covers every table that has a hotel_id", async () => {
+    const { rows } = await admin.query(`
+      select c.relname, c.relrowsecurity from pg_class c
+      join pg_attribute t on t.attrelid = c.oid and t.attname = 'hotel_id' and not t.attisdropped
+      where c.relkind = 'r' and c.relnamespace = 'hms'::regnamespace order by 1`);
+    expect(rows.every((r) => r.relrowsecurity)).toBe(true);
+    expect(rows.map((r) => r.relname)).toEqual([...TENANT_TABLES, "sessions"].sort());
+  });
+
+  it.each(TENANT_TABLES)("shows only hotel A's rows of %s to people of hotel A", async (table) => {
+    for (const actor of [await a.owner(), await a.manager()]) {
+      const rows = await read(actor, a.id, `select distinct hotel_id from hms.${table}`);
+      expect(rows).toEqual([{ hotel_id: a.id }]);
+    }
+  });
+
+  it.each(["role_permissions", "subscriptions", "audit_log"])(
+    "shows nothing of %s when someone from hotel A claims to be in hotel B",
+    async (table) => {
+      const rows = await read(await a.owner(), b.id, `select * from hms.${table}`);
+      expect(rows).toEqual([]);
+    },
+  );
+
+  it("does not show hotel B or its people to hotel A", async () => {
+    const owner = await a.owner();
+    for (const claimed of [a.id, b.id, null]) {
+      const hotels = await read(owner, claimed, "select id from hms.hotels");
+      expect(hotels).toEqual([{ id: a.id }]);
+      const users = await read(owner, claimed, "select id from hms.users");
+      const ids = users.map((r) => r.id);
+      expect(ids).not.toContain((await b.owner()).userId);
+      expect(ids).not.toContain(b.managerId);
+    }
+  });
+
+  it("refuses inserts into hotel B", async () => {
+    const owner = await a.owner();
+    const denied = /row-level security/;
+    for (const claimed of [a.id, b.id]) {
+      await expect(
+        write(owner, claimed, "insert into hms.hotel_members (hotel_id, user_id, role) values ($1::uuid, $2::uuid, 'manager')", [b.id, a.managerId]),
+      ).rejects.toThrow(denied);
+      await expect(
+        write(owner, claimed, "insert into hms.role_permissions values ($1::uuid, 'manager', 'payment.refund')", [b.id]),
+      ).rejects.toThrow(denied);
+      await expect(
+        write(owner, claimed, "insert into hms.audit_log (id, hotel_id, actor_user_id, action, entity_type) values ($1::uuid, $2::uuid, $3::uuid, 'x', 'x')", [randomUUID(), b.id, owner.userId]),
+      ).rejects.toThrow(denied);
+    }
+  });
+
+  it("does not update or delete rows of hotel B", async () => {
+    const owner = await a.owner();
+    for (const claimed of [a.id, b.id]) {
+      const update = await write(owner, claimed, "update hms.hotel_members set removed_at = now() where hotel_id = $1::uuid", [b.id]);
+      expect(update).toBe(0);
+      const remove = await write(owner, claimed, "delete from hms.role_permissions where hotel_id = $1::uuid", [b.id]);
+      expect(remove).toBe(0);
+    }
+    expect((await b.manager()).hotel?.id).toBe(b.id);
+  });
+
+  it("shows nothing when no user is set", async () => {
+    for (const table of ["hotels", "sessions", ...TENANT_TABLES]) {
+      const rows = await read(null, a.id, `select * from hms.${table}`);
+      expect(rows).toEqual([]);
+    }
+  });
+});
+
+describe("rules the database repeats", () => {
+  it("does not let a manager change permissions, roles or accounts", async () => {
+    const manager = await a.manager();
+    const denied = /row-level security|permission denied/;
+    await expect(write(manager, a.id, "insert into hms.role_permissions values ($1::uuid, 'manager', 'payment.refund')", [a.id])).rejects.toThrow(denied);
+    await expect(write(manager, a.id, "update hms.hotel_members set role = 'owner'")).rejects.toThrow(denied);
+    await expect(write(manager, a.id, "update hms.users set is_super_user = true")).rejects.toThrow(denied);
+    const others = await write(manager, a.id, "update hms.users set must_change_password = true where id <> $1::uuid", [manager.userId]);
+    expect(others).toBe(0);
+  });
+
+  it("does not let an owner create another owner or a super user", async () => {
+    const owner = await a.owner();
+    await expect(write(owner, a.id, "insert into hms.hotel_members (hotel_id, user_id, role) values ($1::uuid, $2::uuid, 'owner')", [a.id, superUser.userId])).rejects.toThrow(/row-level security/);
+    await expect(
+      write(owner, a.id, "insert into hms.users (id, email, name, is_super_user) values ($1::uuid, 'x@example.com', 'x', true)", [randomUUID()]),
+    ).rejects.toThrow(/row-level security/);
+  });
+
+  it("never lets the app erase records", async () => {
+    for (const table of ["users", "hotels", "hotel_members", "audit_log"]) {
+      await expect(write(superUser, a.id, `delete from hms.${table}`)).rejects.toThrow(/permission denied/);
+    }
+  });
+
+  it("gives Supabase's public roles no way in, so a login token works only through the app", async () => {
+    const { rows } = await admin.query(`
+      select r.rolname from pg_roles r
+      where r.rolname in ('anon', 'authenticated') and has_schema_privilege(r.oid, 'hms', 'usage')`);
+    expect(rows).toEqual([]);
+  });
+
+  it("refuses to start with a login that can skip row-level security", async () => {
+    const appUrl = process.env.DATABASE_URL;
+    await closeDb();
+    process.env.DATABASE_URL = process.env.DIRECT_URL;
+    try {
+      await expect(withDb({}, async () => null)).rejects.toThrow("skip row-level security");
+    } finally {
+      process.env.DATABASE_URL = appUrl;
+    }
+  });
+});

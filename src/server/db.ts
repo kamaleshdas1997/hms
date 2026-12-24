@@ -1,0 +1,68 @@
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient, type Prisma } from "@/generated/prisma/client";
+import { env } from "./env";
+
+/**
+ * Prisma's create() and update() read the row back, which row-level security can
+ * refuse for a row the person may add but not see. Use createMany() and
+ * updateMany(), which do not.
+ */
+export type Db = Prisma.TransactionClient;
+
+/** Who a transaction acts for. Row-level security reads both values. */
+export interface DbScope {
+  userId?: string | null;
+  hotelId?: string | null;
+}
+
+const globals = globalThis as { hmsPrisma?: Promise<PrismaClient> };
+
+async function connect(): Promise<PrismaClient> {
+  const prisma = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: env("DATABASE_URL") }),
+  });
+  try {
+    const [login] = await prisma.$queryRaw<{ unsafe: boolean }[]>`
+      select r.rolsuper or r.rolbypassrls or exists (
+        select 1 from pg_class c
+        where c.relrowsecurity and c.relnamespace = 'hms'::regnamespace
+          and pg_has_role(current_user, c.relowner, 'member')
+      ) as unsafe
+      from pg_roles r where r.rolname = current_user`;
+    if (login?.unsafe !== false) {
+      throw new Error(
+        "DATABASE_URL uses a login that can skip row-level security, so hotels would not be " +
+          "kept apart. Use the login that `npm run db:app-login` creates.",
+      );
+    }
+    return prisma;
+  } catch (error) {
+    await prisma.$disconnect();
+    throw error;
+  }
+}
+
+function getPrisma(): Promise<PrismaClient> {
+  globals.hmsPrisma ??= connect().catch((error) => {
+    globals.hmsPrisma = undefined; // try again on the next request
+    throw error;
+  });
+  return globals.hmsPrisma;
+}
+
+/** Runs `work` in one transaction that acts for the given user and hotel. */
+export async function withDb<T>(scope: DbScope, work: (db: Db) => Promise<T>): Promise<T> {
+  const prisma = await getPrisma();
+  return prisma.$transaction(async (db) => {
+    // "true" keeps the values inside this transaction, which the pooler needs.
+    await db.$queryRaw`select set_config('app.user_id', ${scope.userId ?? ""}, true),
+                              set_config('app.hotel_id', ${scope.hotelId ?? ""}, true)`;
+    return work(db);
+  });
+}
+
+export async function closeDb(): Promise<void> {
+  const prisma = globals.hmsPrisma;
+  globals.hmsPrisma = undefined;
+  await (await prisma)?.$disconnect();
+}

@@ -1,0 +1,40 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { NoAccess, Shell } from "@/components/shell";
+import { listHotels } from "@/server/hotels";
+import { requireActor } from "@/server/request";
+import { formatDate } from "@/shared/format";
+
+export const metadata: Metadata = { title: "Hotels" };
+
+export default async function HotelsPage() {
+  const actor = await requireActor();
+  if (!actor.isSuperUser) return <Shell actor={actor}><NoAccess /></Shell>;
+  const hotels = await listHotels(actor);
+  return (
+    <Shell actor={actor}>
+      <div className="title-row">
+        <h1>Hotels</h1>
+        <Link href="/admin/hotels/new" className="button">Add a hotel</Link>
+      </div>
+      {hotels.length === 0 ? (
+        <p className="empty">No hotels yet. Add the first one to give its owner a login.</p>
+      ) : (
+        <ul className="list">
+          {hotels.map((h) => (
+            <li key={h.id}>
+              <div>
+                <strong>{h.name}</strong>
+                <span>{h.owners}</span>
+              </div>
+              <div>
+                <span>{h.plan} plan, {h.status}</span>
+                <span>Added {formatDate(h.createdAt, h.timeZone)}</span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Shell>
+  );
+}
