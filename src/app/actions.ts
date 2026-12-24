@@ -3,8 +3,16 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { changePassword, logIn, logOut, selectHotel } from "@/server/auth";
+import { setDefaults } from "@/server/default-permissions";
 import { requestPasswordReset, resetPassword } from "@/server/password-reset";
-import { onboardHotel, type OnboardedHotel } from "@/server/hotels";
+import {
+  endSupport,
+  onboardHotel,
+  reactivateHotel,
+  startSupport,
+  suspendHotel,
+  type OnboardedHotel,
+} from "@/server/hotels";
 import { resetManagerPermissions, setManagerPermissions } from "@/server/manager-permissions";
 import {
   formResult,
@@ -115,5 +123,42 @@ export async function saveManagerPermissionsAction(
     return Date.now();
   });
   revalidatePath("/hotel/permissions");
+  return result;
+}
+
+export async function suspendHotelAction(_: FormState, form: FormData): Promise<FormState> {
+  const actor = await requireActor();
+  const { error } = await formResult(() => suspendHotel(actor, text(form, "hotelId"), text(form, "reason")));
+  revalidatePath("/admin/hotels");
+  return { error };
+}
+
+export async function reactivateHotelAction(_: FormState, form: FormData): Promise<FormState> {
+  const actor = await requireActor();
+  const { error } = await formResult(() => reactivateHotel(actor, text(form, "hotelId"), text(form, "reason")));
+  revalidatePath("/admin/hotels");
+  return { error };
+}
+
+export async function startSupportAction(_: FormState, form: FormData): Promise<FormState> {
+  const actor = await requireActor();
+  const { error } = await formResult(() => startSupport(actor, text(form, "hotelId"), text(form, "reason")));
+  if (error) return { error };
+  redirect("/hotel");
+}
+
+export async function endSupportAction(): Promise<void> {
+  await endSupport(await requireActor());
+  redirect("/admin/hotels");
+}
+
+export async function saveDefaultsAction(_: FormState<number>, form: FormData): Promise<FormState<number>> {
+  const actor = await requireActor();
+  const role = text(form, "role") === "owner" ? "owner" : "manager";
+  const result = await formResult(async () => {
+    await setDefaults(actor, role, form.getAll("permission").map(String));
+    return Date.now();
+  });
+  revalidatePath("/admin/permissions");
   return result;
 }

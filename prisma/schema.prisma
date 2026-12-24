@@ -140,13 +140,16 @@ model Subscription {
 /// One row per login, with the id of the Supabase Auth session. Without a row the
 /// login is over, even while its Supabase token is still valid.
 model Session {
-  id         String   @id @db.Uuid
-  userId     String   @map("user_id") @db.Uuid
-  hotelId    String?  @map("hotel_id") @db.Uuid
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  lastSeenAt DateTime @default(now()) @map("last_seen_at") @db.Timestamptz(6)
-  user       User     @relation(fields: [userId], references: [id])
-  hotel      Hotel?   @relation(fields: [hotelId], references: [id])
+  id               String    @id @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  hotelId          String?   @map("hotel_id") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastSeenAt       DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  /// Set while a super user has opened a hotel for support. The hotel is in hotelId.
+  supportReason    String?   @map("support_reason")
+  supportStartedAt DateTime? @map("support_started_at") @db.Timestamptz(6)
+  user             User      @relation(fields: [userId], references: [id])
+  hotel            Hotel?    @relation(fields: [hotelId], references: [id])
 
   @@index([userId])
   @@map("sessions")
@@ -164,6 +167,8 @@ model AuditEntry {
   before      Json?
   after       Json?
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// True when a super user made the change while in a hotel for support. A trigger sets it.
+  support     Boolean  @default(false)
   hotel       Hotel?   @relation(fields: [hotelId], references: [id])
   actor       User?    @relation(fields: [actorUserId], references: [id])
 

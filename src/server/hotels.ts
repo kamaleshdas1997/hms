@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
+import { z } from "zod";
 import type { HotelStatus } from "@/generated/prisma/enums";
 import { onboardHotelSchema, type OnboardHotel } from "@/shared/validation";
 import { insertPerson, withNewAccount } from "./accounts";
 import { recordAudit } from "./audit";
-import { assertSuperUser, type Actor } from "./auth";
-import { withDb } from "./db";
+import { assertSuperUser, recordSupportEnd, scopeOf, type Actor } from "./auth";
+import { withDb, type Db } from "./db";
 import { AppError } from "./errors";
 
 export interface HotelSummary {
@@ -125,4 +126,92 @@ export async function onboardHotel(actor: Actor, input: OnboardHotel): Promise<O
     "This email already has an account. If they own another hotel, pick them as an existing owner.",
     ({ userId, temporaryPassword }) => save(userId, temporaryPassword),
   );
+}
+
+// -------------------------------------------------- suspending and support access
+
+const reasonSchema = (min: number) =>
+  z
+    .string()
+    .trim()
+    .min(min, min ? `Give a reason of at least ${min} characters.` : "")
+    .max(500, "Keep the reason under 500 characters.");
+
+async function findLiveHotel(db: Db, hotelId: string) {
+  const hotel = await db.hotel.findFirst({ where: { id: hotelId, deletedAt: null } });
+  if (!hotel) throw new AppError("This hotel was not found.");
+  return hotel;
+}
+
+async function setHotelStatus(
+  actor: Actor,
+  hotelId: string,
+  status: HotelStatus,
+  reason: string,
+): Promise<void> {
+  assertSuperUser(actor);
+  const parsed = reasonSchema(0).safeParse(reason);
+  if (!parsed.success) throw new AppError(parsed.error.issues[0]!.message);
+  await withDb({ userId: actor.userId, hotelId }, async (db) => {
+    const hotel = await findLiveHotel(db, hotelId);
+    if (hotel.status === status) {
+      throw new AppError(status === "suspended" ? "This hotel is already suspended." : "This hotel is not suspended.");
+    }
+    await db.hotel.updateMany({ where: { id: hotelId }, data: { status } });
+    await recordAudit(db, {
+      actorId: actor.userId,
+      hotelId,
+      action: status === "suspended" ? "hotel.suspended" : "hotel.reactivated",
+      entityType: "hotel",
+      entityId: hotelId,
+      before: { status: hotel.status },
+      after: { status, reason: parsed.data || undefined },
+    });
+  });
+}
+
+/** Its users then see a message, and the database shows them nothing from the hotel. */
+export const suspendHotel = (actor: Actor, hotelId: string, reason = "") =>
+  setHotelStatus(actor, hotelId, "suspended", reason);
+
+export const reactivateHotel = (actor: Actor, hotelId: string, reason = "") =>
+  setHotelStatus(actor, hotelId, "active", reason);
+
+/**
+ * Opens a hotel for the super user, who then works in it as its owner. A reason is
+ * required, and the start, the end and every change in between are in the audit log.
+ */
+export async function startSupport(actor: Actor, hotelId: string, reason: string): Promise<void> {
+  assertSuperUser(actor);
+  const parsed = reasonSchema(10).safeParse(reason);
+  if (!parsed.success) throw new AppError(parsed.error.issues[0]!.message);
+  if (actor.support) throw new AppError("End the support access you have open first.");
+  await withDb({ userId: actor.userId, hotelId, support: true }, async (db) => {
+    const hotel = await findLiveHotel(db, hotelId);
+    await db.session.updateMany({
+      where: { id: actor.sessionId },
+      data: { hotelId, supportReason: parsed.data, supportStartedAt: new Date() },
+    });
+    await recordAudit(db, {
+      actorId: actor.userId,
+      hotelId,
+      action: "support.started",
+      entityType: "hotel",
+      entityId: hotelId,
+      after: { reason: parsed.data, hotelStatus: hotel.status },
+    });
+  });
+}
+
+export async function endSupport(actor: Actor): Promise<void> {
+  assertSuperUser(actor);
+  const hotel = actor.hotel;
+  if (!actor.support || !hotel) throw new AppError("No hotel is open for support.");
+  await withDb(scopeOf(actor), async (db) => {
+    await recordSupportEnd(db, actor.userId, hotel.id, "ended by the super user");
+    await db.session.updateMany({
+      where: { id: actor.sessionId },
+      data: { hotelId: null, supportReason: null, supportStartedAt: null },
+    });
+  });
 }

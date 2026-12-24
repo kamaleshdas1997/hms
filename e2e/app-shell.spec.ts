@@ -102,7 +102,7 @@ test("pages fit phone, tablet and desktop screens", async ({ page }, info) => {
   ];
   for (const size of sizes) {
     await page.setViewportSize(size);
-    for (const path of ["/admin/hotels", "/admin/hotels/new", "/change-password", "/offline"]) {
+    for (const path of ["/admin/hotels", "/admin/hotels/new", "/admin/permissions", "/change-password", "/offline"]) {
       await page.goto(path);
       await expect(page.locator("h1")).toBeVisible();
       const overflow = await page.evaluate(

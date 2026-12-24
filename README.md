@@ -2,7 +2,7 @@
 
 An internal app for running hotels: rooms, bookings, guests, payments, GST bills and reports. It has three roles: super user (app owner), hotel owner and manager. It is not a public booking site.
 
-**Status:** planning is done and building has started. Login, password reset, hotel onboarding, managers, manager permissions and the installable app layout work. Deployment applies once [#57](https://github.com/kamaleshdas1997/hms/issues/57) is merged.
+**Status:** planning is done and building has started. Login, password reset, hotel onboarding, managers, manager permissions, suspending hotels, support access and the installable app layout work. Deployment applies once [#57](https://github.com/kamaleshdas1997/hms/issues/57) is merged.
 
 ## Documents
 
@@ -86,6 +86,12 @@ Only names are listed here. Real values go in `.env` locally, in the hosting set
 New projects should use the publishable and secret keys. Supabase is [retiring the older `anon` and `service_role` keys](https://supabase.com/docs/guides/api/api-keys).
 
 **Two database users are needed.** Supabase's Prisma guide creates a `prisma` user with `bypassrls`, which ignores row-level security. Use a user like that only in `DIRECT_URL`. The user in `DATABASE_URL` must not have `bypassrls`, or one hotel could see another hotel's data. `npm run db:app-login` creates it from `DATABASE_URL`, and the app refuses to start its database connection with an unsafe user.
+
+## Suspending a hotel and support access
+
+On the Hotels page, **Manage** lets the super user suspend a hotel or open it for support. A suspended hotel shows its owner and managers a message, and the database shows them nothing from it. Support access needs a written reason and shows a banner. The super user then acts as the hotel's owner, and the start, the end and every change in between are in the audit log under their name, marked as support. A support session ends when the super user ends it, logs out, or is idle too long.
+
+**Default permissions** (super user menu) sets what new hotels start with. Existing hotels keep their own.
 
 ## Installing the app
 

@@ -13,6 +13,8 @@ export type Db = Prisma.TransactionClient;
 export interface DbScope {
   userId?: string | null;
   hotelId?: string | null;
+  /** A super user is in a hotel for support. The database then treats them as its owner. */
+  support?: boolean;
 }
 
 const globals = globalThis as { hmsPrisma?: Promise<PrismaClient> };
@@ -56,7 +58,8 @@ export async function withDb<T>(scope: DbScope, work: (db: Db) => Promise<T>): P
   return prisma.$transaction(async (db) => {
     // "true" keeps the values inside this transaction, which the pooler needs.
     await db.$queryRaw`select set_config('app.user_id', ${scope.userId ?? ""}, true),
-                              set_config('app.hotel_id', ${scope.hotelId ?? ""}, true)`;
+                              set_config('app.hotel_id', ${scope.hotelId ?? ""}, true),
+                              set_config('app.support', ${scope.support ? "on" : ""}, true)`;
     return work(db);
   });
 }

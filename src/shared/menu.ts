@@ -17,13 +17,16 @@ export interface MenuFor {
  * permission again on the server. Add new areas here, each with the permission it needs.
  */
 export function menuItems({ isSuperUser, role, permissions }: MenuFor): MenuItem[] {
-  if (isSuperUser) {
-    return [
-      { href: "/admin/hotels", label: "Hotels" },
-      { href: "/admin/hotels/new", label: "Add a hotel" },
-    ];
-  }
-  const items: (MenuItem & { show: boolean })[] = [
+  const platform: MenuItem[] = isSuperUser
+    ? [
+        { href: "/admin/hotels", label: "Hotels" },
+        { href: "/admin/hotels/new", label: "Add a hotel" },
+        { href: "/admin/permissions", label: "Default permissions" },
+      ]
+    : [];
+  // A super user has a hotel role only while a hotel is open for support.
+  if (isSuperUser && role === null) return platform;
+  const hotel: (MenuItem & { show: boolean })[] = [
     { href: "/hotel", label: "Home", show: true },
     { href: "/hotel/managers", label: "Managers", show: permissions.has("staff.manage") },
     {
@@ -32,5 +35,8 @@ export function menuItems({ isSuperUser, role, permissions }: MenuFor): MenuItem
       show: canEditManagerPermissions(role),
     },
   ];
-  return items.filter((item) => item.show).map(({ href, label }) => ({ href, label }));
+  return [
+    ...platform,
+    ...hotel.filter((item) => item.show).map(({ href, label }) => ({ href, label })),
+  ];
 }

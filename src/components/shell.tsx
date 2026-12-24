@@ -1,8 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { logOutAction, selectHotelAction } from "@/app/actions";
+import { endSupportAction, logOutAction, selectHotelAction } from "@/app/actions";
 import { menuItems } from "@/shared/menu";
-import type { Actor } from "@/server/auth";
+import { SUSPENDED_MESSAGE, type Actor } from "@/server/auth";
 import { SubmitButton } from "./form";
 
 export function Shell({ actor, children }: { actor: Actor; children: ReactNode }) {
@@ -40,7 +40,27 @@ export function Shell({ actor, children }: { actor: Actor; children: ReactNode }
           </form>
         </div>
       </header>
-      <main>{children}</main>
+      {actor.support && actor.hotel && (
+        <div className="support-banner" role="status">
+          <span>
+            Support access to <strong>{actor.hotel.name}</strong>. You act as its owner, and every
+            change is logged under your name. Reason: {actor.support.reason}
+          </span>
+          <form action={endSupportAction}>
+            <SubmitButton className="secondary">End support access</SubmitButton>
+          </form>
+        </div>
+      )}
+      <main>
+        {actor.hotel?.status === "suspended" && !actor.isSuperUser ? (
+          <>
+            <h1>{actor.hotel.name} is suspended</h1>
+            <p>{SUSPENDED_MESSAGE}</p>
+          </>
+        ) : (
+          children
+        )}
+      </main>
     </>
   );
 }

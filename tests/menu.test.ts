@@ -13,6 +13,18 @@ describe("main menu", () => {
     expect(labels({ isSuperUser: true, role: null, permissions: new Set() })).toEqual([
       "Hotels",
       "Add a hotel",
+      "Default permissions",
+    ]);
+  });
+
+  it("shows a super user the hotel's pages too while a hotel is open for support", () => {
+    expect(labels({ isSuperUser: true, role: "owner", permissions: all })).toEqual([
+      "Hotels",
+      "Add a hotel",
+      "Default permissions",
+      "Home",
+      "Managers",
+      "Manager permissions",
     ]);
   });
 

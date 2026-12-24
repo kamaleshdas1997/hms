@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { NoAccess, Shell } from "@/components/shell";
 import { Empty } from "@/components/state";
+import { HotelActions } from "./hotel-actions";
 import { listHotels } from "@/server/hotels";
 import { requireActor } from "@/server/request";
 import { formatDate } from "@/shared/format";
@@ -32,6 +33,7 @@ export default async function HotelsPage() {
                 <span>{h.plan} plan, {h.status}</span>
                 <span>Added {formatDate(h.createdAt, h.timeZone)}</span>
               </div>
+              <HotelActions id={h.id} name={h.name} suspended={h.status === "suspended"} />
             </li>
           ))}
         </ul>

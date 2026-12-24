@@ -1,15 +1,18 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { emailSchema, newPasswordSchema } from "@/shared/validation";
+import type { HotelStatus } from "@/generated/prisma/enums";
 import type { HotelRole, Permission } from "@/shared/permissions";
 import { visitorClient } from "./accounts";
 import { recordAudit } from "./audit";
-import { withDb } from "./db";
+import { withDb, type Db } from "./db";
 import { AppError, ForbiddenError } from "./errors";
 
 export interface HotelLink {
   id: string;
   name: string;
   timeZone: string;
+  status: HotelStatus;
+  /** A super user in a hotel for support counts as its owner. */
   role: HotelRole;
 }
 
@@ -24,6 +27,8 @@ export interface Actor {
   hotels: HotelLink[];
   /** The selected hotel, or null for a super user and for someone with no hotel. */
   hotel: HotelLink | null;
+  /** Set while a super user has the selected hotel open for support. */
+  support: { reason: string; startedAt: Date } | null;
   permissions: ReadonlySet<Permission>;
 }
 
@@ -80,7 +85,11 @@ export async function logIn(
   const known = await withDb({ userId }, async (db) => {
     if (!(await db.user.findUnique({ where: { id: userId } }))) return false;
     const idleSince = new Date(Date.now() - idleMinutes() * 60_000);
+    const idle = await db.session.findMany({ where: { userId, lastSeenAt: { lt: idleSince } } });
     await db.session.deleteMany({ where: { userId, lastSeenAt: { lt: idleSince } } });
+    for (const old of idle.filter((s) => s.supportReason && s.hotelId)) {
+      await recordSupportEnd(db, userId, old.hotelId!, "timed out");
+    }
     await db.session.createMany({ data: { id: sessionId, userId } });
     await recordAudit(db, {
       actorId: userId,
@@ -100,8 +109,11 @@ export async function logIn(
 export async function logOut(supabase: SupabaseClient): Promise<void> {
   const actor = await findActor(supabase);
   if (actor) {
-    await withDb({ userId: actor.userId }, async (db) => {
+    await withDb(scopeOf(actor), async (db) => {
       await db.session.deleteMany({ where: { id: actor.sessionId } });
+      if (actor.support && actor.hotel) {
+        await recordSupportEnd(db, actor.userId, actor.hotel.id, "logged out");
+      }
       await recordAudit(db, {
         actorId: actor.userId,
         action: "logout",
@@ -141,14 +153,19 @@ export async function findActor(supabase: SupabaseClient): Promise<Actor | null>
     mustChangePassword: session.must_change_password,
     hotels: [],
     hotel: null,
+    support: null,
     permissions: new Set(),
   };
-  if (actor.mustChangePassword || actor.isSuperUser) return actor;
+  if (actor.mustChangePassword) return actor;
+  if (actor.isSuperUser) return withSupport(actor, session.hotel_id);
 
   const links = await withDb({ userId }, (db) =>
     db.hotelMember.findMany({
       where: { userId, removedAt: null, hotel: { deletedAt: null } },
-      select: { role: true, hotel: { select: { id: true, name: true, timeZone: true } } },
+      select: {
+        role: true,
+        hotel: { select: { id: true, name: true, timeZone: true, status: true } },
+      },
       orderBy: [{ hotel: { name: "asc" } }, { hotelId: "asc" }],
     }),
   );
@@ -162,6 +179,44 @@ export async function findActor(supabase: SupabaseClient): Promise<Actor | null>
     actor.permissions = new Set(granted.map((g) => g.permissionCode as Permission));
   }
   return actor;
+}
+
+/** A super user who gave a reason has one hotel open. It is theirs to act in as its owner. */
+async function withSupport(actor: Actor, hotelId: string | null): Promise<Actor> {
+  if (!hotelId) return actor;
+  const found = await withDb({ userId: actor.userId }, (db) =>
+    db.session.findFirst({
+      where: { id: actor.sessionId, hotelId, supportReason: { not: null } },
+      include: { hotel: { select: { id: true, name: true, timeZone: true, status: true, deletedAt: true } } },
+    }),
+  );
+  if (!found?.supportReason || !found.supportStartedAt || !found.hotel || found.hotel.deletedAt) {
+    return actor;
+  }
+  const { id, name, timeZone, status } = found.hotel;
+  actor.hotels = [{ id, name, timeZone, status, role: "owner" }];
+  actor.hotel = actor.hotels[0]!;
+  actor.support = { reason: found.supportReason, startedAt: found.supportStartedAt };
+  const granted = await withDb(scopeOf(actor), (db) =>
+    db.rolePermission.findMany({ where: { hotelId, role: "owner" } }),
+  );
+  actor.permissions = new Set(granted.map((g) => g.permissionCode as Permission));
+  return actor;
+}
+
+/** The end of support access, with how it ended. */
+export async function recordSupportEnd(db: Db, userId: string, hotelId: string, how: string) {
+  // The database marks the entry as made during support only when told so.
+  await db.$executeRaw`select set_config('app.support', 'on', true)`;
+  await db.$executeRaw`select set_config('app.hotel_id', ${hotelId}, true)`;
+  await recordAudit(db, {
+    actorId: userId,
+    hotelId,
+    action: "support.ended",
+    entityType: "hotel",
+    entityId: hotelId,
+    after: { how },
+  });
 }
 
 /** Ends the person's other sessions. The current one stays logged in. */
@@ -213,7 +268,7 @@ export async function changePassword(
 }
 
 export async function selectHotel(actor: Actor, hotelId: string): Promise<void> {
-  assertReady(actor);
+  assertPasswordChanged(actor);
   if (!actor.hotels.some((h) => h.id === hotelId)) throw new ForbiddenError();
   await withDb({ userId: actor.userId }, (db) =>
     db.session.updateMany({ where: { id: actor.sessionId }, data: { hotelId } }),
@@ -223,8 +278,19 @@ export async function selectHotel(actor: Actor, hotelId: string): Promise<void> 
 // ------------------------------------------------------------------- checks
 // Every service function starts with one of these. The database repeats them.
 
-export function assertReady(actor: Actor): void {
+export function assertPasswordChanged(actor: Actor): void {
   if (actor.mustChangePassword) throw new ForbiddenError("Change your password first.");
+}
+
+export const SUSPENDED_MESSAGE =
+  "This hotel is suspended. Contact the app owner to open it again.";
+
+/** The check for anything that works inside a hotel. A super user is never held back by it. */
+export function assertReady(actor: Actor): void {
+  assertPasswordChanged(actor);
+  if (actor.hotel?.status === "suspended" && !actor.isSuperUser) {
+    throw new ForbiddenError(SUSPENDED_MESSAGE);
+  }
 }
 
 export function assertSuperUser(actor: Actor): void {
@@ -239,6 +305,10 @@ export function requirePermission(actor: Actor, permission: Permission): HotelLi
   return actor.hotel;
 }
 
-export function scopeOf(actor: Actor): { userId: string; hotelId: string | null } {
-  return { userId: actor.userId, hotelId: actor.hotel?.id ?? null };
+export function scopeOf(actor: Actor): {
+  userId: string;
+  hotelId: string | null;
+  support: boolean;
+} {
+  return { userId: actor.userId, hotelId: actor.hotel?.id ?? null, support: actor.support !== null };
 }

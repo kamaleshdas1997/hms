@@ -50,6 +50,7 @@ nav a:hover, .account a:hover { text-decoration: underline; }
 }
 fieldset.card { min-width: 0; }
 legend { font-weight: 600; padding: 0 .35rem; }
+fieldset.plain { border: 0; border-top: 1px solid var(--line); margin: 0 0 .75rem; padding: .5rem 0 0; min-width: 0; }
 
 .field { display: block; margin-bottom: 1rem; }
 .field span { display: block; font-weight: 600; margin-bottom: .25rem; }
@@ -120,6 +121,22 @@ button.danger { background: var(--danger); border-color: var(--danger); }
 .credentials dt { color: var(--muted); }
 .credentials dd { margin: 0 0 .75rem; }
 .credentials code { font-size: 1.25rem; }
+
+.support-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem 1rem;
+  padding: .6rem 1rem;
+  background: var(--warning);
+  border-bottom: 1px solid #d9b94a;
+}
+.support-banner form { margin: 0; }
+.manage { flex-basis: 100%; }
+.manage summary { cursor: pointer; padding: .35rem 0; color: var(--accent); font-weight: 600; }
+.manage form { margin: .5rem 0 1rem; padding: .75rem; border: 1px solid var(--line); border-radius: .35rem; }
+.manage p { margin: 0 0 .5rem; }
 
 @media (max-width: 40rem) {
   nav { order: 3; width: 100%; }
