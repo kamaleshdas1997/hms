@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { HotelStatus } from "@/generated/prisma/enums";
+import { termsOf } from "@/shared/plans";
 import { onboardHotelSchema, type OnboardHotel } from "@/shared/validation";
 import { insertPerson, withNewAccount } from "./accounts";
 import { recordAudit } from "./audit";
@@ -104,6 +105,14 @@ export async function onboardHotel(actor: Actor, input: OnboardHotel): Promise<O
           hotelId,
           planCode,
           trialEndsAt: plan.trialDays ? new Date(Date.now() + plan.trialDays * 86_400_000) : null,
+        },
+      });
+      // The plan's history starts here, with the terms as they are today.
+      await db.subscriptionChange.createMany({
+        data: {
+          id: randomUUID(), hotelId, planCode, startsOn: new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`),
+          terms: termsOf({ code: plan.code, name: plan.name, pricePaise: plan.pricePaise, trialDays: plan.trialDays, roomLimit: plan.roomLimit, staffLimit: plan.staffLimit, reportMonths: plan.reportMonths, features: plan.features }) as never,
+          note: "Hotel onboarded", changedBy: actor.userId,
         },
       });
       await db.hotelMember.createMany({ data: { hotelId, userId: ownerId, role: "owner" } });

@@ -30,15 +30,19 @@ enum HotelStatus {
 
 /// Prices are per month. An empty price is a custom one, an empty limit is no limit.
 model Plan {
-  code          String         @id
+  code          String               @id
   name          String
-  pricePaise    Int?           @map("price_paise")
-  trialDays     Int?           @map("trial_days")
-  roomLimit     Int?           @map("room_limit")
-  staffLimit    Int?           @map("staff_limit")
-  reportMonths  Int?           @map("report_months")
-  sortOrder     Int            @map("sort_order")
+  pricePaise    Int?                 @map("price_paise")
+  trialDays     Int?                 @map("trial_days")
+  roomLimit     Int?                 @map("room_limit")
+  staffLimit    Int?                 @map("staff_limit")
+  reportMonths  Int?                 @map("report_months")
+  sortOrder     Int                  @map("sort_order")
+  /// Extra things the plan allows, such as csv_export. The codes are listed in src/shared/plans.ts.
+  features      String[]             @default([])
   subscriptions Subscription[]
+  changes       SubscriptionChange[]
+  invoices      Invoice[]
 
   @@map("plans")
   @@schema("hms")
@@ -197,46 +201,48 @@ model RoomDeduction {
 }
 
 model Hotel {
-  id               String           @id @db.Uuid
-  name             String
-  timeZone         String           @default("Asia/Kolkata") @map("time_zone")
-  status           HotelStatus      @default(active)
-  address          String?
-  state            String?
-  gstin            String?
-  website          String?
-  contactEmail     String?          @map("contact_email")
-  currency         String           @default("INR")
+  id                  String               @id @db.Uuid
+  name                String
+  timeZone            String               @default("Asia/Kolkata") @map("time_zone")
+  status              HotelStatus          @default(active)
+  address             String?
+  state               String?
+  gstin               String?
+  website             String?
+  contactEmail        String?              @map("contact_email")
+  currency            String               @default("INR")
   /// Local times as "HH:MM" in the hotel's time zone.
-  checkInTime      String           @default("14:00") @map("check_in_time")
-  checkOutTime     String           @default("11:00") @map("check_out_time")
+  checkInTime         String               @default("14:00") @map("check_in_time")
+  checkOutTime        String               @default("11:00") @map("check_out_time")
   /// A hotel that is not GST registered always charges zero GST.
-  gstRegistered    Boolean          @default(false) @map("gst_registered")
+  gstRegistered       Boolean              @default(false) @map("gst_registered")
   /// Whether the prices of rooms already include GST. Before GST is the default.
-  pricesIncludeGst Boolean          @default(false) @map("prices_include_gst")
+  pricesIncludeGst    Boolean              @default(false) @map("prices_include_gst")
   /// The next bill series to give a device. Only grows, so a series is never given twice (see `allocate_bill_series`).
-  nextBillSeries   Int              @default(1) @map("next_bill_series")
-  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  deletedAt        DateTime?        @map("deleted_at") @db.Timestamptz(6)
-  members          HotelMember[]
-  rolePermissions  RolePermission[]
-  subscription     Subscription?
-  sessions         Session[]
-  auditEntries     AuditEntry[]
-  syncChanges      SyncChange[]
-  devices          Device[]
-  roomTypes        RoomType[]
-  rooms            Room[]
-  roomDeductions   RoomDeduction[]
-  bookings         Booking[]
-  guests           Guest[]
-  idPhotos         IdPhoto[]
-  payments         Payment[]
-  roomStatuses     RoomStatus[]
-  expenseCategories ExpenseCategory[]
-  expenses         Expense[]
-  bills            Bill[]
-  creditNotes      CreditNote[]
+  nextBillSeries      Int                  @default(1) @map("next_bill_series")
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt           DateTime?            @map("deleted_at") @db.Timestamptz(6)
+  members             HotelMember[]
+  rolePermissions     RolePermission[]
+  subscription        Subscription?
+  sessions            Session[]
+  auditEntries        AuditEntry[]
+  syncChanges         SyncChange[]
+  devices             Device[]
+  roomTypes           RoomType[]
+  rooms               Room[]
+  roomDeductions      RoomDeduction[]
+  bookings            Booking[]
+  guests              Guest[]
+  idPhotos            IdPhoto[]
+  payments            Payment[]
+  roomStatuses        RoomStatus[]
+  expenseCategories   ExpenseCategory[]
+  subscriptionChanges SubscriptionChange[]
+  invoices            Invoice[]
+  expenses            Expense[]
+  bills               Bill[]
+  creditNotes         CreditNote[]
 
   @@map("hotels")
   @@schema("hms")
@@ -270,12 +276,19 @@ model RolePermission {
 }
 
 model Subscription {
-  hotelId     String    @id @map("hotel_id") @db.Uuid
-  planCode    String    @map("plan_code")
-  startedAt   DateTime  @default(now()) @map("started_at") @db.Timestamptz(6)
-  trialEndsAt DateTime? @map("trial_ends_at") @db.Timestamptz(6)
-  hotel       Hotel     @relation(fields: [hotelId], references: [id])
-  plan        Plan      @relation(fields: [planCode], references: [code])
+  hotelId              String    @id @map("hotel_id") @db.Uuid
+  planCode             String    @map("plan_code")
+  startedAt            DateTime  @default(now()) @map("started_at") @db.Timestamptz(6)
+  trialEndsAt          DateTime? @map("trial_ends_at") @db.Timestamptz(6)
+  /// When the plan ends. Empty for a plan with no end date.
+  endsAt               DateTime? @map("ends_at") @db.Timestamptz(6)
+  /// Limits and price agreed with an Enterprise hotel. Empty means the plan's own. Only an Enterprise plan has them.
+  priceOverridePaise   Int?      @map("price_override_paise")
+  roomLimitOverride    Int?      @map("room_limit_override")
+  staffLimitOverride   Int?      @map("staff_limit_override")
+  reportMonthsOverride Int?      @map("report_months_override")
+  hotel                Hotel     @relation(fields: [hotelId], references: [id])
+  plan                 Plan      @relation(fields: [planCode], references: [code])
 
   @@map("subscriptions")
   @@schema("hms")
@@ -690,5 +703,52 @@ model Expense {
 
   @@index([hotelId, spentOn])
   @@map("expenses")
+  @@schema("hms")
+}
+
+/// Every change of a hotel's plan, kept forever: what it was changed to, from when, and by whom. Only grows.
+model SubscriptionChange {
+  id        String    @id @db.Uuid
+  hotelId   String    @map("hotel_id") @db.Uuid
+  planCode  String    @map("plan_code")
+  startsOn  DateTime  @map("starts_on") @db.Date
+  endsOn    DateTime? @map("ends_on") @db.Date
+  /// The price, limits and features at the time of the change, so that a later edit of the plan does not rewrite history.
+  terms     Json
+  note      String    @default("")
+  changedBy String    @map("changed_by") @db.Uuid
+  changedAt DateTime  @default(now()) @map("changed_at") @db.Timestamptz(6)
+  hotel     Hotel     @relation(fields: [hotelId], references: [id])
+  plan      Plan      @relation(fields: [planCode], references: [code])
+
+  @@index([hotelId, changedAt])
+  @@map("subscription_changes")
+  @@schema("hms")
+}
+
+/// A bill from the service to a hotel. Its amount is written when it is made and never follows the plan's price.
+/// The gateway columns are for a payment gateway later; nothing uses them yet.
+model Invoice {
+  id          String    @id @db.Uuid
+  hotelId     String    @map("hotel_id") @db.Uuid
+  planCode    String    @map("plan_code")
+  periodStart DateTime  @map("period_start") @db.Date
+  periodEnd   DateTime  @map("period_end") @db.Date
+  amountPaise Int       @map("amount_paise")
+  /// due, paid or void.
+  status      String    @default("due")
+  paidOn      DateTime? @map("paid_on") @db.Date
+  /// How it was paid, written by hand: a bank reference, a cheque number.
+  paidNote    String    @default("") @map("paid_note")
+  gateway     String?
+  gatewayRef  String?   @map("gateway_ref")
+  createdBy   String    @map("created_by") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  hotel       Hotel     @relation(fields: [hotelId], references: [id])
+  plan        Plan      @relation(fields: [planCode], references: [code])
+
+  @@index([hotelId, periodStart])
+  @@map("invoices")
   @@schema("hms")
 }

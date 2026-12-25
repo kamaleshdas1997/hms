@@ -240,3 +240,12 @@ This repository is public. Never commit secrets, guest details, ID photos or rea
 ### The owner's report screen
 
 The owner sees a **Reports** button on the front desk. It asks the server for a day, week, month, financial year or custom range, shows the figures, and lets the owner open the bookings or money entries behind each one. The last report opened is kept on the device with the time it was made, so it can still be read offline. Devices that have not synced for a day are listed, because their changes are not in the figures. A year of a 100-room hotel is checked to load in under 3 seconds (`tests/reports-load.test.ts`); to get there, a migration made the row-level security check run once per query instead of once per row (same rule, same isolation tests).
+
+### Plans, subscriptions and invoices
+
+The super user manages these at **Plans and invoices** (`/admin/plans`). Plan prices, limits (rooms, staff, months of report history) and features (such as CSV export) are rows in the `plans` table, edited on that page with no code. The prices are placeholders until the real ones are decided.
+
+- A hotel is moved to a plan from a date, with an optional end date. Every change is kept in `subscription_changes` with the terms as they were then, so editing a plan later does not rewrite history.
+- Only an Enterprise hotel can have its own price and limits.
+- An invoice copies its amount when it is made and never follows the plan's price. It is marked paid by hand (date and a note such as a bank reference), or cancelled; a paid invoice is not changed again. `gateway` and `gateway_ref` are there for a payment gateway later.
+- The owner can read their own hotel's plan, history and invoices; managers cannot. Changing plans and invoices is the super user's alone, enforced by row-level security as well as the app.

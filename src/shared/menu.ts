@@ -23,6 +23,7 @@ export function menuItems({ isSuperUser, role, permissions }: MenuFor): MenuItem
         { href: "/admin/hotels/new", label: "Add a hotel" },
         { href: "/admin/permissions", label: "Default permissions" },
         { href: "/admin/gst", label: "GST brackets" },
+        { href: "/admin/plans", label: "Plans and invoices" },
       ]
     : [];
   // A super user has a hotel role only while a hotel is open for support.

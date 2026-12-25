@@ -19,14 +19,15 @@ import sharp from "sharp";
 import { buildNights } from "@/shared/bookings";
 import { closeDb, withDb } from "@/server/db";
 import { changeExpenses, listCategories } from "@/server/expenses";
+import { createInvoice } from "@/server/plans";
 import { admin, createHotel, createSuperUser, newDevice, type TestHotel } from "./helpers";
 
 // These tests write SQL with no hotel filter on purpose. The database alone must
 // keep hotels apart when application code forgets to.
 
-const TENANT_TABLES = ["hotel_members", "role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests", "id_photos", "payments", "room_status", "bills", "credit_notes", "expense_categories", "expenses"];
+const TENANT_TABLES = ["hotel_members", "role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests", "id_photos", "payments", "room_status", "bills", "credit_notes", "expense_categories", "expenses", "subscription_changes", "invoices"];
 /** Only the owner can see these; a manager sees nothing of them. */
-const OWNER_ONLY = ["expense_categories", "expenses"];
+const OWNER_ONLY = ["expense_categories", "expenses", "subscription_changes", "invoices"];
 
 let superUser: Actor;
 let a: TestHotel;
@@ -61,6 +62,7 @@ beforeAll(async () => {
     });
     const [category] = await listCategories(owner);
     await changeExpenses(owner, { action: "add_expense", id: randomUUID(), categoryId: category!.id, spentOn: "2027-01-02", amountPaise: 5_000, note: "Isolation expense" });
+    await createInvoice(superUser, { id: randomUUID(), hotelId: hotel.id, periodStart: "2027-01-01", periodEnd: "2027-01-31", amountPaise: 1_000 });
     await newDevice(await hotel.manager());
     const device = await newDevice(await hotel.owner());
     await applyChanges(await hotel.owner(), {
@@ -118,6 +120,22 @@ describe("isolation between hotels", () => {
     expect(await read(await a.manager(), a.id, `select hotel_id from hms.${table}`)).toEqual([]);
   });
 
+  it("keeps plans, plan history and invoices to the super user, and invoices from being changed or removed", async () => {
+    const owner = await a.owner();
+    const inv = "insert into hms.invoices (id, hotel_id, plan_code, period_start, period_end, amount_paise, created_by) values ($1::uuid, $2::uuid, 'trial', '2027-02-01', '2027-02-28', 1, $3::uuid)";
+    const his = "insert into hms.subscription_changes (id, hotel_id, plan_code, starts_on, terms, changed_by) values ($1::uuid, $2::uuid, 'trial', '2027-02-01', '{}', $3::uuid)";
+    for (const claimed of [a.id, b.id]) {
+      await expect(write(owner, claimed, inv, [randomUUID(), a.id, owner.userId])).rejects.toThrow(/row-level security/);
+      await expect(write(owner, claimed, his, [randomUUID(), a.id, owner.userId])).rejects.toThrow(/row-level security/);
+    }
+    expect(await write(owner, a.id, "update hms.plans set price_paise = 1 where code = 'pro'")).toBe(0);
+    expect(await write(owner, a.id, "update hms.subscriptions set plan_code = 'pro'")).toBe(0);
+    await expect(write(owner, a.id, "update hms.invoices set amount_paise = 1")).rejects.toThrow(/permission denied/);
+    await expect(write(owner, a.id, "delete from hms.invoices")).rejects.toThrow(/permission denied/);
+    await expect(write(owner, a.id, "update hms.subscription_changes set note = 'x'")).rejects.toThrow(/permission denied/);
+    await expect(write(owner, a.id, "delete from hms.subscription_changes")).rejects.toThrow(/permission denied/);
+  });
+
   it("refuses expenses in hotel B, for a manager, and keeps them from being removed", async () => {
     const owner = await a.owner();
     const [categoryB] = (await read(await b.owner(), b.id, "select id from hms.expense_categories")).map((r) => String(r.id));
@@ -133,7 +151,7 @@ describe("isolation between hotels", () => {
     await expect(write(owner, a.id, "delete from hms.expense_categories")).rejects.toThrow(/permission denied/);
   });
 
-  it.each(["role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests", "id_photos", "payments", "room_status", "bills", "credit_notes", "expense_categories", "expenses"])(
+  it.each(["role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests", "id_photos", "payments", "room_status", "bills", "credit_notes", "expense_categories", "expenses", "subscription_changes", "invoices"])(
     "shows nothing of %s when someone from hotel A claims to be in hotel B",
     async (table) => {
       const rows = await read(await a.owner(), b.id, `select ${columns(table)} from hms.${table}`);

@@ -68,7 +68,7 @@ Complete the tasks from top to bottom. A task can start once every task after "n
 
 ## Phase 5: Business
 
-- [ ] [#50](https://github.com/kamaleshdas1997/hms/issues/50) Manage subscription plans and invoices (needs #13)
+- [x] [#50](https://github.com/kamaleshdas1997/hms/issues/50) Manage subscription plans and invoices (needs #13)
 - [ ] [#51](https://github.com/kamaleshdas1997/hms/issues/51) Enforce plan limits (needs #50, #25, #16, #46, #49)
 - [ ] [#52](https://github.com/kamaleshdas1997/hms/issues/52) Handle trial end, grace period and read-only mode (needs #50, #12)
 - [ ] [#53](https://github.com/kamaleshdas1997/hms/issues/53) Build the audit log screen (needs #6, #50, #8)

@@ -9,6 +9,7 @@ import { updateProfile } from "@/server/hotel-profile";
 import { parsePercentBp, parseRupees } from "@/shared/money";
 import { addDeduction, copyDeductions, createRooms, createRoomType, removeDeduction, updateRoom, updateRoomType } from "@/server/rooms";
 import { removeDevice } from "@/server/devices";
+import { createInvoice, markInvoicePaid, setHotelPlan, updatePlan, voidInvoice } from "@/server/plans";
 import { reviewHeld } from "@/server/review";
 import { requestPasswordReset, resetPassword } from "@/server/password-reset";
 import {
@@ -226,6 +227,53 @@ export async function gstAction(_: FormState<number>, form: FormData): Promise<F
     return Date.now();
   });
   revalidatePath("/admin/gst");
+  return result;
+}
+
+// ---------------------------------------------------------------------------------- plans and invoices
+
+const whole = (value: string) => (value.trim() === "" ? null : Number(value));
+
+export async function plansAction(_: FormState<number>, form: FormData): Promise<FormState<number>> {
+  const actor = await requireActor();
+  const result = await formResult(async () => {
+    switch (text(form, "do")) {
+      case "plan": {
+        const price = text(form, "price");
+        await updatePlan(actor, {
+          code: text(form, "code"), name: text(form, "name"), pricePaise: price.trim() === "" ? null : parseRupees(price) ?? -1,
+          trialDays: whole(text(form, "trialDays")), roomLimit: whole(text(form, "roomLimit")), staffLimit: whole(text(form, "staffLimit")), reportMonths: whole(text(form, "reportMonths")),
+          features: form.getAll("features").map(String),
+        });
+        break;
+      }
+      case "hotel-plan": {
+        const price = text(form, "price");
+        await setHotelPlan(actor, {
+          hotelId: text(form, "hotelId"), planCode: text(form, "planCode"), startsOn: text(form, "startsOn"), endsOn: text(form, "endsOn") || null,
+          overrides: { pricePaise: price.trim() === "" ? null : parseRupees(price) ?? -1, roomLimit: whole(text(form, "roomLimit")), staffLimit: whole(text(form, "staffLimit")), reportMonths: whole(text(form, "reportMonths")) },
+          note: text(form, "note"),
+        });
+        break;
+      }
+      case "invoice-new": {
+        const amount = text(form, "amount");
+        await createInvoice(actor, {
+          id: crypto.randomUUID(), hotelId: text(form, "hotelId"), periodStart: text(form, "periodStart"), periodEnd: text(form, "periodEnd"),
+          ...(amount.trim() === "" ? {} : { amountPaise: parseRupees(amount) ?? -1 }),
+        });
+        break;
+      }
+      case "invoice-paid":
+        await markInvoicePaid(actor, { id: text(form, "id"), paidOn: text(form, "paidOn"), note: text(form, "note") });
+        break;
+      case "invoice-void":
+        await voidInvoice(actor, text(form, "id"));
+        break;
+    }
+    return Date.now();
+  });
+  revalidatePath("/admin/plans");
   return result;
 }
 
