@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import { recordAudit } from "./audit";
-import { assertReady, scopeOf, type Actor } from "./auth";
+import { assertReady, assertWritable, scopeOf, type Actor } from "./auth";
 import { withDb, type Db } from "./db";
 import { AppError, ForbiddenError } from "./errors";
 import { assertRoomsFit } from "./limits";
@@ -13,7 +13,7 @@ const TIME = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 const MAX_PRICE = 1_000_000_000;
 
 function editor(actor: Actor) {
-  assertReady(actor);
+  assertWritable(actor);
   if (!actor.hotel || !actor.permissions.has("room.edit")) throw new ForbiddenError();
   return actor.hotel;
 }

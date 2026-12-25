@@ -1,5 +1,5 @@
 import { recordAudit } from "./audit";
-import { assertReady, scopeOf, type Actor } from "./auth";
+import { assertReady, assertWritable, scopeOf, type Actor } from "./auth";
 import { withDb } from "./db";
 import { AppError, ForbiddenError } from "./errors";
 import { hotelProfileSchema, type HotelProfile } from "@/shared/hotel-profile";
@@ -27,7 +27,7 @@ export async function getProfile(actor: Actor): Promise<StoredProfile> {
 
 /** Needs the hotel details permission. The owner has it, and can give it to managers. */
 export async function updateProfile(actor: Actor, input: unknown): Promise<void> {
-  assertReady(actor);
+  assertWritable(actor);
   const hotel = actor.hotel;
   if (!hotel || !actor.permissions.has("hotel.edit")) throw new ForbiddenError();
   const parsed = hotelProfileSchema.safeParse(input);

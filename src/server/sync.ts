@@ -1,3 +1,4 @@
+import { allowedWhenReadOnly, READ_ONLY_MESSAGE } from "@/shared/access";
 import { assertPasswordChanged, scopeOf, type Actor } from "./auth";
 import { recordAudit } from "./audit";
 import { checkDevice, hashSecret } from "./devices";
@@ -120,6 +121,11 @@ async function record(
     // Checked again now: permissions may have changed since the device last connected.
     if (!actor.permissions.has(handler.permission)) {
       throw new AccessLost("You no longer have permission for this. The owner will review the change.");
+    }
+    if (actor.plan?.state === "readonly" && !actor.isSuperUser) {
+      // The plan has ended: only finishing a stay and recording money, bills and room status go through. The rest is kept for the owner, not lost.
+      const stay = change.table === "bookings" ? await db.booking.findUnique({ where: { id: change.recordId }, select: { status: true } }) : null;
+      if (!allowedWhenReadOnly(change.table, stay?.status ?? null)) throw new AccessLost(READ_ONLY_MESSAGE);
     }
     conflicts = (await handler.apply(db, actor, change, { deviceId: batch.deviceId, receivedAt: context.receivedAt }))?.conflicts;
   }

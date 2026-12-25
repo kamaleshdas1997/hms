@@ -259,3 +259,13 @@ The server enforces each hotel's plan (its own terms for an Enterprise hotel), i
 - **CSV export** needs the plan's `csv_export` feature (Growth and up by default).
 - Moving to a smaller plan deletes nothing; it only stops adding more. The owner sees use against the limits at **Plan and use** (`/hotel/plan`).
 - Offline changes (bookings, guests, payments, room status, bills) never add rooms or managers, so no limit can refuse a synced change and nothing is lost. If a future offline change can add rooms or staff, it must call the same checks and park refused changes for review, like other held changes.
+
+### When a plan ends
+
+A plan (or trial) covers its last day in full. After it there is a **grace period** (7 days by default, set per plan on the Plans page), then the hotel is **read-only** (`src/shared/access.ts`):
+
+- The owner and managers see a reminder from 7 days before the end (and on the day), and a notice during grace and read-only. The desk computes this on the device from the plan end date in the snapshot, so it also works offline.
+- Read-only means people can look and export what the plan allows, but not add or change: rooms, managers, hotel details, expenses and new bookings are refused on the server (`assertWritable`), and the desk shows a notice instead of the booking form.
+- A guest already checked in can still be checked out and billed; payments, bills and room status still sync. Any other change a device sends is **held for the owner**, not lost (the held-changes page), and can be reviewed after renewing.
+- Renewing (a new end date or no end date, set by the super user) restores full use at once. The super user is never held back.
+- Not covered by a browser test: the desk's own read-only screens on a device (the rules are tested as functions and through sync).

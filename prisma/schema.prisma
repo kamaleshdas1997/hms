@@ -40,6 +40,8 @@ model Plan {
   sortOrder     Int                  @map("sort_order")
   /// Extra things the plan allows, such as csv_export. The codes are listed in src/shared/plans.ts.
   features      String[]             @default([])
+  /// Days after the plan ends before the hotel becomes read-only.
+  graceDays     Int                  @default(7) @map("grace_days")
   subscriptions Subscription[]
   changes       SubscriptionChange[]
   invoices      Invoice[]

@@ -38,6 +38,7 @@ export function PlanForms({ plans, hotels, invoices }: { plans: PlanRecord[]; ho
           <Field label={`Room limit (${p.code})`} name="roomLimit" type="number" min="1" defaultValue={p.roomLimit ?? ""} required={false} />
           <Field label={`Staff limit (${p.code})`} name="staffLimit" type="number" min="1" defaultValue={p.staffLimit ?? ""} required={false} />
           <Field label={`Months of report history (${p.code})`} name="reportMonths" type="number" min="1" defaultValue={p.reportMonths ?? ""} required={false} />
+          <Field label={`Days of grace after the plan ends (${p.code})`} name="graceDays" type="number" min="0" max="90" defaultValue={p.graceDays} />
           {PLAN_FEATURES.map((f) => (
             <label key={f.code} className="switch"><span>{f.label} ({p.code})</span><input type="checkbox" name="features" value={f.code} defaultChecked={p.features.includes(f.code)} /></label>
           ))}

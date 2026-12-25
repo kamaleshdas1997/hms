@@ -1,7 +1,7 @@
 import { newPersonSchema, type NewPerson } from "@/shared/validation";
 import { insertPerson, withNewAccount } from "./accounts";
 import { recordAudit } from "./audit";
-import { requirePermission, scopeOf, type Actor } from "./auth";
+import { assertWritable, requirePermission, scopeOf, type Actor } from "./auth";
 import { withDb } from "./db";
 import { AppError } from "./errors";
 import { assertStaffFits } from "./limits";
@@ -39,6 +39,7 @@ export interface AddedManager {
 }
 
 export async function addManager(actor: Actor, input: NewPerson): Promise<AddedManager> {
+  assertWritable(actor);
   const hotel = requirePermission(actor, "staff.manage");
   const parsed = newPersonSchema.safeParse(input);
   if (!parsed.success) throw new AppError(parsed.error.issues[0]!.message);
@@ -94,6 +95,7 @@ export async function addManager(actor: Actor, input: NewPerson): Promise<AddedM
 
 /** Access ends at the manager's next action. Their past work stays in the records. */
 export async function removeManager(actor: Actor, userId: string): Promise<void> {
+  assertWritable(actor);
   const hotel = requirePermission(actor, "staff.manage");
   if (userId === actor.userId) throw new AppError("You cannot remove yourself.");
   await withDb(scopeOf(actor), async (db) => {

@@ -17,7 +17,7 @@ const problem = (error: { issues: { message: string }[] }) => new AppError(error
 type PlanRow = Prisma.PlanGetPayload<object>;
 const toPlan = (p: PlanRow): PlanRecord => ({
   code: p.code, name: p.name, pricePaise: p.pricePaise, trialDays: p.trialDays, roomLimit: p.roomLimit, staffLimit: p.staffLimit,
-  reportMonths: p.reportMonths, features: p.features,
+  reportMonths: p.reportMonths, features: p.features, graceDays: p.graceDays,
 });
 
 export async function listPlans(actor: Actor): Promise<PlanRecord[]> {
@@ -39,7 +39,7 @@ export async function updatePlan(actor: Actor, input: unknown): Promise<PlanReco
     if (!before) throw new AppError("That plan was not found.");
     const { count } = await db.plan.updateMany({
       where: { code: p.code },
-      data: { name: p.name, pricePaise: p.pricePaise, trialDays: p.trialDays, roomLimit: p.roomLimit, staffLimit: p.staffLimit, reportMonths: p.reportMonths, features: p.features },
+      data: { name: p.name, pricePaise: p.pricePaise, trialDays: p.trialDays, roomLimit: p.roomLimit, staffLimit: p.staffLimit, reportMonths: p.reportMonths, features: p.features, graceDays: p.graceDays },
     });
     if (count !== 1) throw new ForbiddenError();
     const after = (await db.plan.findUnique({ where: { code: p.code } }))!;

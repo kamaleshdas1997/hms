@@ -1,6 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { recordAudit } from "./audit";
-import { assertReady, scopeOf, type Actor } from "./auth";
+import { assertReady, assertWritable, scopeOf, type Actor } from "./auth";
 import { withDb, type Db } from "./db";
 import { assertHistoryAllowed } from "./limits";
 import { AppError, ForbiddenError } from "./errors";
@@ -56,6 +56,7 @@ export async function listExpenses(actor: Actor, range: Range): Promise<ExpenseR
 
 /** One change to expenses or categories. The same id sent twice does the same thing once. */
 export async function changeExpenses(actor: Actor, input: unknown): Promise<{ expense?: ExpenseRecord; category?: ExpenseCategoryRecord }> {
+  assertWritable(actor);
   const hotel = owner(actor);
   const parsed = expenseRequestSchema.safeParse(input);
   if (!parsed.success) throw new AppError(parsed.error.issues[0]?.message ?? "Check the details and try again.");

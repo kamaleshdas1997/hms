@@ -1,5 +1,6 @@
 "use client";
 
+import { planAccess, READ_ONLY_MESSAGE } from "@/shared/access";
 import { useMemo, useState } from "react";
 import { useLive } from "@/local/use-live";
 import { localDb } from "@/local/vault";
@@ -49,7 +50,10 @@ export function useDeskData() {
     ]);
     const profile = settings.find((s) => s.key === "profile")?.value as HotelProfile | undefined;
     const gstRule = settings.find((s) => s.key === "gstRule")?.value as SuggestionRule | undefined;
-    return { rooms, bookings, brackets, profile, permissions, hotel, waiting, guests, payments, roomStatus, bills, creditNotes, gstRule };
+    // Whether the plan has ended, worked out on the device so that read-only mode also starts offline.
+    const plan = settings.find((s) => s.key === "plan")?.value as { endsOn: string | null; graceDays: number } | undefined;
+    const access = plan && hotel ? planAccess(plan, dayOf(new Date(), hotel.timeZone)) : null;
+    return { rooms, bookings, brackets, profile, permissions, hotel, waiting, guests, payments, roomStatus, bills, creditNotes, gstRule, access };
   });
 }
 
@@ -61,6 +65,8 @@ export function DeskBookings({ view, go }: { view: string; go: (hash: string) =>
   if (view === "new" || view.startsWith("new/") || view.startsWith("edit/")) {
     const existing = view.startsWith("edit/") ? data.bookings.find((b) => b.id === view.slice(5)) : undefined;
     if (!canEdit) return <p className="notice" role="alert">You do not have permission to create or change bookings.</p>;
+    // Read-only: a guest already checked in can still be checked out and billed, nothing else can be added or changed.
+    if (data.access?.state === "readonly" && existing?.status !== "checked_in") return <p className="notice" role="alert">{READ_ONLY_MESSAGE}</p>;
     if (view.startsWith("edit/") && !existing) return <p>That booking is not on this device.</p>;
     // From the calendar: new/<room id>/<date> fills in the room and the first night.
     const [, pickedRoom, pickedDay] = view.startsWith("new/") ? view.split("/") : [];

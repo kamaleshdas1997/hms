@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { endSupportAction, logOutAction } from "@/app/actions";
+import { planNotice } from "@/shared/access";
 import { menuItems } from "@/shared/menu";
 import { SUSPENDED_MESSAGE, type Actor } from "@/server/auth";
 import { OfflineAccess } from "@/local/offline-access";
@@ -43,6 +44,9 @@ export function Shell({ actor, children }: { actor: Actor; children: ReactNode }
             <SubmitButton className="secondary">End support access</SubmitButton>
           </form>
         </div>
+      )}
+      {actor.plan && !actor.isSuperUser && planNotice(actor.plan, actor.hotel?.role === "owner" ? "owner" : "manager") && (
+        <div className="notice warning" role="alert">{planNotice(actor.plan, actor.hotel?.role === "owner" ? "owner" : "manager")}</div>
       )}
       <main>
         {actor.hotel?.status === "suspended" && !actor.isSuperUser ? (

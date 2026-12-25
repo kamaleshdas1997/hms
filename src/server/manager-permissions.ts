@@ -4,7 +4,7 @@ import {
   type Permission,
 } from "@/shared/permissions";
 import { recordAudit } from "./audit";
-import { assertReady, scopeOf, type Actor, type HotelLink } from "./auth";
+import { assertReady, assertWritable, scopeOf, type Actor, type HotelLink } from "./auth";
 import { withDb, type Db } from "./db";
 import { AppError, ForbiddenError } from "./errors";
 
@@ -29,6 +29,7 @@ export async function getManagerPermissions(actor: Actor): Promise<Permission[]>
 
 /** Applies to every manager of the hotel from their next action. */
 export async function setManagerPermissions(actor: Actor, wanted: string[]): Promise<void> {
+  assertWritable(actor);
   const hotel = requireEditor(actor);
   if (!wanted.every(isManagerPermission)) {
     throw new AppError("A manager cannot be given that permission.");
@@ -39,6 +40,7 @@ export async function setManagerPermissions(actor: Actor, wanted: string[]): Pro
 }
 
 export async function resetManagerPermissions(actor: Actor): Promise<void> {
+  assertWritable(actor);
   const hotel = requireEditor(actor);
   await withDb(scopeOf(actor), async (db) => {
     const rows = await db.defaultRolePermission.findMany({ where: { role: "manager" } });

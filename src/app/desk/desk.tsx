@@ -9,7 +9,8 @@ import { RefusedList } from "@/local/refused-list";
 import { useSyncView } from "@/local/sync-status";
 import { Store } from "@/local/store";
 import { checkStorage, storageMessage, type StorageState } from "@/local/storage";
-import { DeskBookings } from "./bookings";
+import { DeskBookings, useDeskData } from "./bookings";
+import { planNotice } from "@/shared/access";
 import { DeskCalendar } from "./calendar";
 import { DeskToday } from "./today";
 import { DeskHousekeeping } from "./housekeeping";
@@ -85,6 +86,7 @@ function DeskBody() {
         </p>
       )}
       {sync?.error && <p className="notice" role="alert">Sync problem: {sync.error}</p>}
+      <PlanBanner role={view.user.role} />
       <RefusedList />
       <nav aria-label="Front desk">
         <button type="button" className={hash === "" ? undefined : "secondary"} onClick={() => go("")}>Overview</button>{" "}
@@ -123,4 +125,11 @@ export function Desk() {
       <DeskBody />
     </PinPanel>
   );
+}
+
+/** The plan's end approaching or passed, worked out on the device so it also shows offline. */
+function PlanBanner({ role }: { role: string }) {
+  const data = useDeskData();
+  const note = data?.access ? planNotice(data.access, role === "owner" ? "owner" : "manager") : null;
+  return note ? <p className="notice warning" role="alert">{note}</p> : null;
 }

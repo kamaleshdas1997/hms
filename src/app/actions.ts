@@ -243,7 +243,7 @@ export async function plansAction(_: FormState<number>, form: FormData): Promise
         await updatePlan(actor, {
           code: text(form, "code"), name: text(form, "name"), pricePaise: price.trim() === "" ? null : parseRupees(price) ?? -1,
           trialDays: whole(text(form, "trialDays")), roomLimit: whole(text(form, "roomLimit")), staffLimit: whole(text(form, "staffLimit")), reportMonths: whole(text(form, "reportMonths")),
-          features: form.getAll("features").map(String),
+          features: form.getAll("features").map(String), graceDays: whole(text(form, "graceDays")) ?? 7,
         });
         break;
       }

@@ -111,7 +111,7 @@ export async function onboardHotel(actor: Actor, input: OnboardHotel): Promise<O
       await db.subscriptionChange.createMany({
         data: {
           id: randomUUID(), hotelId, planCode, startsOn: new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`),
-          terms: termsOf({ code: plan.code, name: plan.name, pricePaise: plan.pricePaise, trialDays: plan.trialDays, roomLimit: plan.roomLimit, staffLimit: plan.staffLimit, reportMonths: plan.reportMonths, features: plan.features }) as never,
+          terms: termsOf({ code: plan.code, name: plan.name, pricePaise: plan.pricePaise, trialDays: plan.trialDays, roomLimit: plan.roomLimit, staffLimit: plan.staffLimit, reportMonths: plan.reportMonths, features: plan.features, graceDays: plan.graceDays }) as never,
           note: "Hotel onboarded", changedBy: actor.userId,
         },
       });

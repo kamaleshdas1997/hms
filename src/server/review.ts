@@ -1,5 +1,5 @@
 import { recordAudit } from "./audit";
-import { assertReady, scopeOf, type Actor } from "./auth";
+import { assertReady, assertWritable, scopeOf, type Actor } from "./auth";
 import { withDb } from "./db";
 import { AppError, ForbiddenError } from "./errors";
 import { handlerFor } from "./sync";
@@ -44,6 +44,7 @@ export async function listHeld(actor: Actor): Promise<HeldChange[]> {
  * it), or discards it. The change is checked against the rules again when approved.
  */
 export async function reviewHeld(actor: Actor, changeId: string, decision: "approved" | "discarded"): Promise<void> {
+  assertWritable(actor);
   assertOwner(actor);
   const hotel = actor.hotel!;
   await withDb(scopeOf(actor), async (db) => {

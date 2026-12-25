@@ -6,6 +6,8 @@ import { visitorClient } from "./accounts";
 import { recordAudit } from "./audit";
 import { withDb, type Db } from "./db";
 import { AppError, ForbiddenError } from "./errors";
+import { loadPlanAccess } from "./plan-state";
+import { READ_ONLY_MESSAGE, type PlanAccess } from "@/shared/access";
 
 export interface HotelLink {
   id: string;
@@ -30,6 +32,8 @@ export interface Actor {
   /** Set while a super user has the selected hotel open for support. */
   support: { reason: string; startedAt: Date } | null;
   permissions: ReadonlySet<Permission>;
+  /** Whether the hotel's plan has ended: active, grace or readonly. Null when there is no hotel or no plan. */
+  plan: PlanAccess | null;
 }
 
 function idleMinutes(): number {
@@ -155,6 +159,7 @@ export async function findActor(supabase: SupabaseClient): Promise<Actor | null>
     hotel: null,
     support: null,
     permissions: new Set(),
+    plan: null,
   };
   if (actor.mustChangePassword) return actor;
   if (actor.isSuperUser) return withSupport(actor, session.hotel_id);
@@ -177,6 +182,7 @@ export async function findActor(supabase: SupabaseClient): Promise<Actor | null>
       db.rolePermission.findMany({ where: { hotelId: hotel.id, role: hotel.role } }),
     );
     actor.permissions = new Set(granted.map((g) => g.permissionCode as Permission));
+    actor.plan = await loadPlanAccess(actor);
   }
   return actor;
 }
@@ -291,6 +297,12 @@ export function assertReady(actor: Actor): void {
   if (actor.hotel?.status === "suspended" && !actor.isSuperUser) {
     throw new ForbiddenError(SUSPENDED_MESSAGE);
   }
+}
+
+/** Refuses adding or changing anything once the plan has ended and its grace period is over. A super user is never held back. */
+export function assertWritable(actor: Actor): void {
+  assertReady(actor);
+  if (actor.plan?.state === "readonly" && !actor.isSuperUser) throw new ForbiddenError(READ_ONLY_MESSAGE);
 }
 
 export function assertSuperUser(actor: Actor): void {

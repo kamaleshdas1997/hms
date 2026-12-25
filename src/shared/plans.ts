@@ -15,6 +15,8 @@ export interface PlanRecord {
   /** How many months back reports can look. Null means all of it. */
   reportMonths: number | null;
   features: string[];
+  /** Days after the plan ends before the hotel becomes read-only. */
+  graceDays: number;
 }
 
 /** What a hotel gets: its plan, with the agreed price and limits of an Enterprise hotel taking the plan's place. */
@@ -48,6 +50,7 @@ export const updatePlanSchema = z.object({
   name: z.string().transform((v) => v.trim()).pipe(z.string().min(1, "Enter a name for the plan.").max(40, "The plan name is too long.")),
   pricePaise: price, trialDays: limit, roomLimit: limit, staffLimit: limit, reportMonths: limit,
   features: z.array(z.enum(PLAN_FEATURES.map((f) => f.code) as [string, ...string[]])),
+  graceDays: z.number().int("Enter whole days.").min(0, "Grace days cannot be negative.").max(90, "Grace days are at most 90.").default(7),
 });
 export type UpdatePlan = z.infer<typeof updatePlanSchema>;
 
