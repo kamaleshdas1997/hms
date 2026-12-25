@@ -189,6 +189,16 @@ test("a GST bill starts with GST on, and taking it off needs a reason and leaves
   await expect(gstSummary.getByRole("table", { name: "Credit notes taken off" })).toBeVisible();
   await expect(gstSummary.getByRole("region", { name: "Bills by device series" })).toContainText(/Series [A-Z]+, year \d{4}/);
 
+  // The same period as a CSV file for Excel: a byte-order mark first, the notice, and ₹ in the headings.
+  const gstFile = await page.request.get((await reports.getByRole("link", { name: /Download GST summary as CSV/ }).getAttribute("href"))!);
+  expect(gstFile.status()).toBe(200);
+  expect(gstFile.headers()["content-type"]).toContain("text/csv");
+  expect(gstFile.headers()["content-disposition"]).toContain("attachment");
+  const gstText = (await gstFile.body()).toString("utf8");
+  expect(gstText.startsWith("\uFEFF")).toBe(true);
+  expect(gstText).toContain("not a GST return");
+  expect(gstText).toContain("Taxable value (₹)");
+
   // Expenses: add, correct, hide, and a new category; the report then shows profit.
   await reports.getByRole("button", { name: "Expenses", exact: true }).click();
   const costs = reports.getByRole("region", { name: "Expenses" });

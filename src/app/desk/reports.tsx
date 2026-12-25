@@ -115,6 +115,14 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
         <button type="button" className={tab === "gst" ? undefined : "secondary"} aria-pressed={tab === "gst"} onClick={() => setTab("gst")}>GST summary</button>{" "}
         <button type="button" className={tab === "expenses" ? undefined : "secondary"} aria-pressed={tab === "expenses"} onClick={() => setTab("expenses")}>Expenses</button>
       </div>
+      {range.from && !rangeProblem(range) && (
+        <p>
+          <a className="button secondary" href={`/api/reports/export?type=${tab === "figures" ? "report" : tab}&from=${range.from}&to=${range.to}`} download>
+            Download {tab === "figures" ? "income report" : tab === "gst" ? "GST summary" : "expenses"} as CSV
+          </a>{" "}
+          <span>Opens in Excel. Needs internet.</span>
+        </p>
+      )}
       {tab === "expenses" ? <ExpensesView range={range} today={today} /> : tab === "gst" ? <GstView range={range} timeZone={tz} /> : (
         <>
       {loading && <p role="status">Working out the report…</p>}

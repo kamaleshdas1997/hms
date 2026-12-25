@@ -1,0 +1,102 @@
+import type { Paise } from "./money";
+import { METHOD_LABEL } from "./payments";
+import type { ReportData } from "./reports";
+import type { GstSummary } from "./gst-summary";
+import type { ExpenseRecord, ExpenseSummary } from "./expenses";
+
+/**
+ * Makes a piece of text safe to open in a spreadsheet. Excel and Sheets run a cell that starts with = + - @ (or a tab or
+ * carriage return) as a formula, so a guest called "=HYPERLINK(...)" could do harm. Such text gets a leading apostrophe,
+ * which the spreadsheet hides and does not run. Amounts are written by `money` below and are never changed this way.
+ */
+export function safeText(value: string): string {
+  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+}
+
+const quote = (cell: string) => (/[",\r\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell);
+
+/** An amount in rupees with two decimals, such as 2500.50 or -1200.00, so that a spreadsheet can add it up. */
+export const money = (paise: Paise): string => `${paise < 0 ? "-" : ""}${Math.floor(Math.abs(paise) / 100)}.${String(Math.abs(paise) % 100).padStart(2, "0")}`;
+
+/** A cell: text is made safe, a number is written as it is. */
+export type Cell = string | { amount: Paise } | { count: number };
+const cell = (c: Cell): string => (typeof c === "string" ? quote(safeText(c)) : "amount" in c ? money(c.amount) : String(c.count));
+
+/** The file: rows ended by CRLF, a byte-order mark first so that Excel reads ₹ and Indian names as UTF-8. */
+export function toCsv(rows: Cell[][]): string {
+  return `\uFEFF${rows.map((r) => r.map(cell).join(",")).join("\r\n")}\r\n`;
+}
+
+const T = (text: string): Cell => text;
+const A = (amount: Paise): Cell => ({ amount });
+const N = (count: number): Cell => ({ count });
+const pct = (bp: number | null) => (bp === null ? "" : (bp / 100).toFixed(2));
+const rate = (bp: number) => (bp === 0 ? "No GST" : `${bp / 100}%`);
+
+export function reportCsv(report: ReportData & { expenses?: ExpenseSummary; profitPaise?: Paise }, hotelName: string): string {
+  const { from, to } = report.range;
+  const rows: Cell[][] = [
+    [T(`${hotelName}: income report`)], [T("From"), T(from), T("To"), T(to)], [],
+    [T("Figure"), T("Amount (₹)")],
+    [T("Revenue (before GST)"), A(report.revenuePaise)],
+    [T("Deductions"), A(report.deductionsPaise)],
+    [T("Net income"), A(report.netIncomePaise)],
+    ...(report.expenses ? [[T("Expenses"), A(report.expenses.totalPaise)], [T("Profit (net income less expenses)"), A(report.profitPaise ?? report.netIncomePaise - report.expenses.totalPaise)]] : []),
+    [T("GST collected (not income)"), A(report.gstPaise)],
+    [T("Booked, not yet stayed (before GST)"), A(report.bookedNotStayedPaise)],
+    [T("Nights stayed"), N(report.nightsStayed)],
+    [T("Nights that could be sold"), N(report.nightsAvailable)],
+    [T("Occupancy (%)"), T(pct(report.occupancyBp))],
+    [T("Money received"), A(report.received.totalPaise)],
+    ...(["cash", "upi", "card"] as const).map((m): Cell[] => [T(`  ${METHOD_LABEL[m]}`), A(report.received.byMethod[m])]),
+    [T("Pending dues"), A(report.dues.totalPaise)],
+    [],
+    [T("By room"), T("Room"), T("Room type"), T("Nights"), T("Revenue (₹)"), T("Deductions (₹)"), T("Net income (₹)"), T("GST (₹)")],
+    ...report.byRoom.map((r): Cell[] => [T(""), T(r.number), T(r.typeName), N(r.nights), A(r.revenuePaise), A(r.deductionsPaise), A(r.netIncomePaise), A(r.gstPaise)]),
+    [],
+    [T("By room type"), T("Room type"), T(""), T("Nights"), T("Revenue (₹)"), T("Deductions (₹)"), T("Net income (₹)"), T("GST (₹)")],
+    ...report.byType.map((t): Cell[] => [T(""), T(t.typeName), T(""), N(t.nights), A(t.revenuePaise), A(t.deductionsPaise), A(t.netIncomePaise), A(t.gstPaise)]),
+    [],
+    [T("Bookings behind the figures"), T("Guest"), T("Check-in"), T("Check-out"), T("Status"), T("Nights"), T("Revenue (₹)"), T("Net income (₹)"), T("Still due (₹)")],
+    ...report.bookings.map((b): Cell[] => [T(""), T(b.guestName), T(b.checkIn), T(b.checkOut), T(b.status), N(b.nights), A(b.revenuePaise), A(b.netIncomePaise), A(b.duePaise)]),
+    [],
+    [T("Money received"), T("Date"), T("Guest"), T("Kind"), T("Method"), T("Amount (₹)")],
+    ...report.received.lines.map((l): Cell[] => [T(""), T(l.paidOn), T(l.guestName), T(l.kind), T(METHOD_LABEL[l.method]), A(l.effectPaise)]),
+  ];
+  return toCsv(rows);
+}
+
+export function gstCsv(s: GstSummary, hotelName: string): string {
+  const table = (title: string, rows: GstSummary["billed"], total: GstSummary["billedTotal"]): Cell[][] => [
+    [T(title)], [T("GST rate"), T("Taxable value (₹)"), T("CGST (₹)"), T("SGST (₹)"), T("GST (₹)")],
+    ...rows.map((r): Cell[] => [T(rate(r.rateBp)), A(r.taxablePaise), A(r.cgstPaise), A(r.sgstPaise), A(r.cgstPaise + r.sgstPaise)]),
+    [T("Total"), A(total.taxablePaise), A(total.cgstPaise), A(total.sgstPaise), A(total.gstPaise)], [],
+  ];
+  return toCsv([
+    [T(`${hotelName}: GST summary`)], [T("From"), T(s.range.from), T("To"), T(s.range.to)], [T(s.notice)], [T("Bills issued"), N(s.billCount)], [],
+    ...table("Billed", s.billed, s.billedTotal),
+    ...table("Credit notes taken off", s.credited, s.creditedTotal),
+    ...table("Net: billed less credit notes", s.net, s.netTotal),
+    [T("Credit notes"), T("Number"), T("Bill"), T("Date"), T("Total (₹)"), T("GST (₹)"), T("Reason")],
+    ...s.creditNotes.map((n): Cell[] => [T(""), T(n.number), T(n.billNumber), T(n.issuedOn), A(n.totalPaise), A(n.gstPaise), T(n.reason)]),
+    [],
+    [T("Bills with GST taken off"), T("Number"), T("Date"), T("Guest"), T("Total (₹)"), T("Taken off by"), T("Reason")],
+    ...s.gstRemoved.map((b): Cell[] => [T(""), T(b.number), T(b.issuedOn), T(b.guestName), A(b.totalPaise), T(b.byName), T(b.reason)]),
+    [],
+    [T("Bills by device series"), T("Series"), T("Year"), T("Number"), T("Date"), T("Total (₹)"), T("Note")],
+    ...s.series.flatMap((g) => [
+      ...g.bills.map((b): Cell[] => [T(""), T(g.series), T(g.fy), T(b.number), T(b.issuedOn), A(b.totalPaise), T([b.cancelled ? "cancelled by credit note" : "", b.late ? "made out of order" : ""].filter(Boolean).join("; "))]),
+      ...g.missing.map((m): Cell[] => [T(""), T(g.series), T(g.fy), T(m), T(""), T(""), T("not found on the server")]),
+    ]),
+  ]);
+}
+
+export function expensesCsv(list: ExpenseRecord[], range: { from: string; to: string }, hotelName: string): string {
+  const shown = list.filter((e) => !e.hidden);
+  return toCsv([
+    [T(`${hotelName}: expenses`)], [T("From"), T(range.from), T("To"), T(range.to)], [],
+    [T("Date"), T("Category"), T("Amount (₹)"), T("Note")],
+    ...shown.map((e): Cell[] => [T(e.spentOn), T(e.categoryName), A(e.amountPaise), T(e.note)]),
+    [T("Total"), T(""), A(shown.reduce((s, e) => s + e.amountPaise, 0)), T("")],
+  ]);
+}
