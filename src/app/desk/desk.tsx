@@ -9,6 +9,7 @@ import { RefusedList } from "@/local/refused-list";
 import { useSyncView } from "@/local/sync-status";
 import { Store } from "@/local/store";
 import { checkStorage, storageMessage, type StorageState } from "@/local/storage";
+import { DeskBookings } from "./bookings";
 import { ONLINE_ONLY, type Snapshot } from "@/shared/offline";
 import { CLOCK_WARNING_SECONDS } from "@/shared/sync";
 
@@ -20,7 +21,20 @@ interface View {
   syncedAt: string;
 }
 
+/** The screens of the front desk are parts of this one page, so that all of them open offline. */
+function useHash(): [string, (hash: string) => void] {
+  const [hash, setHash] = useState("");
+  useEffect(() => {
+    const read = () => setHash(window.location.hash.replace(/^#/, ""));
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
+  return [hash, (next) => { window.location.hash = next; }];
+}
+
 function DeskBody() {
+  const [hash, go] = useHash();
   const [view, setView] = useState<View | null | undefined>(undefined);
   const { view: sync, online } = useSyncView();
   const [storage, setStorage] = useState<StorageState>({ kind: "unknown" });
@@ -68,6 +82,14 @@ function DeskBody() {
       )}
       {sync?.error && <p className="notice" role="alert">Sync problem: {sync.error}</p>}
       <RefusedList />
+      <nav aria-label="Front desk">
+        <button type="button" className={hash.startsWith("booking") ? "secondary" : undefined} onClick={() => go("")}>Overview</button>{" "}
+        <button type="button" className={hash.startsWith("booking") ? undefined : "secondary"} onClick={() => go("bookings")}>Bookings</button>
+      </nav>
+      {hash.startsWith("booking") && (
+        <DeskBookings view={hash === "bookings" ? "list" : hash.replace(/^booking\//, "")} go={go} />
+      )}
+      {!hash.startsWith("booking") && <>
       <ul>
         <li>{view.rooms} rooms on this device</li>
         <li>{view.bookings} bookings on this device</li>
@@ -76,6 +98,7 @@ function DeskBody() {
       </ul>
       <h2>Needs the internet</h2>
       <p>{ONLINE_ONLY.join(", ")}.</p>
+      </>}
       <p><Link href="/hotel">Back to the hotel pages</Link></p>
     </main>
   );

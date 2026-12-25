@@ -119,6 +119,8 @@ The database enforces the room rule itself: a unique index allows one *active* n
 
 A booking made offline shows as "not confirmed yet" (`Store.isConfirmed`) until its change reaches the server. If another device took the room first, the later booking goes to Needs attention with the free rooms offered.
 
+The booking form is on the front desk page (`/desk`, then Bookings), so it opens and works offline like the rest of the desk: it reads rooms, prices and GST brackets from the device, offers only rooms that are free on the chosen dates, shows the total as the person types, and saves to the device first. The charged price can differ from the listed price for one booking; the listed price stays visible. Editing keeps the price of nights already agreed.
+
 ## Installing the app
 
 Open the site in Chrome or Edge and choose Install, or on an iPhone open it in Safari and choose Share, then Add to Home Screen. The app saves its own script and style files on the device, so the layout opens without internet. Pages and data are not saved yet: that is [#9](https://github.com/kamaleshdas1997/hms/issues/9). Only files that are the same for everyone are saved, and a test checks that.

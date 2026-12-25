@@ -42,3 +42,27 @@ describe("bookings on the device", () => {
     expect(await store.isConfirmed(saved.id)).toBe(false);
   });
 });
+
+import { reshapeNights, searchBookings, singleRoomId } from "@/shared/bookings";
+
+describe("finding and reshaping bookings", () => {
+  const a = stay("00000000-0000-4000-8000-00000000000a", "2027-04-01", "2027-04-03");
+  const rooms = new Map([["r1", "101"]]);
+  it("finds a booking by part of the name, by phone digits, or by room number", () => {
+    const list = [{ ...a, guestName: "Ravi Kumar", guestPhone: "+91 98765 43210" }, { ...a, guestName: "Meena", guestPhone: "90000 11111", nights: a.nights.map((x) => ({ ...x, roomId: "r2" })) }];
+    expect(searchBookings(list, rooms, "kumar").map((b) => b.guestName)).toEqual(["Ravi Kumar"]);
+    expect(searchBookings(list, rooms, "98765 43210")).toHaveLength(1);
+    expect(searchBookings(list, rooms, "101").map((b) => b.guestName)).toEqual(["Ravi Kumar"]);
+    expect(searchBookings(list, rooms, "10")).toHaveLength(0); // a room number must match whole
+    expect(searchBookings(list, rooms, " ")).toHaveLength(2);
+  });
+  it("keeps the saved price of nights that stay when the dates change", () => {
+    const priced = a.nights.map((n) => ({ ...n, pricePaise: 150_000 })); // agreed discount
+    const fresh = (dates: string[]) => stay("x", dates[0]!, "2027-04-05").nights.filter((n) => dates.includes(n.date));
+    const longer = reshapeNights(priced, "2027-04-01", "2027-04-05", fresh);
+    expect(longer.map((n) => [n.date, n.pricePaise])).toEqual([["2027-04-01", 150_000], ["2027-04-02", 150_000], ["2027-04-03", 200_000], ["2027-04-04", 200_000]]);
+    expect(reshapeNights(priced, "2027-04-02", "2027-04-03", fresh).map((n) => n.pricePaise)).toEqual([150_000]);
+    expect(singleRoomId(longer)).toBe("r1");
+    expect(singleRoomId([{ roomId: "r1" }, { roomId: "r2" }])).toBeNull();
+  });
+});

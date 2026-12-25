@@ -1,0 +1,108 @@
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { expect, test, type Page } from "@playwright/test";
+
+const PASSWORD = "my-own-password-1";
+const PIN = "246810";
+const newEmail = () => `${randomUUID()}@example.com`;
+
+async function logInAndChoosePassword(page: Page, email: string, temporary: string) {
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(temporary);
+  await page.getByRole("button", { name: "Log in" }).click();
+  await page.getByLabel("Current password").fill(temporary);
+  await page.getByLabel("New password", { exact: true }).fill(PASSWORD);
+  await page.getByLabel("Repeat new password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Save password" }).click();
+  await expect(page).not.toHaveURL("/change-password");
+  await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
+}
+
+test("a booking is made, found and edited on the front desk without the internet, then reaches the server", async ({ page, browser, context }) => {
+  test.setTimeout(180_000);
+  const hotelName = `Desk ${randomUUID().slice(0, 6)}`;
+  const ownerEmail = newEmail();
+  const superEmail = newEmail();
+  const output = execFileSync("npm", ["run", "--silent", "user:create-super", "--", superEmail, "App Owner"], { encoding: "utf8" });
+  const admin = await (await browser.newContext()).newPage();
+  await logInAndChoosePassword(admin, superEmail, output.match(/shown once\): (\S+)/)![1]!);
+  await admin.goto("/admin/hotels/new");
+  await admin.getByLabel("Hotel name").fill(hotelName);
+  await admin.getByLabel("Subscription plan").selectOption({ label: "Starter: ₹999 per month" });
+  await admin.getByLabel("Owner name").fill("Asha");
+  await admin.getByLabel("Owner email").fill(ownerEmail);
+  await admin.getByRole("button", { name: "Create hotel" }).click();
+  const temporary = await admin.getByTestId("temporary-password").innerText();
+
+  await logInAndChoosePassword(page, ownerEmail, temporary);
+  await page.goto("/hotel/room-types");
+  await page.getByLabel("Name", { exact: true }).fill("Double");
+  await page.getByLabel("Usual price (₹ per night)").fill("2000");
+  await page.getByRole("button", { name: "Add room type" }).click();
+  await expect(page.getByText("Saved.")).toBeVisible();
+  await page.goto("/hotel/rooms");
+  const one = page.getByRole("form", { name: "Add a room" });
+  await one.getByLabel("Room number").fill("101");
+  await one.getByRole("button", { name: "Add room" }).click();
+  await expect(page.getByText("Room 101", { exact: true })).toBeVisible();
+
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await expect(page.getByText("Set a PIN for offline use")).toBeVisible();
+  await page.getByLabel("New PIN (6 digits)").fill(PIN);
+  await page.getByLabel("Repeat PIN").fill(PIN);
+  await page.getByRole("button", { name: "Save PIN" }).click();
+  await expect(page.getByTestId("sync-connection")).toBeVisible();
+  await page.getByRole("navigation").getByRole("link", { name: "Front desk" }).click();
+  await expect(page.getByRole("heading", { name: `Front desk: ${hotelName}` })).toBeVisible();
+  await page.waitForFunction(async () => Boolean(await caches.match("/desk")));
+
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "Bookings", exact: true }).click();
+  await page.getByRole("button", { name: "New booking" }).click();
+  const form = page.getByRole("form", { name: "New booking" });
+  await form.getByLabel("Guest name").fill("Ravi Kumar");
+  await form.getByLabel("Phone").fill("98765 43210");
+  await form.getByLabel("Check-in date").fill("2031-05-10");
+  await form.getByLabel("Checkout date").fill("2031-05-12");
+  await form.getByLabel(/Room/).selectOption({ label: "Room 101" });
+  await expect(form.getByText("Listed price: ₹2,000 per night")).toBeVisible();
+  await expect(form.getByRole("row", { name: /Amount to pay/ })).toContainText("₹4,000");
+  await form.getByLabel(/Price per night/).fill("1800"); // the charged price changes, the listed one stays visible
+  await expect(form.getByRole("row", { name: /Amount to pay/ })).toContainText("₹3,600");
+  await expect(form.getByText("Listed price: ₹2,000 per night")).toBeVisible();
+  await form.getByRole("button", { name: "Save booking" }).click();
+
+  const list = page.getByRole("region", { name: "Bookings" });
+  await expect(list.getByText("Ravi Kumar", { exact: true })).toBeVisible();
+  await expect(list).toContainText("Not confirmed yet");
+  await list.getByLabel(/Find by guest name/).fill("987654");
+  await expect(list.getByText("Ravi Kumar", { exact: true })).toBeVisible();
+  await list.getByLabel(/Find by guest name/).fill("nobody");
+  await expect(list.getByText("No booking matches.")).toBeVisible();
+  await list.getByLabel(/Find by guest name/).fill("101");
+  await list.getByRole("button", { name: "Open Ravi Kumar" }).click();
+
+  // Editing: the room is taken on the booked dates by this very booking, so it is still offered; others' are not.
+  const edit = page.getByRole("form", { name: "Edit booking" });
+  await edit.getByLabel("Address").fill("MG Road");
+  await edit.getByLabel("Checkout date").fill("2031-05-13");
+  await expect(edit.getByRole("row", { name: /Amount to pay/ })).toContainText("₹5,400"); // the agreed 1800 carries to the added night
+  await edit.getByRole("button", { name: "Save changes" }).click();
+  await expect(list).toContainText("3 nights");
+
+  // A second booking cannot choose the taken room.
+  await list.getByRole("button", { name: "New booking" }).click();
+  const second = page.getByRole("form", { name: "New booking" });
+  await second.getByLabel("Check-in date").fill("2031-05-11");
+  await second.getByLabel("Checkout date").fill("2031-05-12");
+  await expect(second.getByRole("option", { name: "Room 101" })).toHaveCount(0);
+  await expect(second.getByText("No room is free on these dates.")).toBeVisible();
+  await second.getByRole("button", { name: "Cancel" }).click();
+
+  // Back online, the booking reaches the server and is confirmed.
+  await context.setOffline(false);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(list).not.toContainText("Not confirmed yet", { timeout: 30_000 });
+});

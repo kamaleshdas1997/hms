@@ -92,9 +92,20 @@ export function buildNights(args: {
   checkOut: Day;
   chargedPaise?: Paise;
 }): NightRecord[] {
+  return buildNightsFor({ ...args, dates: nightsBetween(args.checkIn, args.checkOut) });
+}
+
+/** The same for any list of dates, such as the nights added to a stay that was made longer. */
+export function buildNightsFor(args: {
+  room: Pick<RoomRecord, "id" | "pricePaise" | "deductions">;
+  bracket: Pick<GstBracket, "rates">;
+  settings: PricingSettings;
+  dates: Day[];
+  chargedPaise?: Paise;
+}): NightRecord[] {
   const { room, bracket, settings } = args;
   const charged = args.chargedPaise ?? room.pricePaise;
-  return nightsBetween(args.checkIn, args.checkOut).map((date) => {
+  return args.dates.map((date) => {
     const gstRateBp = rateOn(bracket, date);
     const base = breakdown({ pricePaise: charged, gstRegistered: settings.gstRegistered, pricesIncludeGst: settings.pricesIncludeGst, gstRateBp }).basePaise;
     return {
@@ -154,4 +165,43 @@ export function freeRooms<R extends Pick<RoomRecord, "id" | "hidden">>(
     for (const n of b.nights) if (wanted.has(n.date)) taken.add(n.roomId);
   }
   return rooms.filter((r) => !r.hidden && !taken.has(r.id));
+}
+
+/**
+ * Bookings matching what the person typed: part of the guest's name or phone number, or a room number.
+ * Phone numbers match on their digits, so "98765 43210" finds "9876543210".
+ */
+export function searchBookings<B extends Pick<BookingData, "guestName" | "guestPhone" | "nights">>(
+  bookings: B[], roomNumbers: ReadonlyMap<string, string>, query: string,
+): B[] {
+  const text = query.trim().toLowerCase();
+  if (!text) return bookings;
+  const digits = text.replace(/\D/g, "");
+  return bookings.filter(
+    (b) =>
+      b.guestName.toLowerCase().includes(text) ||
+      (digits.length >= 3 && b.guestPhone.replace(/\D/g, "").includes(digits)) ||
+      b.nights.some((n) => (roomNumbers.get(n.roomId) ?? "").toLowerCase() === text),
+  );
+}
+
+/** The room every night is in, or null when the stay moves between rooms. */
+export function singleRoomId(nights: Pick<NightRecord, "roomId">[]): string | null {
+  const ids = new Set(nights.map((n) => n.roomId));
+  return ids.size === 1 ? [...ids][0]! : null;
+}
+
+/**
+ * The nights of an edited stay. A night that stays keeps what was saved for it, so changing the dates never
+ * reprices the nights already agreed. Nights that are new are priced by `fresh`, which is given the new
+ * nights' dates. A different room for the whole stay reprices every night.
+ */
+export function reshapeNights(
+  existing: NightRecord[], checkIn: Day, checkOut: Day, fresh: (dates: Day[]) => NightRecord[], keepSaved = true,
+): NightRecord[] {
+  const dates = nightsBetween(checkIn, checkOut);
+  const saved = new Map(keepSaved ? existing.map((n) => [n.date, n]) : []);
+  const added = fresh(dates.filter((d) => !saved.has(d)));
+  const addedByDate = new Map(added.map((n) => [n.date, n]));
+  return dates.map((d) => saved.get(d) ?? addedByDate.get(d)!);
 }
