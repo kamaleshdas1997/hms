@@ -4,6 +4,7 @@ import { recordAudit } from "./audit";
 import { requirePermission, scopeOf, type Actor } from "./auth";
 import { withDb } from "./db";
 import { AppError } from "./errors";
+import { assertStaffFits } from "./limits";
 
 export interface Manager {
   id: string;
@@ -48,6 +49,7 @@ export async function addManager(actor: Actor, input: NewPerson): Promise<AddedM
       where: { hotelId: hotel.id, user: { email: person.email } },
     });
     if (!known) return false;
+    await assertStaffFits(db, hotel.id);
     const { count } = await db.hotelMember.updateMany({
       where: { hotelId: hotel.id, userId: known.userId, role: "manager", removedAt: { not: null } },
       data: { removedAt: null },
@@ -64,6 +66,9 @@ export async function addManager(actor: Actor, input: NewPerson): Promise<AddedM
   });
   if (restored) return { email: person.email, temporaryPassword: null };
 
+  // Refused before any account is made; checked again inside the transaction that adds the person.
+  await withDb(scopeOf(actor), (db) => assertStaffFits(db, hotel.id));
+
   // Linking a stranger's account, or resetting its password, would let one hotel
   // take over a login that belongs to another. So an email in use is refused.
   return withNewAccount(
@@ -71,6 +76,7 @@ export async function addManager(actor: Actor, input: NewPerson): Promise<AddedM
     "This email is already in use. Ask the person for a different one.",
     ({ userId, temporaryPassword }) =>
       withDb(scopeOf(actor), async (db) => {
+        await assertStaffFits(db, hotel.id);
         await insertPerson(db, userId, person);
         await db.hotelMember.createMany({ data: { hotelId: hotel.id, userId, role: "manager" } });
         await recordAudit(db, {

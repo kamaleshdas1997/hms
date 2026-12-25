@@ -43,12 +43,18 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
   const [loading, setLoading] = useState(false);
   const [detail, setDetail] = useState<Detail>(null);
   const [split, setSplit] = useState<"room" | "type" | "none">("none");
+  const [csvOn, setCsvOn] = useState(true);
   const [tab, setTab] = useState<"figures" | "gst" | "expenses">("figures");
 
   const day = anchor || today;
   const range = useMemo(() => (kind === "custom" ? custom : day ? rangeFor(kind, day) : { from: "", to: "" }), [kind, day, custom]);
   const query = `from=${range.from}&to=${range.to}`;
   const canSee = data?.permissions.includes("report.view") ?? false;
+
+  useEffect(() => {
+    // Whether the plan includes export, so that the link is only shown when it will work.
+    void fetch("/api/usage").then((r) => (r.ok ? r.json() : null)).then((u: { csvExport?: boolean } | null) => { if (u && u.csvExport === false) setCsvOn(false); }).catch(() => {});
+  }, []);
 
   const load = useCallback(async () => {
     if (!range.from || rangeProblem(range)) return;
@@ -115,14 +121,14 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
         <button type="button" className={tab === "gst" ? undefined : "secondary"} aria-pressed={tab === "gst"} onClick={() => setTab("gst")}>GST summary</button>{" "}
         <button type="button" className={tab === "expenses" ? undefined : "secondary"} aria-pressed={tab === "expenses"} onClick={() => setTab("expenses")}>Expenses</button>
       </div>
-      {range.from && !rangeProblem(range) && (
+      {range.from && !rangeProblem(range) && (csvOn ? (
         <p>
           <a className="button secondary" href={`/api/reports/export?type=${tab === "figures" ? "report" : tab}&from=${range.from}&to=${range.to}`} download>
             Download {tab === "figures" ? "income report" : tab === "gst" ? "GST summary" : "expenses"} as CSV
           </a>{" "}
           <span>Opens in Excel. Needs internet.</span>
         </p>
-      )}
+      ) : <p>Export to CSV is not part of your plan.</p>)}
       {tab === "expenses" ? <ExpensesView range={range} today={today} /> : tab === "gst" ? <GstView range={range} timeZone={tz} /> : (
         <>
       {loading && <p role="status">Working out the report…</p>}

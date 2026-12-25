@@ -64,11 +64,11 @@ describe("a hotel's plan", () => {
   it("starts its history at onboarding, and can be changed with dates and a history", async () => {
     let history = await listPlanChanges(superUser, hotel.id);
     expect(history).toHaveLength(1);
-    expect(history[0]).toMatchObject({ planCode: "trial", note: "Hotel onboarded" });
+    expect(history[0]).toMatchObject({ planCode: "pro", note: "Hotel onboarded" });
     const sub = await setHotelPlan(superUser, { hotelId: hotel.id, planCode: "growth", startsOn: "2027-01-01", endsOn: "2027-12-31", note: "Paid yearly" });
     expect(sub).toMatchObject({ startedOn: "2027-01-01", endsOn: "2027-12-31", trialEndsOn: null, terms: { planCode: "growth", pricePaise: 249_900, custom: false } });
     history = await listPlanChanges(superUser, hotel.id);
-    expect(history.map((h) => h.planCode)).toEqual(["growth", "trial"]);
+    expect(history.map((h) => h.planCode)).toEqual(["growth", "pro"]);
     expect(history[0]).toMatchObject({ startsOn: "2027-01-01", endsOn: "2027-12-31", note: "Paid yearly", terms: { roomLimit: 40 } });
     // the owner of the hotel can read its plan and history, a manager and another hotel cannot
     expect((await getSubscription(owner, hotel.id))!.terms.planCode).toBe("growth");

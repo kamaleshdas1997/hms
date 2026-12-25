@@ -5,6 +5,7 @@ import { AppError, ForbiddenError } from "./errors";
 import { toBooking } from "./bookings";
 import { listRoomTypes, listRooms } from "./rooms";
 import { listRoomStatuses } from "./room-status";
+import { assertHistoryAllowed } from "./limits";
 import type { PaymentRecord } from "@/shared/payments";
 import { repairBlocks } from "@/shared/room-status";
 import { buildReport, rangeProblem, type Range, type ReportData } from "@/shared/reports";
@@ -38,6 +39,7 @@ export async function getReport(actor: Actor, range: Range, now = new Date()): P
   if (!actor.permissions.has("report.view")) throw new ForbiddenError();
   const problem = rangeProblem(range);
   if (problem) throw new AppError(problem);
+  await assertHistoryAllowed(actor, range);
   const from = dateOf(range.from);
   const to = dateOf(range.to);
 

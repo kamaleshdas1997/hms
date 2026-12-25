@@ -33,6 +33,7 @@ describe("main menu", () => {
       "Room types",
       "Devices",
       "Held changes",
+      "Plan and use",
       "Managers",
       "Manager permissions",
     ]);
@@ -47,6 +48,7 @@ describe("main menu", () => {
       "Room types",
       "Devices",
       "Held changes",
+      "Plan and use",
       "Managers",
       "Manager permissions",
     ]);

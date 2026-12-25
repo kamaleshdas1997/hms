@@ -50,7 +50,7 @@ describe("super user area", () => {
   it("lists hotels with owner, plan and status", async () => {
     const owner = await hotel.owner();
     const listed = (await listHotels(superUser)).find((h) => h.id === hotel.id);
-    expect(listed).toMatchObject({ plan: "Trial", status: "active", timeZone: "Asia/Kolkata" });
+    expect(listed).toMatchObject({ plan: "Pro", status: "active", timeZone: "Asia/Kolkata" });
     expect(listed?.owners).toContain(owner.email);
   });
 

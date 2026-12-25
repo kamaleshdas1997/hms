@@ -54,7 +54,7 @@ export interface SubscriptionView {
 }
 export interface SubscriptionChangeView { id: string; planCode: string; startsOn: string; endsOn: string | null; terms: Terms; note: string; changedAt: string }
 
-async function readSubscription(db: Db, hotelId: string): Promise<SubscriptionView | null> {
+export async function readSubscription(db: Db, hotelId: string): Promise<SubscriptionView | null> {
   const s = await db.subscription.findUnique({ where: { hotelId }, include: { plan: true } });
   if (!s) return null;
   const overrides: Overrides = { pricePaise: s.priceOverridePaise, roomLimit: s.roomLimitOverride, staffLimit: s.staffLimitOverride, reportMonths: s.reportMonthsOverride };

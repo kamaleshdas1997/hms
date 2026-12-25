@@ -29,7 +29,7 @@ test("a GST bill starts with GST on, and taking it off needs a reason and leaves
   await logInAndChoosePassword(admin, superEmail, output.match(/shown once\): (\S+)/)![1]!);
   await admin.goto("/admin/hotels/new");
   await admin.getByLabel("Hotel name").fill(hotelName);
-  await admin.getByLabel("Subscription plan").selectOption({ label: "Starter: ₹999 per month" });
+  await admin.getByLabel("Subscription plan").selectOption({ label: "Pro: ₹4,999 per month" });
   await admin.getByLabel("Owner name").fill("Asha");
   await admin.getByLabel("Owner email").fill(ownerEmail);
   await admin.getByRole("button", { name: "Create hotel" }).click();
@@ -235,4 +235,10 @@ test("a GST bill starts with GST on, and taking it off needs a reason and leaves
   // A period with nothing in it says so.
   await reports.getByRole("button", { name: "Later" }).click(); // the year after next
   await expect(reports.getByText("Nothing was stayed, booked or paid in this period.")).toBeVisible({ timeout: 30_000 });
+
+  // The owner sees what the plan allows and how much is used.
+  await page.goto("/hotel/plan");
+  const use = page.getByRole("table", { name: "Use against the plan" });
+  await expect(use.getByRole("row", { name: /^Rooms/ })).toContainText(/\d+ of 100/);
+  await expect(use.getByRole("row", { name: /^Export to CSV/ })).toContainText("Included");
 });

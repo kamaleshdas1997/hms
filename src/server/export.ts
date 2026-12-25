@@ -3,6 +3,7 @@ import { assertReady, scopeOf, type Actor } from "./auth";
 import { withDb } from "./db";
 import { AppError, ForbiddenError } from "./errors";
 import { listExpenses } from "./expenses";
+import { assertCsvAllowed } from "./limits";
 import { getGstSummary } from "./gst-summary";
 import { getReport } from "./reports";
 import { expensesCsv, gstCsv, reportCsv } from "@/shared/csv";
@@ -21,6 +22,7 @@ export async function exportCsv(actor: Actor, type: string, range: Range): Promi
   if (!hotel) throw new AppError("Choose a hotel first.");
   if (!actor.permissions.has("report.view")) throw new ForbiddenError();
   if (!(EXPORT_TYPES as readonly string[]).includes(type)) throw new AppError("Choose what to export.");
+  await assertCsvAllowed(actor);
   const csv =
     type === "report" ? reportCsv(await getReport(actor, range), hotel.name)
     : type === "gst" ? gstCsv(await getGstSummary(actor, range), hotel.name)

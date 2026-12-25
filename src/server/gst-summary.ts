@@ -1,6 +1,7 @@
 import { recordAudit } from "./audit";
 import { assertReady, scopeOf, type Actor } from "./auth";
 import { withDb } from "./db";
+import { assertHistoryAllowed } from "./limits";
 import { AppError, ForbiddenError } from "./errors";
 import type { BillSnapshot } from "@/shared/bills";
 import { buildGstSummary, type GstSummary, type SummaryBill } from "@/shared/gst-summary";
@@ -20,6 +21,7 @@ export async function getGstSummary(actor: Actor, range: Range): Promise<GstSumm
   if (!actor.permissions.has("report.view")) throw new ForbiddenError();
   const problem = rangeProblem(range);
   if (problem) throw new AppError(problem);
+  await assertHistoryAllowed(actor, range);
   // A day more at each end, because the hotel's day is not the server's: the engine keeps only the days in the period.
   const from = dateOf(addDays(range.from, -1));
   const to = new Date(dateOf(addDays(range.to, 1)).getTime() + 86_400_000);

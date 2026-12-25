@@ -69,7 +69,7 @@ export interface TestHotel {
 export async function createHotel(superUser: Actor, name = "Test Hotel"): Promise<TestHotel> {
   const hotel = await onboardHotel(superUser, {
     hotelName: name,
-    planCode: "trial",
+    planCode: "pro",
     owner: { kind: "new", name: "Owner", email: newEmail() },
   });
   const ownerBrowser = await firstLogin(hotel.ownerEmail, hotel.temporaryPassword!);

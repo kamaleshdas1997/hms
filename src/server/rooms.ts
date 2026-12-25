@@ -4,6 +4,7 @@ import { recordAudit } from "./audit";
 import { assertReady, scopeOf, type Actor } from "./auth";
 import { withDb, type Db } from "./db";
 import { AppError, ForbiddenError } from "./errors";
+import { assertRoomsFit } from "./limits";
 import { rateOn } from "@/shared/money";
 import { dayOf } from "@/shared/offline";
 import { roomEconomics, deductionPaise, type DeductionRecord, type RoomRecord, type RoomTypeRecord } from "@/shared/rooms";
@@ -165,6 +166,7 @@ export async function createRooms(actor: Actor, rooms: NewRoom[]): Promise<strin
   if (rooms.length > 500) throw new AppError("Add at most 500 rooms at once.");
   return withDb(scopeOf(actor), async (db) => {
     await lockHotelRooms(db, hotel.id);
+    await assertRoomsFit(db, hotel.id, rooms.length);
     const existing = new Set((await db.room.findMany({ select: { numberKey: true } })).map((r) => r.numberKey));
     const seen = new Set<string>();
     const ids: string[] = [];

@@ -2,6 +2,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { recordAudit } from "./audit";
 import { assertReady, scopeOf, type Actor } from "./auth";
 import { withDb, type Db } from "./db";
+import { assertHistoryAllowed } from "./limits";
 import { AppError, ForbiddenError } from "./errors";
 import { expenseRequestSchema, STARTER_CATEGORIES, type ExpenseCategoryRecord, type ExpenseRecord } from "@/shared/expenses";
 import { rangeProblem, type Range } from "@/shared/reports";
@@ -46,6 +47,7 @@ export async function listExpenses(actor: Actor, range: Range): Promise<ExpenseR
   owner(actor);
   const problem = rangeProblem(range);
   if (problem) throw new AppError(problem);
+  await assertHistoryAllowed(actor, range);
   const rows = await withDb(scopeOf(actor), (db) =>
     db.expense.findMany({ where: { spentOn: { gte: dateOf(range.from), lte: dateOf(range.to) } }, include: { category: { select: { name: true } } }, orderBy: [{ spentOn: "desc" }, { createdAt: "desc" }] }),
   );
