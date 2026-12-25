@@ -121,6 +121,8 @@ A booking made offline shows as "not confirmed yet" (`Store.isConfirmed`) until 
 
 The booking form is on the front desk page (`/desk`, then Bookings), so it opens and works offline like the rest of the desk: it reads rooms, prices and GST brackets from the device, offers only rooms that are free on the chosen dates, shows the total as the person types, and saves to the device first. The charged price can differ from the listed price for one booking; the listed price stays visible. Editing keeps the price of nights already agreed.
 
+The calendar (`/desk`, then Calendar) shows rooms as rows and days as columns, built by `buildCalendar` in `src/shared/bookings.ts` from the device's own copy. Booked, checked in and checked out stays are coloured and labelled with text too. A room under repair is shown from the blocks passed to the calendar; the screen to mark a room under repair arrives with #40. Choosing an empty night opens the booking form with the room and date filled in, and choosing a booking opens it.
+
 ## Installing the app
 
 Open the site in Chrome or Edge and choose Install, or on an iPhone open it in Safari and choose Share, then Add to Home Screen. The app saves its own script and style files on the device, so the layout opens without internet. Pages and data are not saved yet: that is [#9](https://github.com/kamaleshdas1997/hms/issues/9). Only files that are the same for everyone are saved, and a test checks that.

@@ -10,6 +10,7 @@ import { useSyncView } from "@/local/sync-status";
 import { Store } from "@/local/store";
 import { checkStorage, storageMessage, type StorageState } from "@/local/storage";
 import { DeskBookings } from "./bookings";
+import { DeskCalendar } from "./calendar";
 import { ONLINE_ONLY, type Snapshot } from "@/shared/offline";
 import { CLOCK_WARNING_SECONDS } from "@/shared/sync";
 
@@ -83,13 +84,15 @@ function DeskBody() {
       {sync?.error && <p className="notice" role="alert">Sync problem: {sync.error}</p>}
       <RefusedList />
       <nav aria-label="Front desk">
-        <button type="button" className={hash.startsWith("booking") ? "secondary" : undefined} onClick={() => go("")}>Overview</button>{" "}
+        <button type="button" className={hash === "" ? undefined : "secondary"} onClick={() => go("")}>Overview</button>{" "}
+        <button type="button" className={hash === "calendar" ? undefined : "secondary"} onClick={() => go("calendar")}>Calendar</button>{" "}
         <button type="button" className={hash.startsWith("booking") ? undefined : "secondary"} onClick={() => go("bookings")}>Bookings</button>
       </nav>
       {hash.startsWith("booking") && (
         <DeskBookings view={hash === "bookings" ? "list" : hash.replace(/^booking\//, "")} go={go} />
       )}
-      {!hash.startsWith("booking") && <>
+      {hash === "calendar" && <DeskCalendar go={go} />}
+      {hash === "" && <>
       <ul>
         <li>{view.rooms} rooms on this device</li>
         <li>{view.bookings} bookings on this device</li>

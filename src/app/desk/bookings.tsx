@@ -40,11 +40,13 @@ export function DeskBookings({ view, go }: { view: string; go: (hash: string) =>
   if (!data || !data.hotel) return <p>Opening…</p>;
   const canEdit = data.permissions.includes("booking.edit");
   const today = dayOf(new Date(), data.hotel.timeZone);
-  if (view === "new" || view.startsWith("edit/")) {
+  if (view === "new" || view.startsWith("new/") || view.startsWith("edit/")) {
     const existing = view.startsWith("edit/") ? data.bookings.find((b) => b.id === view.slice(5)) : undefined;
     if (!canEdit) return <p className="notice" role="alert">You do not have permission to create or change bookings.</p>;
-    if (view !== "new" && !existing) return <p>That booking is not on this device.</p>;
-    return <BookingForm key={existing?.id ?? "new"} data={data} today={today} existing={existing} done={() => go("bookings")} />;
+    if (view.startsWith("edit/") && !existing) return <p>That booking is not on this device.</p>;
+    // From the calendar: new/<room id>/<date> fills in the room and the first night.
+    const [, pickedRoom, pickedDay] = view.startsWith("new/") ? view.split("/") : [];
+    return <BookingForm key={existing?.id ?? view} data={data} today={today} existing={existing} start={{ roomId: pickedRoom, day: pickedDay }} done={() => go(pickedRoom ? "calendar" : "bookings")} />;
   }
   return <BookingList data={data} canEdit={canEdit} go={go} />;
 }
@@ -90,16 +92,16 @@ function BookingList({ data, canEdit, go }: { data: Data; canEdit: boolean; go: 
   );
 }
 
-function BookingForm({ data, today, existing, done }: { data: Data; today: string; existing?: BookingRecord; done: () => void }) {
+function BookingForm({ data, today, existing, start, done }: { data: Data; today: string; existing?: BookingRecord; start?: { roomId?: string; day?: string }; done: () => void }) {
   const profile = data.profile ?? { gstRegistered: false, pricesIncludeGst: false };
   const settings = { gstRegistered: profile.gstRegistered, pricesIncludeGst: profile.pricesIncludeGst };
   const startRoom = existing ? singleRoomId(existing.nights) : null;
   const [name, setName] = useState(existing?.guestName ?? "");
   const [phone, setPhone] = useState(existing?.guestPhone ?? "");
   const [address, setAddress] = useState(existing?.guestAddress ?? "");
-  const [checkIn, setCheckIn] = useState(existing?.checkIn ?? today);
-  const [checkOut, setCheckOut] = useState(existing?.checkOut ?? addDays(today, 1));
-  const [roomId, setRoomId] = useState(startRoom ?? "");
+  const [checkIn, setCheckIn] = useState(existing?.checkIn ?? start?.day ?? today);
+  const [checkOut, setCheckOut] = useState(existing?.checkOut ?? addDays(start?.day ?? today, 1));
+  const [roomId, setRoomId] = useState(startRoom ?? start?.roomId ?? "");
   const [price, setPrice] = useState(existing ? String(existing.nights[0]!.pricePaise / 100) : "");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);

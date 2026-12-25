@@ -1,0 +1,117 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useLive } from "@/local/use-live";
+import { localDb } from "@/local/vault";
+import { addDays, buildCalendar, STATE_LABEL, type BookingRecord, type RoomBlock } from "@/shared/bookings";
+import { dayOf, type Snapshot } from "@/shared/offline";
+import type { RoomRecord, RoomTypeRecord } from "@/shared/rooms";
+
+const SHORT = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+const WEEKDAY = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", timeZone: "UTC" });
+
+/** Rooms down the side, dates across. Reads only the device's copy, so it works offline. */
+export function DeskCalendar({ go, blocks = [] }: { go: (hash: string) => void; blocks?: RoomBlock[] }) {
+  const data = useLive(async () => {
+    const db = localDb();
+    const [rooms, types, bookings, hotel, syncedAt] = await Promise.all([
+      db.rooms.toArray() as unknown as Promise<RoomRecord[]>,
+      db.roomTypes.toArray() as unknown as Promise<RoomTypeRecord[]>,
+      db.bookings.toArray() as unknown as Promise<BookingRecord[]>,
+      db.meta.get("hotel").then((m) => m?.value as Snapshot["hotel"] | undefined),
+      db.meta.get("syncedAt").then((m) => m?.value as string | undefined),
+    ]);
+    return { rooms, types, bookings, hotel, syncedAt };
+  });
+  const [offset, setOffset] = useState(0);
+  const [days, setDays] = useState(14);
+  const [typeId, setTypeId] = useState("");
+
+  const today = data?.hotel ? dayOf(new Date(), data.hotel.timeZone) : "";
+  const from = today ? addDays(today, offset) : "";
+  const shown = useMemo(() => {
+    if (!data) return [];
+    const rooms = data.rooms
+      .filter((r) => !r.hidden && (!typeId || r.roomTypeId === typeId))
+      .sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
+    return buildCalendar(rooms, data.bookings, blocks, from, days);
+  }, [data, blocks, from, days, typeId]);
+
+  if (!data || !data.hotel) return <p>Opening…</p>;
+  const dates = Array.from({ length: days }, (_, i) => addDays(from, i));
+  return (
+    <section aria-label="Calendar">
+      <h2>Calendar</h2>
+      <div className="cal-controls">
+        <button type="button" className="secondary" onClick={() => setOffset(offset - days)}>Earlier</button>
+        <button type="button" className="secondary" onClick={() => setOffset(0)}>Today</button>
+        <button type="button" className="secondary" onClick={() => setOffset(offset + days)}>Later</button>
+        <label>
+          <span>Days shown </span>
+          <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
+            {[7, 14, 30].map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </label>
+        <label>
+          <span>Room type </span>
+          <select value={typeId} onChange={(e) => setTypeId(e.target.value)}>
+            <option value="">All room types</option>
+            {data.types.filter((t) => !t.hidden).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        </label>
+      </div>
+      <p className="cal-legend" aria-label="Colours">
+        {(["free", "booked", "checked_in", "checked_out", "repair"] as const).map((s) => (
+          <span key={s} className={`cal-cell ${s}`}>{STATE_LABEL[s]}</span>
+        ))}
+      </p>
+      <p>{data.syncedAt ? `Last synced ${new Date(data.syncedAt).toLocaleString()}.` : "Not synced yet."}</p>
+      {shown.length === 0 ? (
+        <p>No rooms to show.</p>
+      ) : (
+        <div className="cal-scroll" tabIndex={0} role="region" aria-label="Calendar grid">
+          <table className="cal">
+            <thead>
+              <tr>
+                <th scope="col" className="cal-room">Room</th>
+                {dates.map((d) => (
+                  <th key={d} scope="col" className={d === today ? "cal-today" : undefined}>{WEEKDAY(d)}<br />{SHORT(d)}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map(({ room, segments }) => (
+                <tr key={room.id}>
+                  <th scope="row" className="cal-room">Room {room.number}</th>
+                  {segments.map((s) =>
+                    s.state === "free" ? (
+                      // An empty run is one cell per night, so the person chooses a night.
+                      Array.from({ length: s.length }, (_, k) => {
+                        const date = dates[s.start + k]!;
+                        return (
+                          <td key={date} className="cal-cell free">
+                            <button type="button" aria-label={`Book room ${room.number} on ${SHORT(date)}`} onClick={() => go(`booking/new/${room.id}/${date}`)}>+</button>
+                          </td>
+                        );
+                      })
+                    ) : (
+                      <td key={s.start} colSpan={s.length} className={`cal-cell ${s.state}`}>
+                        {s.bookingId ? (
+                          <button type="button" aria-label={`${s.label}, room ${room.number}, ${STATE_LABEL[s.state]}`} onClick={() => go(`booking/edit/${s.bookingId}`)}>
+                            {s.label}<small> {STATE_LABEL[s.state]}</small>
+                          </button>
+                        ) : (
+                          <span>{STATE_LABEL[s.state]}</span>
+                        )}
+                      </td>
+                    ),
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}

@@ -149,3 +149,24 @@ button.danger { background: var(--danger); border-color: var(--danger); }
 .pin-form { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
 .pin-form p { flex-basis: 100%; margin: 0; }
 .pin-form input { width: 8rem; }
+
+/* Booking calendar: rooms down the side, days across. It scrolls sideways on a phone. */
+.cal-controls { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin-bottom: .75rem; }
+.cal-legend { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .75rem; }
+.cal-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: .5rem; background: var(--card); }
+.cal { border-collapse: collapse; min-width: 100%; font-size: .85rem; }
+.cal th, .cal td { border: 1px solid var(--line); padding: 0; text-align: center; min-width: 3.4rem; height: 2.6rem; }
+.cal thead th { padding: .25rem; font-weight: 600; background: var(--card); }
+.cal .cal-room { position: sticky; left: 0; z-index: 1; min-width: 5.5rem; padding: .25rem .5rem; text-align: left; background: var(--card); }
+.cal .cal-today { background: #e2f0ea; }
+.cal-cell { padding: .2rem .5rem; border-radius: .25rem; }
+.cal td.cal-cell { border-radius: 0; }
+.cal-cell button { all: unset; box-sizing: border-box; display: block; width: 100%; height: 100%; min-height: 2.6rem; cursor: pointer; line-height: 2.6rem; padding: 0 .25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-cell button:focus-visible { outline: 3px solid #1b3a30; outline-offset: -3px; }
+.cal-cell small { opacity: .85; }
+.cal-cell.free { background: #fff; color: var(--muted); }
+.cal-cell.booked { background: #cfe3f7; color: #0c3558; }
+.cal-cell.checked_in { background: #cdebd6; color: #0d4a23; }
+.cal-cell.checked_out { background: #e4e4e4; color: #3a3a3a; }
+.cal-cell.repair { background: #f7dccf; color: #6b2a0c; }
+.cal td.cal-cell span { line-height: 2.6rem; }

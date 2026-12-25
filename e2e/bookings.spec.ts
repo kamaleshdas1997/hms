@@ -101,8 +101,22 @@ test("a booking is made, found and edited on the front desk without the internet
   await expect(second.getByText("No room is free on these dates.")).toBeVisible();
   await second.getByRole("button", { name: "Cancel" }).click();
 
+  // The calendar: the booking spans its nights, an empty night opens the form with room and date filled in.
+  await page.getByRole("button", { name: "Calendar", exact: true }).click();
+  const grid = page.getByRole("region", { name: "Calendar grid" });
+  await expect(page.getByText("Last synced")).toBeVisible();
+  await expect(page.getByRole("combobox", { name: /Room type/ })).toBeVisible();
+  const today = await page.evaluate(() => new Date().toLocaleDateString("en-CA"));
+  await grid.getByRole("button", { name: /^Book room 101 on / }).first().click();
+  const fromCalendar = page.getByRole("form", { name: "New booking" });
+  await expect(fromCalendar.getByLabel(/Room \(only/)).not.toHaveValue("");
+  await expect(fromCalendar.getByLabel("Check-in date")).toHaveValue(today);
+  await fromCalendar.getByRole("button", { name: "Cancel" }).click();
+  await expect(grid).toBeVisible();
+
   // Back online, the booking reaches the server and is confirmed.
   await context.setOffline(false);
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.getByRole("button", { name: "Bookings", exact: true }).click();
   await expect(list).not.toContainText("Not confirmed yet", { timeout: 30_000 });
 });

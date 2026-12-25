@@ -205,3 +205,83 @@ export function reshapeNights(
   const addedByDate = new Map(added.map((n) => [n.date, n]));
   return dates.map((d) => saved.get(d) ?? addedByDate.get(d)!);
 }
+
+// ------------------------------------------------------------------------------ calendar
+
+/** A stretch of nights when a room cannot be booked, such as repairs (set from #40). */
+export interface RoomBlock {
+  roomId: string;
+  /** First night and the day it ends (not a night), like a stay. */
+  from: Day;
+  to: Day;
+  kind: "repair";
+}
+
+export type CalendarState = "free" | "booked" | "checked_in" | "checked_out" | "repair";
+export interface CalendarSegment {
+  state: CalendarState;
+  /** Index of the first day shown, and how many days it covers. */
+  start: number;
+  length: number;
+  bookingId?: string;
+  label: string;
+}
+export interface CalendarRow<R> {
+  room: R;
+  segments: CalendarSegment[];
+}
+
+const STATE_OF: Record<BookingStatus, CalendarState | null> = {
+  booked: "booked", checked_in: "checked_in", checked_out: "checked_out", cancelled: null, no_show: null,
+};
+export const STATE_LABEL: Record<CalendarState, string> = {
+  free: "Free", booked: "Booked", checked_in: "Checked in", checked_out: "Checked out", repair: "Under repair",
+};
+
+/**
+ * Rooms as rows and `days` days from `from` as columns. Each booking becomes one segment spanning its
+ * nights, cut at the edges of what is shown. Free nights are merged into one segment per run, with
+ * `start` telling which day a person chose. Cancelled and no-show bookings do not appear: they freed the room.
+ */
+export function buildCalendar<R extends Pick<RoomRecord, "id">>(
+  rooms: R[],
+  bookings: Pick<BookingData, "id" | "status" | "guestName" | "nights">[],
+  blocks: RoomBlock[],
+  from: Day,
+  days: number,
+): CalendarRow<R>[] {
+  const dates = Array.from({ length: days }, (_, i) => addDays(from, i));
+  const index = new Map(dates.map((d, i) => [d, i]));
+  const byRoom = new Map<string, ({ state: CalendarState; bookingId?: string; label: string } | undefined)[]>();
+  const cellsOf = (roomId: string) => {
+    let cells = byRoom.get(roomId);
+    if (!cells) byRoom.set(roomId, (cells = new Array(days).fill(undefined)));
+    return cells;
+  };
+  for (const b of bookings) {
+    const state = STATE_OF[b.status];
+    if (!state) continue;
+    for (const n of b.nights) {
+      const i = index.get(n.date);
+      if (i !== undefined) cellsOf(n.roomId)[i] = { state, bookingId: b.id, label: b.guestName };
+    }
+  }
+  for (const block of blocks) {
+    for (const date of nightsBetween(block.from, block.to)) {
+      const i = index.get(date);
+      if (i !== undefined) cellsOf(block.roomId)[i] = { state: "repair", label: STATE_LABEL.repair };
+    }
+  }
+  return rooms.map((room) => {
+    const cells = byRoom.get(room.id) ?? new Array(days).fill(undefined);
+    const segments: CalendarSegment[] = [];
+    for (let i = 0; i < days; i++) {
+      const cell = cells[i];
+      const last = segments[segments.length - 1];
+      const same = last && last.start + last.length === i && last.state === (cell?.state ?? "free") && last.bookingId === cell?.bookingId;
+      if (same) last.length++;
+      else segments.push({ state: cell?.state ?? "free", start: i, length: 1, bookingId: cell?.bookingId, label: cell?.label ?? STATE_LABEL.free });
+    }
+    return { room, segments };
+  });
+}
