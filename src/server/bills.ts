@@ -4,7 +4,10 @@ import { mergeFields, NeedsAttention } from "./conflicts";
 import { withDb, type Db } from "./db";
 import { AppError, ForbiddenError } from "./errors";
 import { registerSyncTable } from "./sync";
-import { billSchema, gstChoiceProblem, type BillData, type BillRecord, type BillStatus } from "@/shared/bills";
+import { toBooking } from "./bookings";
+import { formatBillNumber, financialYear, CLOCK_TOLERANCE_MINUTES } from "@/shared/bill-number";
+import { billSchema, billTotals, chargesGst, gstChoiceProblem, type BillData, type BillRecord, type BillSnapshot, type BillStatus, type BillTotalsLine } from "@/shared/bills";
+import { dayOf } from "@/shared/offline";
 import type { FieldConflict } from "@/shared/sync";
 
 function viewer(actor: Actor) {
@@ -16,11 +19,16 @@ function viewer(actor: Actor) {
 type Row = {
   id: string; bookingId: string; status: string; gstApplied: boolean; gstRemovedReason: string; gstRemovedByName: string;
   gstRemovedAt: Date | null; updatedAt: Date;
+  number: string | null; series: string | null; fy: string | null; seq: number | null; issuedAt: Date | null; issuedByName: string;
+  snapshot: unknown; gstCheck: string | null; gstDifference: unknown; issueNote: string;
 };
 const toData = (r: Row): BillData => ({ id: r.id, bookingId: r.bookingId, gstApplied: r.gstApplied, gstRemovedReason: r.gstRemovedReason });
 const toRecord = (r: Row, hotelId: string): BillRecord => ({
   ...toData(r), hotelId, status: r.status as BillStatus, gstRemovedByName: r.gstRemovedByName,
   gstRemovedAt: r.gstRemovedAt?.toISOString() ?? null, updatedAt: r.updatedAt.toISOString(),
+  number: r.number, series: r.series, fy: r.fy, seq: r.seq, issuedAt: r.issuedAt?.toISOString() ?? null, issuedByName: r.issuedByName,
+  snapshot: (r.snapshot as BillSnapshot | null) ?? null, gstCheck: r.gstCheck as BillRecord["gstCheck"],
+  gstDifference: (r.gstDifference as BillRecord["gstDifference"]) ?? null, issueNote: r.issueNote,
 });
 
 /** The hotel's bills, newest first. A voided bill is kept: it is history. */
@@ -37,7 +45,9 @@ export async function listBills(actor: Actor, bookingIds?: string[]): Promise<Bi
  * reason; who, when and why are kept on the bill and in the audit log. A stay has one active bill: a second one made
  * on another device is flagged for the person instead of being kept.
  */
-export async function saveBill(db: Db, actor: Actor, input: unknown, base?: Record<string, unknown>): Promise<{ conflicts: FieldConflict[] }> {
+export async function saveBill(
+  db: Db, actor: Actor, input: unknown, base?: Record<string, unknown>, context?: SyncContext,
+): Promise<{ conflicts: FieldConflict[] }> {
   const hotel = viewer(actor);
   if (!actor.permissions.has("bill.create")) throw new ForbiddenError();
   const parsed = billSchema.safeParse(input);
@@ -55,6 +65,11 @@ export async function saveBill(db: Db, actor: Actor, input: unknown, base?: Reco
 
   const existing = await db.bill.findUnique({ where: { id: mine.id } });
   if (existing && existing.hotelId !== hotel.id) throw new ForbiddenError();
+
+  if (mine.issue) {
+    if (!existing) throw new AppError("Prepare the bill before issuing it.");
+    return issueBill(db, actor, existing, mine, registered, context);
+  }
 
   if (!existing) {
     const other = await db.bill.findFirst({ where: { bookingId: mine.bookingId, status: { in: ["draft", "issued"] } } });
@@ -108,6 +123,79 @@ export async function saveBill(db: Db, actor: Actor, input: unknown, base?: Reco
   return { conflicts };
 }
 
+type SyncContext = { deviceId: string; receivedAt: Date };
+
+const same = (a: BillTotalsLine, b: BillTotalsLine) =>
+  a.basePaise === b.basePaise && a.gstPaise === b.gstPaise && a.cgstPaise === b.cgstPaise && a.sgstPaise === b.sgstPaise && a.totalPaise === b.totalPaise;
+
+/**
+ * Takes in a bill a device issued, possibly offline. The bill is final from then on: the server does not change it. It
+ * checks that the number really belongs to that device's own series and the bill's financial year, that the number was
+ * not used before, and that its own GST calculation agrees. A difference is flagged, to be put right with a credit note.
+ */
+async function issueBill(
+  db: Db, actor: Actor, existing: { id: string; hotelId: string; bookingId: string; status: string; gstApplied: boolean; number: string | null },
+  mine: BillData, registered: boolean, context?: SyncContext,
+): Promise<{ conflicts: FieldConflict[] }> {
+  const hotel = viewer(actor);
+  const issue = mine.issue!;
+  if (existing.status === "issued") {
+    if (existing.number === issue.number) return { conflicts: [] }; // sent again: nothing to do
+    throw new AppError("This bill was already issued with another number.");
+  }
+  if (existing.status !== "draft") throw new AppError("This bill was thrown away, so it cannot be issued.");
+
+  // The number must come from the series this very device was given, and agree with its own parts.
+  const device = context ? await db.device.findUnique({ where: { id: context.deviceId }, select: { billSeries: true } }) : null;
+  if (!device?.billSeries || device.billSeries !== issue.series) throw new AppError("This bill number is not from this device's own series, so it was not accepted.");
+  let expected: string;
+  try { expected = formatBillNumber(issue.series, issue.fy, issue.seq); } catch (error) { throw new AppError((error as Error).message); }
+  if (expected !== issue.number) throw new AppError("The bill number does not match its series, year and serial.");
+  const profile = await db.hotel.findUnique({ where: { id: hotel.id }, select: { timeZone: true } });
+  const billDay = dayOf(new Date(issue.issuedAt), profile?.timeZone ?? "Asia/Kolkata");
+  if (financialYear(billDay) !== issue.fy) throw new AppError(`The bill dated ${billDay} belongs to financial year ${financialYear(billDay)}, not ${issue.fy}.`);
+  if ((issue.snapshot as { number?: string }).number !== issue.number) throw new AppError("The bill does not show the number it was issued with.");
+  if (await db.bill.findFirst({ where: { number: issue.number }, select: { id: true } })) {
+    throw new AppError(`Bill number ${issue.number} has already been used, and a number is never used twice.`);
+  }
+
+  // A device clock ahead of the server's puts the bill in the wrong year and out of order: flagged, not refused, because the guest has the bill.
+  const ahead = context ? (new Date(issue.issuedAt).getTime() - context.receivedAt.getTime()) / 60_000 : 0;
+  const issueNote = ahead > CLOCK_TOLERANCE_MINUTES ? `The device clock was ${Math.round(ahead)} minutes ahead of the server when this bill was received. Check the bill date.` : "";
+
+  // The server works out the GST again from the booking.
+  const booking = await db.booking.findUnique({ where: { id: existing.bookingId }, include: { nights: true, guests: true } });
+  if (!booking || booking.hotelId !== hotel.id) throw new AppError("That booking does not exist.");
+  const stay = toBooking(booking);
+  const charge = chargesGst(registered, { gstApplied: existing.gstApplied });
+  const t = billTotals(stay, charge);
+  const expectedTotals: BillTotalsLine = { basePaise: t.basePaise, gstPaise: t.gstPaise, cgstPaise: t.cgstPaise, sgstPaise: t.sgstPaise, totalPaise: t.totalPaise };
+  const issued = (issue.snapshot as { totals?: BillTotalsLine }).totals;
+  const agrees = !!issued && same(issued, expectedTotals);
+
+  const changed = await db.bill.updateMany({
+    where: { id: existing.id, hotelId: hotel.id, status: "draft" },
+    data: {
+      status: "issued", number: issue.number, series: issue.series, fy: issue.fy, seq: issue.seq, issuedAt: new Date(issue.issuedAt),
+      issuedBy: actor.userId, issuedByName: actor.name, issuedOnDevice: context?.deviceId ?? null, snapshot: issue.snapshot as never,
+      gstCheck: agrees ? "ok" : "differs", gstDifference: agrees ? undefined : ({ issued: issued ?? null, expected: expectedTotals } as never), issueNote, updatedAt: new Date(),
+    },
+  });
+  if (changed.count !== 1) throw new ForbiddenError();
+  await recordAudit(db, {
+    actorId: actor.userId, hotelId: hotel.id, action: "bill.issue", entityType: "booking", entityId: existing.bookingId,
+    after: { billId: existing.id, number: issue.number, issuedAt: issue.issuedAt, totalPaise: issued?.totalPaise },
+  });
+  if (!agrees) {
+    await recordAudit(db, {
+      actorId: actor.userId, hotelId: hotel.id, action: "bill.gst_differs", entityType: "booking", entityId: existing.bookingId,
+      after: { billId: existing.id, number: issue.number, issuedGstPaise: issued?.gstPaise, expectedGstPaise: expectedTotals.gstPaise, issuedTotalPaise: issued?.totalPaise, expectedTotalPaise: expectedTotals.totalPaise },
+    });
+  }
+  if (issueNote) await recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "bill.clock_warning", entityType: "booking", entityId: existing.bookingId, after: { billId: existing.id, number: issue.number, note: issueNote } });
+  return { conflicts: [] };
+}
+
 /** Throws away a draft, which lets the stay have a new bill. An issued bill is cancelled with a credit note instead. */
 export async function voidDraftBill(db: Db, actor: Actor, id: string): Promise<void> {
   const hotel = viewer(actor);
@@ -122,8 +210,8 @@ export async function voidDraftBill(db: Db, actor: Actor, id: string): Promise<v
 
 registerSyncTable("bills", {
   permission: "bill.create",
-  async apply(db, actor, change) {
+  async apply(db, actor, change, context) {
     if (change.op === "delete") return void (await voidDraftBill(db, actor, change.recordId));
-    return saveBill(db, actor, { ...(change.record ?? {}), id: change.recordId }, change.base);
+    return saveBill(db, actor, { ...(change.record ?? {}), id: change.recordId }, change.base, context);
   },
 });

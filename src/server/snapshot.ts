@@ -1,4 +1,5 @@
-import { assertReady, type Actor } from "./auth";
+import { assertReady, scopeOf, type Actor } from "./auth";
+import { withDb } from "./db";
 import { AppError } from "./errors";
 import { getProfile } from "./hotel-profile";
 import { listBrackets } from "./gst";
@@ -14,7 +15,7 @@ import { keepWindow, type Snapshot } from "@/shared/offline";
  * The selected hotel's working data for a device. Later tasks add their tables here (rooms,
  * bookings, prices, GST brackets) and must keep to the window: this is what is kept offline.
  */
-export async function buildSnapshot(actor: Actor, now = new Date()): Promise<Snapshot> {
+export async function buildSnapshot(actor: Actor, now = new Date(), deviceId?: string): Promise<Snapshot> {
   assertReady(actor);
   const hotel = actor.hotel;
   if (!hotel) throw new AppError("Choose a hotel first.");
@@ -23,6 +24,8 @@ export async function buildSnapshot(actor: Actor, now = new Date()): Promise<Sna
   const [roomTypes, rooms, bookings, guests, payments, roomStatus, bills] = await Promise.all([
     listRoomTypes(actor), listRooms(actor), listBookings(actor, keepWindow(now, hotel.timeZone)), listGuests(actor), listPayments(actor), listRoomStatuses(actor), listBills(actor),
   ]);
+  // The bill series of the device asking, so it can number bills offline.
+  const series = deviceId ? await withDb(scopeOf(actor), (db) => db.device.findUnique({ where: { id: deviceId }, select: { billSeries: true } })) : null;
   const own = { hotelId: hotel.id, updatedAt: now.toISOString() };
   const takenAt = now.toISOString();
   return {
@@ -44,6 +47,7 @@ export async function buildSnapshot(actor: Actor, now = new Date()): Promise<Sna
       { key: "timeZone", value: hotel.timeZone },
       { key: "profile", value: profile },
       { key: "gstRule", value: gst.rule },
+      { key: "billSeries", value: series?.billSeries ?? null },
     ],
   };
 }

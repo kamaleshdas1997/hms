@@ -38,6 +38,33 @@ beforeEach(() => {
 });
 
 describe("setting up a device", () => {
+  it("registers the same device again when the page was reloaded in the middle, so no second device is left behind", async () => {
+    const store = new Map<string, string>();
+    const real = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k), ...{} },
+    });
+    try {
+      const seen: string[] = [];
+      const record = ((_u: unknown, init?: RequestInit) => {
+        seen.push(JSON.parse(String(init?.body)).deviceId);
+        return Promise.resolve(Response.json({ registered: true, offlineDays: 7 }));
+      }) as typeof fetch;
+      // The first try never finishes on the device: the page was reloaded after the server had the device.
+      await registerThisDevice(who(), ((u: unknown, init?: RequestInit) => { record(u as never, init); return Promise.reject(new TypeError("page closed")); }) as never);
+      useRegistryNamed(`vault-reload-${n}`);
+      const second = await registerThisDevice(who(), record);
+      expect(seen).toHaveLength(2);
+      expect(seen[1]).toBe(seen[0]);
+      expect("user" in second && second.user.deviceId).toBe(seen[0]);
+      expect([...store.keys()]).toEqual([]); // nothing left once registered
+    } finally {
+      if (real) Object.defineProperty(globalThis, "localStorage", real);
+      else delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
+  });
+
   it("registers once, keeps the device id and secret, and needs the internet to do it", async () => {
     const first = await registerThisDevice(who(), okFetch, "Test phone");
     expect("user" in first && first.user.offlineDays).toBe(7);

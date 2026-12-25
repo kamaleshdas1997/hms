@@ -214,6 +214,8 @@ model Hotel {
   gstRegistered    Boolean          @default(false) @map("gst_registered")
   /// Whether the prices of rooms already include GST. Before GST is the default.
   pricesIncludeGst Boolean          @default(false) @map("prices_include_gst")
+  /// The next bill series to give a device. Only grows, so a series is never given twice (see `allocate_bill_series`).
+  nextBillSeries   Int              @default(1) @map("next_bill_series")
   createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   deletedAt        DateTime?        @map("deleted_at") @db.Timestamptz(6)
   members          HotelMember[]
@@ -329,6 +331,8 @@ model Device {
   lastSeenAt   DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(6)
   removedAt    DateTime? @map("removed_at") @db.Timestamptz(6)
   removedBy    String?   @map("removed_by") @db.Uuid
+  /// This device's own bill number series, such as "B". Unique in the hotel and never reused.
+  billSeries   String?   @map("bill_series")
   hotel        Hotel     @relation(fields: [hotelId], references: [id])
   user         User      @relation("DeviceUser", fields: [userId], references: [id])
   remover      User?     @relation("DeviceRemover", fields: [removedBy], references: [id])
@@ -583,6 +587,24 @@ model Bill {
   gstRemovedBy     String?   @map("gst_removed_by") @db.Uuid
   gstRemovedByName String    @default("") @map("gst_removed_by_name")
   gstRemovedAt     DateTime? @map("gst_removed_at") @db.Timestamptz(6)
+  /// Set when the bill is issued: series-FY-serial, at most 16 characters. Once issued, the bill is final.
+  number           String?
+  series           String?
+  /// The financial year of the bill date, such as "2627" for April 2026 to March 2027.
+  fy               String?
+  seq              Int?
+  /// The time on the device that issued it.
+  issuedAt         DateTime? @map("issued_at") @db.Timestamptz(6)
+  issuedBy         String?   @map("issued_by") @db.Uuid
+  issuedByName     String    @default("") @map("issued_by_name")
+  issuedOnDevice   String?   @map("issued_on_device") @db.Uuid
+  /// What the bill said when it was issued: hotel, guest, lines and totals. Never changed.
+  snapshot         Json?
+  /// Whether the server's own GST calculation agreed with the issued bill: ok, or differs (fix it with a credit note).
+  gstCheck         String?   @map("gst_check")
+  gstDifference    Json?     @map("gst_difference")
+  /// Something to look at, such as a device clock that was wrong when the bill was issued.
+  issueNote        String    @default("") @map("issue_note")
   createdBy        String    @map("created_by") @db.Uuid
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)

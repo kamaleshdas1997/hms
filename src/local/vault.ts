@@ -133,8 +133,13 @@ async function register(
     }
     await wipeUser(who.userId);
   }
-  const deviceId = newId();
-  const deviceSecret = toBase64(randomBytes(24));
+  // The id and secret are kept before asking the server, so a page reloaded in the middle registers the same device again
+  // (the server then knows it) instead of leaving a second, unused device behind with a bill series of its own.
+  const pendingKey = `hms-device-${who.userId}-${who.hotelId}`;
+  const stored = readPending(pendingKey);
+  const deviceId = stored?.deviceId ?? newId();
+  const deviceSecret = stored?.deviceSecret ?? toBase64(randomBytes(24));
+  if (!stored) writePending(pendingKey, { deviceId, deviceSecret });
   let reply: Response;
   try {
     reply = await send("/api/offline/device", {
@@ -146,6 +151,7 @@ async function register(
   }
   const body = (await reply.json().catch(() => ({}))) as { error?: string; code?: string; offlineDays?: number };
   if (!reply.ok) {
+    if (body.code === "device_removed") writePending(pendingKey, null);
     return { error: body.code === "device_removed" ? "removed" : "refused", message: body.error ?? "This device could not be registered." };
   }
   const user: VaultUser = {
@@ -153,8 +159,26 @@ async function register(
     wrongTries: 0, lockedUntil: null, lastOnlineAt: new Date().toISOString(), offlineDays: body.offlineDays ?? 7, pending: 0,
   };
   await reg().users.put(user);
+  writePending(pendingKey, null);
   changed();
   return { user };
+}
+
+function readPending(key: string): { deviceId: string; deviceSecret: string } | null {
+  try {
+    const found = JSON.parse(globalThis.localStorage?.getItem(key) ?? "null") as { deviceId?: string; deviceSecret?: string } | null;
+    return found?.deviceId && found.deviceSecret ? { deviceId: found.deviceId, deviceSecret: found.deviceSecret } : null;
+  } catch {
+    return null;
+  }
+}
+function writePending(key: string, value: { deviceId: string; deviceSecret: string } | null): void {
+  try {
+    if (value) globalThis.localStorage?.setItem(key, JSON.stringify(value));
+    else globalThis.localStorage?.removeItem(key);
+  } catch {
+    // Without storage the device simply gets a fresh id each time, as before.
+  }
 }
 
 /** Sets or replaces the PIN. Replacing needs the internet and loses nothing only if the old data is unlocked. */
@@ -221,5 +245,11 @@ export async function wipeUser(userId: string): Promise<void> {
   if (open?.userId === userId) lock();
   await Dexie.delete(dataDbName(userId));
   await reg().users.delete(userId);
+  try {
+    const storage = globalThis.localStorage;
+    for (const key of Object.keys(storage ?? {})) if (key.startsWith(`hms-device-${userId}-`)) storage.removeItem(key);
+  } catch {
+    // no storage: nothing was kept
+  }
   changed();
 }

@@ -104,4 +104,22 @@ test("a GST bill starts with GST on, and taking it off needs a reason and leaves
 
   await gst.click();
   await expect(bill.getByRole("row", { name: /Bill total/ })).toContainText("₹18,880");
+
+  // Issuing, still offline: the bill takes the next number of this device's own series and becomes final.
+  await bill.getByRole("button", { name: "Issue bill" }).click();
+  await expect(bill.getByRole("group", { name: "Issue this bill" })).toContainText("An issued bill is final");
+  await bill.getByRole("button", { name: "Yes, issue this bill" }).click();
+  await expect(bill.getByRole("heading", { name: /^Bill A-\d{4}-000001 \(issued\)$/ })).toBeVisible();
+  await expect(bill).toContainText("An issued bill is final and cannot be changed");
+  await expect(gst).toBeDisabled();
+  await expect(bill.getByRole("button", { name: "Issue bill" })).toHaveCount(0);
+  await expect(bill.getByRole("button", { name: "Throw away this draft" })).toHaveCount(0);
+  await expect(bill.getByRole("row", { name: /Bill total/ })).toContainText("₹18,880");
+
+  // Back online, the bill reaches the server, which agrees with its GST and keeps its number.
+  await context.setOffline(false);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(bill.getByText("Not sent to the server yet.")).toHaveCount(0, { timeout: 30_000 });
+  await expect(bill.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Needs attention" })).toHaveCount(0);
 });

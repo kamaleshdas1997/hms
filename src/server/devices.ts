@@ -43,33 +43,36 @@ export async function registerDevice(
   actor: Actor,
   input: { deviceId: string; name: string; secret: string },
   now = new Date(),
-): Promise<{ registered: boolean }> {
+): Promise<{ registered: boolean; billSeries: string | null }> {
   assertReady(actor);
   const hotel = actor.hotel;
   if (!hotel) throw new AppError("Choose a hotel first.");
   if (input.secret.length < 16) throw new AppError("That device secret is too short.");
   return withDb(scopeOf(actor), async (db) => {
     await db.$executeRaw`select pg_advisory_xact_lock(hashtextextended(${input.deviceId}, 1))`;
-    const found = await db.device.findUnique({ where: { id: input.deviceId }, select: { hotelId: true, userId: true, removedAt: true } });
+    const found = await db.device.findUnique({ where: { id: input.deviceId }, select: { hotelId: true, userId: true, removedAt: true, billSeries: true } });
     if (found) {
       if (found.hotelId !== hotel.id || found.userId !== actor.userId) throw new ForbiddenError();
       if (found.removedAt) throw new DeviceError("device_removed", "This device was removed by the hotel owner.");
       await db.device.updateMany({ where: { id: input.deviceId }, data: { lastSeenAt: now } });
-      return { registered: false };
+      return { registered: false, billSeries: found.billSeries };
     }
+    // Its own bill number series, unique in the hotel and never given again.
+    const [allocated] = await db.$queryRaw<{ series: string }[]>`select hms.allocate_bill_series(${hotel.id}::uuid) as series`;
+    const series = allocated!.series;
     const made = await db.device.createMany({
       skipDuplicates: true, // an id someone else holds is skipped, and never shown
       data: {
         id: input.deviceId, hotelId: hotel.id, userId: actor.userId, name: cleanName(input.name),
-        secretHash: hashSecret(input.secret), registeredAt: now, lastSeenAt: now,
+        secretHash: hashSecret(input.secret), registeredAt: now, lastSeenAt: now, billSeries: series,
       },
     });
     if (made.count !== 1) throw new ForbiddenError();
     await recordAudit(db, {
       actorId: actor.userId, hotelId: hotel.id, action: "device.registered", entityType: "device",
-      entityId: input.deviceId, after: { name: cleanName(input.name) },
+      entityId: input.deviceId, after: { name: cleanName(input.name), billSeries: series },
     });
-    return { registered: true };
+    return { registered: true, billSeries: series };
   });
 }
 

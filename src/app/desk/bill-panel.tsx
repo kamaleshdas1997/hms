@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { issueBillOnDevice } from "@/local/bill-issue";
 import { newId } from "@/local/ids";
 import { Store } from "@/local/store";
 import { localDb } from "@/local/vault";
@@ -24,6 +25,8 @@ export function BillPanel({ booking, data }: { booking: BookingRecord; data: Dat
   const [unticking, setUnticking] = useState(false);
   const [reason, setReason] = useState("");
   const [message, setMessage] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const [clockWarning, setClockWarning] = useState("");
 
   const save = async (next: Partial<BillRecord>) => {
     const user = (await localDb().meta.get("user"))?.value as { name?: string } | undefined;
@@ -59,6 +62,14 @@ export function BillPanel({ booking, data }: { booking: BookingRecord; data: Dat
   const waiting = data.waiting.has(bill.id);
   const full = totalsOf(booking).totalPaise;
 
+  const issue = async (force = false) => {
+    const result = await issueBillOnDevice(localDb(), { bill, booking, rooms: data.rooms, force });
+    if (result.ok) { setConfirming(false); setClockWarning(""); setMessage(""); return; }
+    if (result.reason === "clock") { setClockWarning(result.message); return; }
+    setConfirming(false);
+    setMessage(result.message);
+  };
+
   async function untick(event: React.FormEvent) {
     event.preventDefault();
     const problem = gstChoiceProblem(registered, { gstApplied: false, gstRemovedReason: reason }, canRemove);
@@ -69,7 +80,16 @@ export function BillPanel({ booking, data }: { booking: BookingRecord; data: Dat
 
   return (
     <section aria-label="Bill">
-      <h3>Bill {bill.status === "issued" ? "(issued)" : "(draft)"}</h3>
+      <h3>{bill.status === "issued" ? `Bill ${bill.number} (issued)` : "Bill (draft)"}</h3>
+      {bill.status === "issued" && (
+        <p>Issued {bill.issuedAt ? new Date(bill.issuedAt).toLocaleString("en-IN") : ""}{bill.issuedByName && ` by ${bill.issuedByName}`}. An issued bill is final and cannot be changed; to correct it, cancel it with a credit note.</p>
+      )}
+      {bill.gstCheck === "differs" && (
+        <p className="notice warning" role="alert">
+          The server worked out the GST for this stay differently{bill.gstDifference ? ` (it expected ${rupees(bill.gstDifference.expected.gstPaise)} GST and ${rupees(bill.gstDifference.expected.totalPaise)} in total; the bill says ${rupees(bill.gstDifference.issued.gstPaise)} and ${rupees(bill.gstDifference.issued.totalPaise)})` : ""}. The bill was not changed. Cancel it with a credit note and issue a corrected bill.
+        </p>
+      )}
+      {bill.issueNote && <p className="notice warning" role="alert">{bill.issueNote}</p>}
       {waiting && <p className="notice">Not sent to the server yet.</p>}
       {message && <p className="notice error" role="alert">{message}</p>}
       <table aria-label="Bill lines">
@@ -128,7 +148,21 @@ export function BillPanel({ booking, data }: { booking: BookingRecord; data: Dat
           {w.nights} {w.nights === 1 ? "night is" : "nights are"} charged {rupees(w.chargedPaise)} a night, which is above the limit for the lower rate. This bill uses {percent(w.currentRateBp)}; the {w.bracketName} rate for such prices is {percent(w.suggestedRateBp)}. Check the GST rate with your accountant.
         </p>
       ))}
-      {editable && <button type="button" className="secondary" onClick={() => void new Store(localDb()).remove("bills", bill.id)}>Throw away this draft</button>}
+      {editable && !confirming && (
+        <p>
+          <button type="button" onClick={() => setConfirming(true)}>Issue bill</button>{" "}
+          <button type="button" className="secondary" onClick={() => void new Store(localDb()).remove("bills", bill.id)}>Throw away this draft</button>
+        </p>
+      )}
+      {editable && confirming && (
+        <div role="group" aria-label="Issue this bill">
+          <p className="notice warning">An issued bill is final. It gets the next number of this device and cannot be changed. To correct it later you will need a credit note.</p>
+          {clockWarning && <p className="notice error" role="alert">{clockWarning}</p>}
+          <button type="button" onClick={() => void issue(false)}>Yes, issue this bill</button>{" "}
+          {clockWarning && <button type="button" className="secondary" onClick={() => void issue(true)}>Issue anyway, the clock is right</button>}{" "}
+          <button type="button" className="secondary" onClick={() => { setConfirming(false); setClockWarning(""); }}>Not yet</button>
+        </div>
+      )}
     </section>
   );
 }

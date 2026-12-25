@@ -14,7 +14,7 @@ export async function GET(request: Request) {
     const deviceId = request.headers.get("x-device-id") ?? "";
     if (!/^[0-9a-f-]{36}$/i.test(deviceId)) throw new DeviceError("device_unknown", "This device is not registered.");
     await checkDevice(actor, deviceId);
-    const snapshot = { ...(await buildSnapshot(actor)), offlineDays: offlineAccessDays() };
+    const snapshot = { ...(await buildSnapshot(actor, new Date(), deviceId)), offlineDays: offlineAccessDays() };
     return Response.json(snapshot, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof DeviceError) return Response.json({ error: error.message, code: error.code }, { status: 403 });

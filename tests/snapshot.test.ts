@@ -11,7 +11,7 @@ describe("the snapshot a device downloads", () => {
     expect(snap.hotel).toMatchObject({ id: hotel.id, name: "Snapshot Hotel", timeZone: "Asia/Kolkata" });
     expect(snap.user).toMatchObject({ id: owner.userId, role: "owner" });
     expect(snap.permissions).toContain("staff.manage");
-    expect(snap.settings.map((x) => x.key)).toEqual(["timeZone", "profile", "gstRule"]);
+    expect(snap.settings.map((x) => x.key)).toEqual(["timeZone", "profile", "gstRule", "billSeries"]);
     expect(snap.settings[1]!.value).toMatchObject({ name: "Snapshot Hotel", currency: "INR", checkInTime: "14:00", gstRegistered: false });
     // Devices keep the GST brackets with their start dates.
     expect(snap.gstBrackets.map((b) => b.name)).toEqual(["0%", "5%", "18%"]);

@@ -7,6 +7,20 @@ const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-
 export const BILL_STATUSES = ["draft", "issued", "void"] as const;
 export type BillStatus = (typeof BILL_STATUSES)[number];
 
+/** The SAC (service accounting code) for hotel accommodation. */
+export const HOTEL_SAC = "996311";
+
+/** What a device adds when it issues a bill: the number it took from its own series and what the bill said. */
+export const issueSchema = z.object({
+  number: z.string().min(1).max(16),
+  series: z.string().min(1).max(3),
+  fy: z.string().length(4),
+  seq: z.number().int().min(1).max(999_999),
+  issuedAt: z.iso.datetime(),
+  snapshot: z.record(z.string(), z.unknown()),
+});
+export type IssueData = z.infer<typeof issueSchema>;
+
 /** What a device sends for a bill: the choices, never the amounts, which are always worked out from the booking. */
 export const billSchema = z.object({
   id: uuid,
@@ -15,6 +29,8 @@ export const billSchema = z.object({
   gstApplied: z.boolean().default(true),
   /** Why GST was taken off. Needed whenever `gstApplied` is false for a GST registered hotel. */
   gstRemovedReason: z.string().trim().max(300).default(""),
+  /** Present when the device issues the bill. Issuing makes the bill final. */
+  issue: issueSchema.optional(),
 });
 export type BillData = z.infer<typeof billSchema>;
 
@@ -24,6 +40,58 @@ export interface BillRecord extends BillData {
   status: BillStatus;
   gstRemovedByName: string;
   gstRemovedAt: string | null;
+  number?: string | null;
+  series?: string | null;
+  fy?: string | null;
+  seq?: number | null;
+  issuedAt?: string | null;
+  issuedByName?: string;
+  snapshot?: BillSnapshot | null;
+  /** Whether the server's own GST check agreed with the issued bill. */
+  gstCheck?: "ok" | "differs" | null;
+  gstDifference?: { issued: BillTotalsLine; expected: BillTotalsLine } | null;
+  issueNote?: string;
+}
+
+export interface BillTotalsLine { basePaise: Paise; gstPaise: Paise; cgstPaise: Paise; sgstPaise: Paise; totalPaise: Paise }
+
+/** The bill as it was issued. It is kept whole, so it can be shown and printed later whatever happens to the booking. */
+export interface BillSnapshot {
+  number: string;
+  issuedAt: string;
+  hotel: { name: string; address: string; state: string; gstin: string; gstRegistered: boolean };
+  guest: { name: string; phone: string; address: string };
+  stay: { checkIn: string; checkOut: string };
+  /** Whether GST is charged on this bill. */
+  gstCharged: boolean;
+  gstRemoval: { reason: string; byName: string; at: string | null } | null;
+  sac: string;
+  lines: BillLine[];
+  totals: BillTotalsLine;
+}
+
+/** Freezes what the bill says at the moment it is issued. */
+export function buildBillSnapshot(args: {
+  number: string; issuedAt: string;
+  hotel: { name: string; address?: string | null; state?: string | null; gstin?: string | null; gstRegistered: boolean };
+  booking: Pick<BookingData, "guestName" | "guestPhone" | "guestAddress" | "checkIn" | "checkOut" | "status" | "nights" | "charges">;
+  bill: Pick<BillRecord, "gstApplied" | "gstRemovedReason" | "gstRemovedByName" | "gstRemovedAt">;
+  roomNumber: (roomId: string) => string;
+}): BillSnapshot {
+  const { hotel, booking, bill } = args;
+  const charge = chargesGst(hotel.gstRegistered, bill);
+  const t = billTotals(booking, charge);
+  return {
+    number: args.number, issuedAt: args.issuedAt,
+    hotel: { name: hotel.name, address: hotel.address ?? "", state: hotel.state ?? "", gstin: hotel.gstRegistered ? hotel.gstin ?? "" : "", gstRegistered: hotel.gstRegistered },
+    guest: { name: booking.guestName, phone: booking.guestPhone, address: booking.guestAddress ?? "" },
+    stay: { checkIn: booking.checkIn, checkOut: booking.checkOut },
+    gstCharged: charge,
+    gstRemoval: hotel.gstRegistered && !bill.gstApplied ? { reason: bill.gstRemovedReason, byName: bill.gstRemovedByName, at: bill.gstRemovedAt } : null,
+    sac: HOTEL_SAC,
+    lines: billLines(booking, charge, args.roomNumber),
+    totals: { basePaise: t.basePaise, gstPaise: t.gstPaise, cgstPaise: t.cgstPaise, sgstPaise: t.sgstPaise, totalPaise: t.totalPaise },
+  };
 }
 
 export const GST_DUTY_REMINDER =

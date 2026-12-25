@@ -17,7 +17,7 @@ import { CLOCK_WARNING_SECONDS, type Choice, type FieldConflict, type SyncBatch,
 export interface SyncHandler {
   permission: Permission;
   /** Returns the fields it kept the server's value for, if two people changed the same field. */
-  apply(db: Db, actor: Actor, change: SyncChange): Promise<{ conflicts?: FieldConflict[] } | void>;
+  apply(db: Db, actor: Actor, change: SyncChange, context?: { deviceId: string; receivedAt: Date }): Promise<{ conflicts?: FieldConflict[] } | void>;
 }
 
 const handlers = new Map<string, SyncHandler>();
@@ -121,7 +121,7 @@ async function record(
     if (!actor.permissions.has(handler.permission)) {
       throw new AccessLost("You no longer have permission for this. The owner will review the change.");
     }
-    conflicts = (await handler.apply(db, actor, change))?.conflicts;
+    conflicts = (await handler.apply(db, actor, change, { deviceId: batch.deviceId, receivedAt: context.receivedAt }))?.conflicts;
   }
   const status = apply ? "applied" : "rejected";
   const saved = await db.syncChange.createMany({
