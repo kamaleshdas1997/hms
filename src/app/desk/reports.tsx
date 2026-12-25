@@ -10,6 +10,7 @@ import { rangeFor, rangeProblem, type RangeKind } from "@/shared/reports";
 import type { ReportReply } from "@/server/reports";
 import type { GstSummary } from "@/shared/gst-summary";
 import { useDeskData } from "./bookings";
+import { ExpensesView } from "./expenses";
 
 const KINDS: { kind: RangeKind; label: string }[] = [
   { kind: "day", label: "Day" }, { kind: "week", label: "Week" }, { kind: "month", label: "Month" }, { kind: "year", label: "Financial year" }, { kind: "custom", label: "Custom" },
@@ -42,7 +43,7 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
   const [loading, setLoading] = useState(false);
   const [detail, setDetail] = useState<Detail>(null);
   const [split, setSplit] = useState<"room" | "type" | "none">("none");
-  const [tab, setTab] = useState<"figures" | "gst">("figures");
+  const [tab, setTab] = useState<"figures" | "gst" | "expenses">("figures");
 
   const day = anchor || today;
   const range = useMemo(() => (kind === "custom" ? custom : day ? rangeFor(kind, day) : { from: "", to: "" }), [kind, day, custom]);
@@ -111,9 +112,10 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
       )}
       <div role="group" aria-label="Report">
         <button type="button" className={tab === "figures" ? undefined : "secondary"} aria-pressed={tab === "figures"} onClick={() => setTab("figures")}>Income and occupancy</button>{" "}
-        <button type="button" className={tab === "gst" ? undefined : "secondary"} aria-pressed={tab === "gst"} onClick={() => setTab("gst")}>GST summary</button>
+        <button type="button" className={tab === "gst" ? undefined : "secondary"} aria-pressed={tab === "gst"} onClick={() => setTab("gst")}>GST summary</button>{" "}
+        <button type="button" className={tab === "expenses" ? undefined : "secondary"} aria-pressed={tab === "expenses"} onClick={() => setTab("expenses")}>Expenses</button>
       </div>
-      {tab === "gst" ? <GstView range={range} timeZone={tz} /> : (
+      {tab === "expenses" ? <ExpensesView range={range} today={today} /> : tab === "gst" ? <GstView range={range} timeZone={tz} /> : (
         <>
       {loading && <p role="status">Working out the report…</p>}
       {error && <p className="notice warning" role="alert">{error}</p>}
@@ -140,6 +142,8 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
                   <Row label="Revenue (before GST)" value={rupees(shown.revenuePaise)} open={detail === "revenue"} onOpen={() => setDetail(detail === "revenue" ? null : "revenue")} />
                   <tr><th scope="row">Deductions</th><td>{rupees(shown.deductionsPaise)}</td></tr>
                   <tr><th scope="row">Net income</th><td><strong>{rupees(shown.netIncomePaise)}</strong></td></tr>
+                  <tr><th scope="row">Expenses</th><td>{rupees(shown.expenses?.totalPaise ?? 0)}</td></tr>
+                  <tr><th scope="row">Profit (net income less expenses)</th><td><strong>{rupees(shown.profitPaise ?? shown.netIncomePaise)}</strong></td></tr>
                   <tr><th scope="row">GST collected (not income)</th><td>{rupees(shown.gstPaise)}</td></tr>
                   <Row label="Nights stayed" value={`${shown.nightsStayed} of ${shown.nightsAvailable}`} open={detail === "nights"} onOpen={() => setDetail(detail === "nights" ? null : "nights")} />
                   <tr><th scope="row">Occupancy</th><td>{percent(shown.occupancyBp)}</td></tr>

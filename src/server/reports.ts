@@ -9,6 +9,7 @@ import type { PaymentRecord } from "@/shared/payments";
 import { repairBlocks } from "@/shared/room-status";
 import { buildReport, rangeProblem, type Range, type ReportData } from "@/shared/reports";
 import { type BookingRecord } from "@/shared/bookings";
+import { profitPaise, summariseExpenses, type ExpenseSummary } from "@/shared/expenses";
 
 const dateOf = (day: string) => new Date(`${day}T00:00:00Z`);
 const dayOf = (value: Date) => value.toISOString().slice(0, 10);
@@ -19,6 +20,9 @@ export const STALE_DEVICE_HOURS = 24;
 export interface ReportReply extends ReportData {
   /** When the figures were worked out. Only what devices had already sent is in them. */
   madeAt: string;
+  /** What the hotel spent in the period (hidden expenses left out), and what is left of the net income after it. */
+  expenses: ExpenseSummary;
+  profitPaise: number;
   /** Devices of the hotel that have not synced recently: what they hold is not in these figures. */
   staleDevices: { name: string; userName: string; lastSeenAt: string }[];
 }
@@ -62,6 +66,10 @@ export async function getReport(actor: Actor, range: Range, now = new Date()): P
   const devices = await withDb(scopeOf(actor), (db) =>
     db.device.findMany({ where: { removedAt: null, lastSeenAt: { lt: cutoff } }, select: { name: true, lastSeenAt: true, user: { select: { name: true } } }, orderBy: { lastSeenAt: "asc" } }),
   );
+  const spent = await withDb(scopeOf(actor), (db) =>
+    db.expense.findMany({ where: { hiddenAt: null, spentOn: { gte: from, lte: to } }, select: { categoryId: true, amountPaise: true, category: { select: { name: true } } } }),
+  );
+  const expenses = summariseExpenses(spent.map((e) => ({ categoryId: e.categoryId, categoryName: e.category.name, amountPaise: e.amountPaise, hidden: false })));
   const report = buildReport({
     range,
     bookings: rows.bookings.map((b) => ({ ...(toBooking(b) as unknown as BookingRecord) })),
@@ -75,7 +83,7 @@ export async function getReport(actor: Actor, range: Range, now = new Date()): P
     recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "report.view", entityType: "hotel", entityId: hotel.id, after: { from: range.from, to: range.to } }),
   );
   return {
-    ...report, madeAt: now.toISOString(),
+    ...report, madeAt: now.toISOString(), expenses, profitPaise: profitPaise(report.netIncomePaise, expenses.totalPaise),
     staleDevices: devices.map((d) => ({ name: d.name, userName: d.user.name, lastSeenAt: d.lastSeenAt.toISOString() })),
   };
 }

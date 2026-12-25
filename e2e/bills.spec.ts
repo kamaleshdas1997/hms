@@ -162,7 +162,7 @@ test("a GST bill starts with GST on, and taking it off needs a reason and leaves
   // The rest of the bill: it is now cancelled, and a corrected bill can be prepared.
   await noteForm.getByLabel("Reason for the credit note").fill("Booking entered with the wrong rate");
   await noteForm.getByRole("button", { name: "Credit the rest of the bill" }).click();
-  await expect(noteForm.getByRole("status")).toContainText(/Credit note CN-\d{4}-000002 issued/);
+  await expect(credit.getByRole("status")).toContainText(/Credit note CN-\d{4}-000002 issued/);
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   const cancelled = bill.getByRole("region", { name: /^Cancelled bill A-/ });
   await expect(cancelled).toContainText("Cancelled by credit note", { timeout: 30_000 });
@@ -188,7 +188,31 @@ test("a GST bill starts with GST on, and taking it off needs a reason and leaves
   await expect(gstSummary.getByText("The table adds up to the bills.")).toBeVisible();
   await expect(gstSummary.getByRole("table", { name: "Credit notes taken off" })).toBeVisible();
   await expect(gstSummary.getByRole("region", { name: "Bills by device series" })).toContainText(/Series [A-Z]+, year \d{4}/);
+
+  // Expenses: add, correct, hide, and a new category; the report then shows profit.
+  await reports.getByRole("button", { name: "Expenses", exact: true }).click();
+  const costs = reports.getByRole("region", { name: "Expenses" });
+  await expect(costs.getByRole("list", { name: "Categories" })).toContainText("Electricity", { timeout: 30_000 });
+  await costs.getByLabel("Amount (₹)").fill("1500");
+  await costs.getByLabel("Note").fill("Power bill");
+  await costs.getByRole("button", { name: "Add expense" }).click();
+  const costList = costs.getByRole("list", { name: "Expense list" });
+  await expect(costList).toContainText("Electricity, ₹1,500");
+  await costList.getByRole("button", { name: "Correct" }).click();
+  await costs.getByLabel("Amount (₹)").fill("1200");
+  await costs.getByRole("button", { name: "Save correction" }).click();
+  await expect(costList).toContainText("₹1,200");
+  await costs.getByLabel("New category").fill("Guest welcome");
+  await costs.getByRole("button", { name: "Add category" }).click();
+  await expect(costs.getByRole("list", { name: "Categories" })).toContainText("Guest welcome");
   await reports.getByRole("button", { name: "Income and occupancy" }).click();
+  await expect(figures.getByRole("row", { name: /^Expenses/ })).toContainText("₹1,200", { timeout: 30_000 });
+  await expect(figures.getByRole("row", { name: /^Profit/ })).toContainText("₹-1,200");
+  await reports.getByRole("button", { name: "Expenses", exact: true }).click();
+  await costList.getByRole("button", { name: "Hide" }).click();
+  await expect(costList).toContainText("(hidden)");
+  await reports.getByRole("button", { name: "Income and occupancy" }).click();
+  await expect(figures.getByRole("row", { name: /^Expenses/ })).toContainText("₹0", { timeout: 30_000 });
 
   // Offline, the last report opened can still be seen, with the time it was made.
   await context.setOffline(true);

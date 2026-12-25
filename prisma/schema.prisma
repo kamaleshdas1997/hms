@@ -233,6 +233,8 @@ model Hotel {
   idPhotos         IdPhoto[]
   payments         Payment[]
   roomStatuses     RoomStatus[]
+  expenseCategories ExpenseCategory[]
+  expenses         Expense[]
   bills            Bill[]
   creditNotes      CreditNote[]
 
@@ -649,5 +651,44 @@ model CreditNote {
   @@unique([hotelId, fy, seq])
   @@index([billId])
   @@map("credit_notes")
+  @@schema("hms")
+}
+
+/// A heading for the hotel's running costs, such as Electricity or Salaries. Only the owner sees these.
+model ExpenseCategory {
+  id        String    @id @db.Uuid
+  hotelId   String    @map("hotel_id") @db.Uuid
+  name      String
+  /// The lower-case name, so that two categories cannot differ only in capitals.
+  nameKey   String    @map("name_key")
+  /// A hidden category is not offered for new expenses; the old ones keep it.
+  hiddenAt  DateTime? @map("hidden_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  hotel     Hotel     @relation(fields: [hotelId], references: [id])
+  expenses  Expense[]
+
+  @@unique([hotelId, nameKey])
+  @@unique([id, hotelId])
+  @@map("expense_categories")
+  @@schema("hms")
+}
+
+/// One running cost. It is corrected in place (with the audit log keeping what it was) and hidden, never deleted.
+model Expense {
+  id          String          @id @db.Uuid
+  hotelId     String          @map("hotel_id") @db.Uuid
+  categoryId  String          @map("category_id") @db.Uuid
+  spentOn     DateTime        @map("spent_on") @db.Date
+  amountPaise Int             @map("amount_paise")
+  note        String          @default("")
+  hiddenAt    DateTime?       @map("hidden_at") @db.Timestamptz(6)
+  createdBy   String          @map("created_by") @db.Uuid
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime        @default(now()) @map("updated_at") @db.Timestamptz(6)
+  hotel       Hotel           @relation(fields: [hotelId], references: [id])
+  category    ExpenseCategory @relation(fields: [categoryId, hotelId], references: [id, hotelId])
+
+  @@index([hotelId, spentOn])
+  @@map("expenses")
   @@schema("hms")
 }

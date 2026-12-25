@@ -56,3 +56,11 @@ Worked out by `buildGstSummary` (`src/shared/gst-summary.ts`) from the **bills a
 - **Bills with GST taken off** are listed with the reason and who did it.
 - **Bills by device series**: one list for each series and year, with numbers that are not on the server and numbers made out of order (a device clock problem) pointed out.
 - It is a summary, not a filed return, and says so. Only the owner can ask (`report.view`), through `GET /api/reports?report=gst&from=…&to=…`.
+
+## Expenses and profit
+
+The owner records running costs (`/api/expenses`, the **Expenses** tab of the reports screen). They are saved on the server, so this needs the internet, and they are the owner's alone: the database policies use the `report.view` permission, which only the owner can hold, so a manager sees nothing even by asking the database directly.
+
+- An expense has a date, a category, an amount (whole paise, more than zero) and a note. It is **corrected in place** and **hidden**, never deleted; the audit log keeps what it was (`expense.added`, `expense.corrected`, `expense.hidden`, `expense.restored`).
+- Categories start with a usual set, and can be added, renamed and hidden. A hidden category is not offered for new expenses; old expenses keep it. Two names that differ only by capitals count as the same.
+- **Profit** is net income less the expenses dated in the period (hidden ones left out). GST is not in net income, so it is not in profit. A period can show a loss.
