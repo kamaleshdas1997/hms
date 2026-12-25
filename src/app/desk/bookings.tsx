@@ -9,6 +9,8 @@ import {
   reshapeNights, searchBookings, singleRoomId, type BookingRecord,
 } from "@/shared/bookings";
 import { newId } from "@/local/ids";
+import { queueIdPhoto, shrinkPhoto } from "@/local/id-photo";
+import { CONSENT_NOTICE, MAX_PHOTOS_PER_GUEST } from "@/shared/id-photos";
 import { findGuests, type GuestRecord } from "@/shared/bookings";
 import { parseRupees, rupees, type GstBracket } from "@/shared/money";
 import { dayOf, type Snapshot } from "@/shared/offline";
@@ -145,6 +147,7 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
     event.preventDefault();
     setError("");
     for (const [i, r] of rows.entries()) {
+      if (r.photo && !r.consent) return setError(`Tick that guest ${i + 1} agrees to the ID photo being kept, or remove the photo.`);
       if (!r.name.trim()) return setError(i === 0 ? "Enter the guest's name." : `Enter the name of guest ${i + 1}.`);
       if (!r.phone.trim()) return setError(i === 0 ? "Enter the guest's phone number." : `Enter the phone number of guest ${i + 1}.`);
     }
@@ -172,6 +175,7 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
           const id = r.guestId ?? newId();
           if (!same) await store.save("guests", { ...(known ?? {}), id, name: r.name.trim(), phone: r.phone.trim(), address: r.address.trim() } as never);
           links.push({ guestId: id, main: r.key === mainRow.key });
+          if (r.photo) await queueIdPhoto(localDb(), id, r.photo); // waits sealed on the device until it is sent
         }
         record.guests = links;
       }
@@ -220,6 +224,36 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
             <div className="field"><label><span>{label("Guest name")}</span><input value={r.name} onChange={(e) => change(r.key, { name: e.target.value })} maxLength={120} /></label></div>
             <div className="field"><label><span>{label("Phone")}</span><input value={r.phone} onChange={(e) => change(r.key, { phone: e.target.value })} inputMode="tel" maxLength={30} /></label></div>
             <div className="field"><label><span>{label("Address")}</span><input value={r.address} onChange={(e) => change(r.key, { address: e.target.value })} maxLength={300} /></label></div>
+            {canGuests && (() => {
+              const saved = (r.guestId ? data.guests.find((g) => g.id === r.guestId)?.idPhotos : 0) ?? 0;
+              const count = saved + (r.photo ? 1 : 0);
+              return (
+                <div className="field">
+                  <p>ID photos saved: {count} of {MAX_PHOTOS_PER_GUEST}. Photos are never shown in lists.</p>
+                  {count < MAX_PHOTOS_PER_GUEST && (
+                    <>
+                      <p className="notice">{CONSENT_NOTICE}</p>
+                      <label className="switch">
+                        <span>{label("The guest agrees")} to the ID photo being kept</span>
+                        <input type="checkbox" checked={r.consent ?? false} onChange={(e) => change(r.key, { consent: e.target.checked })} />
+                      </label>
+                      <label>
+                        <span>{i === 0 ? "ID photo" : `Guest ${i + 1} ID photo`} (take with the camera or choose a file)</span>
+                        <input
+                          type="file" accept="image/jpeg,image/png,image/webp" capture="environment" required={false}
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            try { change(r.key, { photo: await shrinkPhoto(file) }); setError(""); }
+                            catch { setError("That file could not be read as a photo."); }
+                          }}
+                        />
+                      </label>
+                    </>
+                  )}
+                </div>
+              );
+            })()}
             {canGuests && rows.length > 1 && (
               <>
                 <label className="switch">
@@ -286,6 +320,9 @@ interface GuestRow {
   phone: string;
   address: string;
   main?: boolean;
+  /** A photo chosen in this form, shrunk, waiting to be saved with the guest. */
+  photo?: Uint8Array;
+  consent?: boolean;
 }
 
 /** The guests to start the form with: the booking's own, or one empty row. */

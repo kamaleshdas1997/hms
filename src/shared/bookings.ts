@@ -66,6 +66,10 @@ export type GuestData = z.infer<typeof guestSchema>;
 export interface GuestRecord extends GuestData {
   hotelId: string;
   updatedAt: string;
+  /** How many ID photos are saved. The photos themselves never travel with the list. */
+  idPhotos?: number;
+  /** When the guest agreed to their ID photo being kept. */
+  consentAt?: string | null;
 }
 
 /** Guests of this hotel matching what was typed: part of the name, or digits of the phone. */

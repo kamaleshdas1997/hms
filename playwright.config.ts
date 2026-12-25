@@ -15,7 +15,7 @@ export default defineConfig({
   webServer: {
     command: `npm run build && npm start -- --port ${PORT}`,
     url: `http://localhost:${PORT}/login`,
-    env: localEnv("hms_e2e"),
+    env: { ...localEnv("hms_e2e"), PHOTO_STORE: "memory" },
     timeout: 180_000,
   },
 });

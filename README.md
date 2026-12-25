@@ -125,6 +125,12 @@ The calendar (`/desk`, then Calendar) shows rooms as rows and days as columns, b
 
 Guests are records of their own (`hms.guests`), kept in the hotel and on every device, so a returning guest can be found by name or phone and reused, in that hotel only. A booking lists its guests (`hms.booking_guests`) with exactly one main guest, who is on the bill; the database enforces the one-main rule. Guests are never erased, so taking one off a booking only removes the link. Adding, changing or removing guests needs the guest permission.
 
+### ID photos
+
+ID photos go from the booking form, as a change waiting on the device (sealed with the rest of the local data), to the server at sync. The server (`src/server/id-photos.ts`) checks the bytes are a real JPEG, PNG or WebP of at most 10 MB, strips all metadata including the location, encrypts the picture with `PHOTO_ENCRYPTION_KEY` (AES-256-GCM) and stores it in the private `id-photos` bucket under `<hotel id>/<48 random hex>`. A guest has at most two photos, and consent (with its time) is saved on the guest. Photos never appear in lists: only a count does. Viewing needs the "View saved ID photos" permission and internet: it makes a link that works for 5 minutes, for the person who asked, and writes an audit entry when it is opened.
+
+Setup once per Supabase project: set `PHOTO_ENCRYPTION_KEY` (`openssl rand -base64 32`, and back it up: without it the photos cannot be read) and run `npm run storage:create-bucket`. The tests use an in-memory store; the real bucket has not been exercised from this build environment, so task #31 stays unticked until a photo has been stored and read back on a real project.
+
 ## Installing the app
 
 Open the site in Chrome or Edge and choose Install, or on an iPhone open it in Safari and choose Share, then Add to Home Screen. The app saves its own script and style files on the device, so the layout opens without internet. Pages and data are not saved yet: that is [#9](https://github.com/kamaleshdas1997/hms/issues/9). Only files that are the same for everyone are saved, and a test checks that.

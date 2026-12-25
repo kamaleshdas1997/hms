@@ -227,6 +227,7 @@ model Hotel {
   roomDeductions   RoomDeduction[]
   bookings         Booking[]
   guests           Guest[]
+  idPhotos         IdPhoto[]
 
   @@map("hotels")
   @@schema("hms")
@@ -457,8 +458,11 @@ model Guest {
   address   String         @default("")
   createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime       @default(now()) @map("updated_at") @db.Timestamptz(6)
+  /// When the guest agreed to their ID photo being kept (DPDP consent).
+  consentAt DateTime?      @map("consent_at") @db.Timestamptz(6)
   hotel     Hotel          @relation(fields: [hotelId], references: [id])
   bookings  BookingGuest[]
+  idPhotos  IdPhoto[]
 
   @@unique([id, hotelId])
   @@index([hotelId, name])
@@ -477,5 +481,27 @@ model BookingGuest {
 
   @@id([bookingId, guestId])
   @@map("booking_guests")
+  @@schema("hms")
+}
+
+/// Where a guest's ID photo is stored. The photo itself is encrypted in a private bucket, never in the database.
+model IdPhoto {
+  id          String    @id @db.Uuid
+  hotelId     String    @map("hotel_id") @db.Uuid
+  guestId     String    @map("guest_id") @db.Uuid
+  /// 1 or 2: a guest has at most two photos.
+  slot        Int       @db.SmallInt
+  /// A random path inside the hotel's folder. It cannot be guessed.
+  storagePath String    @unique @map("storage_path")
+  mime        String
+  bytes       Int
+  createdBy   String    @map("created_by") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// Set when the photo has been erased from storage (see the retention job).
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+  hotel       Hotel     @relation(fields: [hotelId], references: [id])
+  guest       Guest     @relation(fields: [guestId, hotelId], references: [id, hotelId])
+
+  @@map("id_photos")
   @@schema("hms")
 }

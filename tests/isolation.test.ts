@@ -6,6 +6,9 @@ import { listBrackets } from "@/server/gst";
 import { addDeduction, createRooms, createRoomType } from "@/server/rooms";
 import { createBooking, saveBooking } from "@/server/bookings";
 import { saveGuest } from "@/server/guests";
+import { storeIdPhoto } from "@/server/id-photos";
+import { memoryPhotoStore, setPhotoStore } from "@/server/photo-store";
+import sharp from "sharp";
 import { buildNights } from "@/shared/bookings";
 import { closeDb, withDb } from "@/server/db";
 import { admin, createHotel, createSuperUser, newDevice, type TestHotel } from "./helpers";
@@ -13,7 +16,7 @@ import { admin, createHotel, createSuperUser, newDevice, type TestHotel } from "
 // These tests write SQL with no hotel filter on purpose. The database alone must
 // keep hotels apart when application code forgets to.
 
-const TENANT_TABLES = ["hotel_members", "role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests"];
+const TENANT_TABLES = ["hotel_members", "role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests", "id_photos"];
 
 let superUser: Actor;
 let a: TestHotel;
@@ -32,6 +35,8 @@ beforeAll(async () => {
     const guestId = randomUUID();
     await withDb({ userId: owner.userId, hotelId: hotel.id }, async (db) => {
       await saveGuest(db, owner, { id: guestId, name: "Isolation Guest", phone: "1" });
+      setPhotoStore(memoryPhotoStore());
+      await storeIdPhoto(db, owner, { id: randomUUID(), guestId, consent: true, bytes: await sharp({ create: { width: 4, height: 4, channels: 3, background: "#000" } }).png().toBuffer() });
       await saveBooking(db, owner, {
         id: randomUUID(), status: "booked", guestName: "G", guestPhone: "1", guestAddress: "", checkIn: "2027-01-10", checkOut: "2027-01-11",
         guests: [{ guestId, main: true }],
@@ -73,7 +78,7 @@ describe("isolation between hotels", () => {
     }
   });
 
-  it.each(["role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests"])(
+  it.each(["role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests", "id_photos"])(
     "shows nothing of %s when someone from hotel A claims to be in hotel B",
     async (table) => {
       const rows = await read(await a.owner(), b.id, `select ${columns(table)} from hms.${table}`);
@@ -164,6 +169,15 @@ describe("isolation between hotels", () => {
       await expect(write(owner, claimed, "insert into hms.booking_guests (booking_id, guest_id, hotel_id) values ($1::uuid, $2::uuid, $3::uuid)", [bookingA!, guestB!, b.id])).rejects.toThrow(denied);
     }
     await expect(write(owner, a.id, "insert into hms.booking_guests (booking_id, guest_id, hotel_id) values ($1::uuid, $2::uuid, $3::uuid)", [bookingA!, guestB!, a.id])).rejects.toThrow(/foreign key|violates/);
+    const [guestA] = (await read(owner, a.id, "select id from hms.guests")).map((r) => String(r.id));
+    for (const claimed of [a.id, b.id]) {
+      await expect(write(owner, claimed, "insert into hms.id_photos (id, hotel_id, guest_id, slot, storage_path, mime, bytes, created_by) values ($1::uuid, $2::uuid, $3::uuid, 1, $4, 'image/png', 10, $5::uuid)", [randomUUID(), b.id, guestB!, randomUUID(), owner.userId])).rejects.toThrow(denied);
+    }
+    await expect(write(owner, a.id, "insert into hms.id_photos (id, hotel_id, guest_id, slot, storage_path, mime, bytes, created_by) values ($1::uuid, $2::uuid, $3::uuid, 1, $4, 'image/png', 10, $5::uuid)", [randomUUID(), a.id, guestB!, randomUUID(), owner.userId])).rejects.toThrow(/foreign key|violates/);
+    // The app can add photo records but never change or erase them: that is the retention job's work.
+    await expect(write(owner, a.id, "delete from hms.id_photos")).rejects.toThrow(/permission denied/);
+    await expect(write(owner, a.id, "update hms.id_photos set deleted_at = now()")).rejects.toThrow(/permission denied/);
+    expect(guestA).toBeTruthy();
     await expect(write(owner, a.id, "delete from hms.guests")).rejects.toThrow(/permission denied/);
     expect(await write(owner, a.id, "update hms.guests set name = 'Changed' where hotel_id = $1::uuid", [b.id])).toBe(0);
     expect(await write(owner, a.id, "delete from hms.booking_guests where hotel_id = $1::uuid", [b.id])).toBe(0);

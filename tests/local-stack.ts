@@ -30,6 +30,8 @@ export function localEnv(database: string) {
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: status.PUBLISHABLE_KEY,
     SUPABASE_SECRET_KEY: status.SECRET_KEY,
     MAILPIT_URL: status.MAILPIT_URL,
+    // A fixed key for tests only. Real keys are made with: openssl rand -base64 32
+    PHOTO_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"),
   };
 }
 

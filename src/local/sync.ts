@@ -85,7 +85,8 @@ export async function syncNow({ db, device: known, fetch: send = fetch, now = ()
         answered++;
         const common = {
           changeId: entry.changeId, table: entry.table, recordId: entry.recordId, op: entry.op,
-          record: entry.record, madeAt: entry.createdAt, refusedAt: now().toISOString(),
+          // A refused photo is not kept on the device: the person takes it again.
+          record: entry.table === "idPhotos" ? { guestId: (entry.record as { guestId?: string })?.guestId } : entry.record, madeAt: entry.createdAt, refusedAt: now().toISOString(),
         };
         if (result.status === "rejected") {
           await db.refused.put({

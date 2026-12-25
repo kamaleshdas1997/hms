@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import sharp from "sharp";
 import { expect, test, type Page } from "@playwright/test";
 
 const PASSWORD = "my-own-password-1";
@@ -88,6 +89,13 @@ test("a booking is made, found and edited on the front desk without the internet
   const edit = page.getByRole("form", { name: "Edit booking" });
   await edit.getByLabel("Address").fill("MG Road");
   // A second guest, then make them the main guest (who is on the bill).
+  // An ID photo taken offline waits on the device, and only with the guest's consent.
+  const png = await sharp({ create: { width: 64, height: 40, channels: 3, background: "#336699" } }).png().toBuffer();
+  await edit.getByLabel(/take with the camera/).setInputFiles({ name: "id.png", mimeType: "image/png", buffer: png });
+  await expect(edit.getByText("ID photos saved: 1 of 2")).toBeVisible();
+  await edit.getByRole("button", { name: "Save changes" }).click();
+  await expect(edit.getByRole("alert")).toContainText("agrees to the ID photo being kept, or remove the photo"); // refused without consent
+  await edit.getByLabel(/The guest agrees to the ID photo/).first().check();
   await edit.getByRole("button", { name: "Add another guest" }).click();
   await edit.getByLabel("Guest 2 guest name").fill("Meena Kumar");
   await edit.getByLabel("Guest 2 phone").fill("90000 11111");
@@ -116,7 +124,7 @@ test("a booking is made, found and edited on the front desk without the internet
   const grid = page.getByRole("region", { name: "Calendar grid" });
   await expect(page.getByText("Last synced")).toBeVisible();
   await expect(page.getByRole("combobox", { name: /Room type/ })).toBeVisible();
-  const today = await page.evaluate(() => new Date().toLocaleDateString("en-CA"));
+  const today = await page.evaluate(() => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }));
   await grid.getByRole("button", { name: /^Book room 101 on / }).first().click();
   const fromCalendar = page.getByRole("form", { name: "New booking" });
   await expect(fromCalendar.getByLabel(/Room \(only/)).not.toHaveValue("");

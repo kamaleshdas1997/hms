@@ -18,8 +18,18 @@ const toGuest = (g: { id: string; name: string; phone: string; address: string }
 /** The hotel's guests, newest first. Another hotel's guests are never visible: the database filters them. */
 export async function listGuests(actor: Actor): Promise<GuestRecord[]> {
   const hotel = viewer(actor);
-  const rows = await withDb(scopeOf(actor), (db) => db.guest.findMany({ orderBy: [{ createdAt: "desc" }, { id: "asc" }] }));
-  return rows.map((g) => ({ ...toGuest(g), hotelId: hotel.id, updatedAt: g.updatedAt.toISOString() }));
+  const [rows, counts] = await withDb(scopeOf(actor), (db) =>
+    Promise.all([
+      db.guest.findMany({ orderBy: [{ createdAt: "desc" }, { id: "asc" }] }),
+      // Only how many photos, never the photos: they do not appear in lists.
+      db.idPhoto.groupBy({ by: ["guestId"], where: { deletedAt: null }, _count: { _all: true } }),
+    ]),
+  );
+  const photos = new Map(counts.map((c) => [c.guestId, c._count._all]));
+  return rows.map((g) => ({
+    ...toGuest(g), hotelId: hotel.id, updatedAt: g.updatedAt.toISOString(),
+    idPhotos: photos.get(g.id) ?? 0, consentAt: g.consentAt?.toISOString() ?? null,
+  }));
 }
 
 /** Adds a guest, or changes one field by field. A guest is never erased: taking one off a booking only removes the link. */
