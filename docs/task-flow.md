@@ -53,7 +53,7 @@ Complete the tasks from top to bottom. A task can start once every task after "n
 - [x] [#38](https://github.com/kamaleshdas1997/hms/issues/38) Extend a stay or change the room (needs #37)
 - [x] [#39](https://github.com/kamaleshdas1997/hms/issues/39) Cancel a booking or mark a no-show (needs #28, #36)
 - [x] [#40](https://github.com/kamaleshdas1997/hms/issues/40) Track clean, dirty and under-repair rooms (needs #37, #29)
-- [ ] [#41](https://github.com/kamaleshdas1997/hms/issues/41) Create bills with the GST tick box (needs #37, #23)
+- [x] [#41](https://github.com/kamaleshdas1997/hms/issues/41) Create bills with the GST tick box (needs #37, #23)
 - [ ] [#42](https://github.com/kamaleshdas1997/hms/issues/42) Number bills safely while offline (needs #41, #12, #11)
 - [ ] [#43](https://github.com/kamaleshdas1997/hms/issues/43) Issue numbered bills and produce a PDF (needs #41, #42)
 - [ ] [#44](https://github.com/kamaleshdas1997/hms/issues/44) Cancel a bill with a credit note (needs #43, #36)

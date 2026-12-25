@@ -231,6 +231,7 @@ model Hotel {
   idPhotos         IdPhoto[]
   payments         Payment[]
   roomStatuses     RoomStatus[]
+  bills            Bill[]
 
   @@map("hotels")
   @@schema("hms")
@@ -427,6 +428,7 @@ model Booking {
   nights       BookingNight[]
   guests       BookingGuest[]
   payments     Payment[]
+  bills        Bill[]
 
   @@unique([id, hotelId])
   @@index([hotelId, checkIn])
@@ -563,5 +565,31 @@ model RoomStatus {
 
   @@unique([roomId, hotelId])
   @@map("room_status")
+  @@schema("hms")
+}
+
+/// The bill of one stay. It starts as a draft worked out from the booking; issuing it (#43) fixes its numbers.
+/// At most one bill per stay is active (draft or issued).
+model Bill {
+  id               String    @id @db.Uuid
+  hotelId          String    @map("hotel_id") @db.Uuid
+  bookingId        String    @map("booking_id") @db.Uuid
+  /// draft, issued or void.
+  status           String    @default("draft")
+  /// Whether GST is charged. Always false for a hotel that is not GST registered.
+  gstApplied       Boolean   @default(true) @map("gst_applied")
+  /// Who took GST off this bill, when and why. Empty while GST is charged.
+  gstRemovedReason String    @default("") @map("gst_removed_reason")
+  gstRemovedBy     String?   @map("gst_removed_by") @db.Uuid
+  gstRemovedByName String    @default("") @map("gst_removed_by_name")
+  gstRemovedAt     DateTime? @map("gst_removed_at") @db.Timestamptz(6)
+  createdBy        String    @map("created_by") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  hotel            Hotel     @relation(fields: [hotelId], references: [id])
+  booking          Booking   @relation(fields: [bookingId, hotelId], references: [id, hotelId])
+
+  @@index([bookingId])
+  @@map("bills")
   @@schema("hms")
 }

@@ -2,6 +2,7 @@ import { assertReady, type Actor } from "./auth";
 import { AppError } from "./errors";
 import { getProfile } from "./hotel-profile";
 import { listBrackets } from "./gst";
+import { listBills } from "./bills";
 import { listBookings } from "./bookings";
 import { listGuests } from "./guests";
 import { listPayments } from "./payments";
@@ -19,8 +20,8 @@ export async function buildSnapshot(actor: Actor, now = new Date()): Promise<Sna
   if (!hotel) throw new AppError("Choose a hotel first.");
   const profile = await getProfile(actor);
   const gst = await listBrackets(actor);
-  const [roomTypes, rooms, bookings, guests, payments, roomStatus] = await Promise.all([
-    listRoomTypes(actor), listRooms(actor), listBookings(actor, keepWindow(now, hotel.timeZone)), listGuests(actor), listPayments(actor), listRoomStatuses(actor),
+  const [roomTypes, rooms, bookings, guests, payments, roomStatus, bills] = await Promise.all([
+    listRoomTypes(actor), listRooms(actor), listBookings(actor, keepWindow(now, hotel.timeZone)), listGuests(actor), listPayments(actor), listRoomStatuses(actor), listBills(actor),
   ]);
   const own = { hotelId: hotel.id, updatedAt: now.toISOString() };
   const takenAt = now.toISOString();
@@ -35,6 +36,7 @@ export async function buildSnapshot(actor: Actor, now = new Date()): Promise<Sna
     guests: guests.map((g) => ({ ...g })),
     payments: payments.map((p) => ({ ...p })),
     roomStatus: roomStatus.map((r) => ({ ...r })),
+    bills: bills.map((b) => ({ ...b })),
     prices: [],
     // Devices keep the brackets with their start dates, so an offline bill uses the rate of its day.
     gstBrackets: gst.brackets.map((b) => ({ ...b, hotelId: hotel.id, updatedAt: takenAt })),

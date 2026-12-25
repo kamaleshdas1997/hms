@@ -25,6 +25,7 @@ with its permission and rule (`src/server/sync.ts`).
 | `guests` | Merge by field | A person's name, phone and address. Needs `guest.edit`. Never erased: taking a guest off a booking removes only the link. Handler: `src/server/guests.ts`. |
 | `bookings.guests` | Part of the booking | The list of who is on a booking, with one main guest. Changing it needs `guest.edit` and is compared as one field. |
 | `payments` | Only grows | Payments, refunds and reversals. An entry that exists is never overwritten (`assertNewEntry`); two devices adding entries keep both, and a resulting overpayment shows as an advance and is flagged in the audit log. Refunds that together exceed the money paid are held for the owner. Handler: `src/server/payments.ts`. |
+| `bills` | Merge by field, plus **rule check** for one bill per stay | A draft bill holds only the GST choice (ticked or not, with a reason); amounts are worked out from the booking. Taking GST off needs `bill.remove_gst` and a reason, and the server records who and when. A second active bill for the same stay is refused and goes to Needs attention. An issued bill cannot be changed. Deleting a draft voids it. Handler: `src/server/bills.ts`. |
 
 ## How a person settles a conflict
 

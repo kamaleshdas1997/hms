@@ -5,6 +5,7 @@ import { applyChanges, registerSyncTable } from "@/server/sync";
 import { listBrackets } from "@/server/gst";
 import { addDeduction, createRooms, createRoomType } from "@/server/rooms";
 import { createBooking, saveBooking } from "@/server/bookings";
+import { saveBill } from "@/server/bills";
 import { addPaymentEntry } from "@/server/payments";
 import { setRoomStatus } from "@/server/room-status";
 import { saveGuest } from "@/server/guests";
@@ -18,7 +19,7 @@ import { admin, createHotel, createSuperUser, newDevice, type TestHotel } from "
 // These tests write SQL with no hotel filter on purpose. The database alone must
 // keep hotels apart when application code forgets to.
 
-const TENANT_TABLES = ["hotel_members", "role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests", "id_photos", "payments", "room_status"];
+const TENANT_TABLES = ["hotel_members", "role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests", "id_photos", "payments", "room_status", "bills"];
 
 let superUser: Actor;
 let a: TestHotel;
@@ -39,6 +40,7 @@ beforeAll(async () => {
     await withDb({ userId: owner.userId, hotelId: hotel.id }, async (db) => {
       const [b] = await db.booking.findMany({ select: { id: true }, take: 1 });
       await addPaymentEntry(db, owner, { id: randomUUID(), bookingId: b!.id, kind: "payment", amountPaise: 100, method: "cash", paidOn: "2027-01-01" });
+      await saveBill(db, owner, { id: randomUUID(), bookingId: b!.id, gstApplied: true });
     });
     await withDb({ userId: owner.userId, hotelId: hotel.id }, async (db) => {
       await saveGuest(db, owner, { id: guestId, name: "Isolation Guest", phone: "1" });
@@ -85,7 +87,7 @@ describe("isolation between hotels", () => {
     }
   });
 
-  it.each(["role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests", "id_photos", "payments", "room_status"])(
+  it.each(["role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests", "id_photos", "payments", "room_status", "bills"])(
     "shows nothing of %s when someone from hotel A claims to be in hotel B",
     async (table) => {
       const rows = await read(await a.owner(), b.id, `select ${columns(table)} from hms.${table}`);
@@ -188,6 +190,16 @@ describe("isolation between hotels", () => {
     await expect(write(owner, a.id, "delete from hms.guests")).rejects.toThrow(/permission denied/);
     expect(await write(owner, a.id, "update hms.guests set name = 'Changed' where hotel_id = $1::uuid", [b.id])).toBe(0);
     expect(await write(owner, a.id, "delete from hms.booking_guests where hotel_id = $1::uuid", [b.id])).toBe(0);
+  });
+
+  it("refuses bills in hotel B, and keeps them from being deleted", async () => {
+    const owner = await a.owner();
+    const [bookingB] = (await read(await b.owner(), b.id, "select id from hms.bookings")).map((r) => String(r.id));
+    const sql = "insert into hms.bills (id, hotel_id, booking_id, created_by) values ($1::uuid, $2::uuid, $3::uuid, $4::uuid)";
+    for (const claimed of [a.id, b.id]) await expect(write(owner, claimed, sql, [randomUUID(), b.id, bookingB!, owner.userId])).rejects.toThrow(/row-level security/);
+    await expect(write(owner, a.id, sql, [randomUUID(), a.id, bookingB!, owner.userId])).rejects.toThrow(/foreign key|violates/);
+    expect(await write(owner, a.id, "update hms.bills set status = 'void' where hotel_id = $1::uuid", [b.id])).toBe(0);
+    await expect(write(owner, a.id, "delete from hms.bills")).rejects.toThrow(/permission denied/);
   });
 
   it("refuses payments in hotel B, and makes the ledger append-only", async () => {

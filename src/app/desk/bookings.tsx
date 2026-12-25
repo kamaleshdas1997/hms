@@ -13,6 +13,9 @@ import { queueIdPhoto, shrinkPhoto } from "@/local/id-photo";
 import { CONSENT_NOTICE, MAX_PHOTOS_PER_GUEST } from "@/shared/id-photos";
 import { repairBlocks, type RoomStatusRecord } from "@/shared/room-status";
 import { PaymentsPanel } from "./payments";
+import { BillPanel } from "./bill-panel";
+import type { BillRecord } from "@/shared/bills";
+import type { SuggestionRule } from "@/shared/money";
 import { CancelPanel, StayChanges } from "./stay-changes";
 import { balance, STATUS_LABEL, type PaymentRecord } from "@/shared/payments";
 import { findGuests, type GuestRecord } from "@/shared/bookings";
@@ -29,7 +32,7 @@ const STATUS: Record<string, string> = { booked: "Booked", checked_in: "Checked 
 export function useDeskData() {
   return useLive(async () => {
     const db = localDb();
-    const [rooms, bookings, brackets, settings, permissions, hotel, waiting, guests, payments, roomStatus] = await Promise.all([
+    const [rooms, bookings, brackets, settings, permissions, hotel, waiting, guests, payments, roomStatus, bills] = await Promise.all([
       db.rooms.toArray() as unknown as Promise<(RoomRecord & { hotelId: string })[]>,
       db.bookings.toArray() as unknown as Promise<BookingRecord[]>,
       db.gstBrackets.toArray() as unknown as Promise<GstBracket[]>,
@@ -40,9 +43,11 @@ export function useDeskData() {
       db.guests.toArray() as unknown as Promise<GuestRecord[]>,
       db.payments.toArray() as unknown as Promise<PaymentRecord[]>,
       db.roomStatus.toArray() as unknown as Promise<RoomStatusRecord[]>,
+      db.bills.toArray() as unknown as Promise<BillRecord[]>,
     ]);
     const profile = settings.find((s) => s.key === "profile")?.value as HotelProfile | undefined;
-    return { rooms, bookings, brackets, profile, permissions, hotel, waiting, guests, payments, roomStatus };
+    const gstRule = settings.find((s) => s.key === "gstRule")?.value as SuggestionRule | undefined;
+    return { rooms, bookings, brackets, profile, permissions, hotel, waiting, guests, payments, roomStatus, bills, gstRule };
   });
 }
 
@@ -342,6 +347,7 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
     </form>
     {existing && <StayChanges booking={existing} data={data} />}
     {existing && <CancelPanel booking={existing} data={data} today={today} />}
+    {existing && <BillPanel booking={existing} data={data} />}
     {existing && (
       <PaymentsPanel booking={existing} payments={data.payments} canRecord={data.permissions.includes("payment.record")} canRefund={data.permissions.includes("payment.refund")} today={today} />
     )}

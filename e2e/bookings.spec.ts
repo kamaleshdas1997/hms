@@ -129,6 +129,16 @@ test("a booking is made, found and edited on the front desk without the internet
   await page.getByRole("form", { name: "Edit booking" }).getByRole("button", { name: "Cancel" }).click();
   await expect(list).toContainText("4 nights");
 
+  // The bill is prepared on the device. This hotel is not GST registered, so there is no GST box and no GST.
+  await list.getByRole("button", { name: "Open Meena Kumar" }).click();
+  const billPanel = page.getByRole("region", { name: "Bill", exact: true });
+  await billPanel.getByRole("button", { name: "Prepare bill" }).click();
+  await expect(billPanel.getByRole("heading", { name: "Bill (draft)" })).toBeVisible();
+  await expect(billPanel.getByRole("row", { name: /Bill total/ })).toContainText("₹");
+  await expect(billPanel.getByLabel("Charge GST on this bill")).toHaveCount(0);
+  await expect(billPanel.getByRole("row", { name: /CGST/ })).toHaveCount(0);
+  await page.getByRole("form", { name: "Edit booking" }).getByRole("button", { name: "Cancel" }).click();
+
   // A second booking cannot choose the taken room.
   await list.getByRole("button", { name: "New booking" }).click();
   const second = page.getByRole("form", { name: "New booking" });
