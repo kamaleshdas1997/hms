@@ -18,17 +18,19 @@ const toGuest = (g: { id: string; name: string; phone: string; address: string }
 /** The hotel's guests, newest first. Another hotel's guests are never visible: the database filters them. */
 export async function listGuests(actor: Actor): Promise<GuestRecord[]> {
   const hotel = viewer(actor);
-  const [rows, counts] = await withDb(scopeOf(actor), (db) =>
+  const [rows, counts, gone] = await withDb(scopeOf(actor), (db) =>
     Promise.all([
       db.guest.findMany({ orderBy: [{ createdAt: "desc" }, { id: "asc" }] }),
       // Only how many photos, never the photos: they do not appear in lists.
       db.idPhoto.groupBy({ by: ["guestId"], where: { deletedAt: null }, _count: { _all: true } }),
+      db.idPhoto.groupBy({ by: ["guestId"], where: { deletedAt: { not: null } }, _count: { _all: true } }),
     ]),
   );
   const photos = new Map(counts.map((c) => [c.guestId, c._count._all]));
+  const erased = new Map(gone.map((c) => [c.guestId, c._count._all]));
   return rows.map((g) => ({
     ...toGuest(g), hotelId: hotel.id, updatedAt: g.updatedAt.toISOString(),
-    idPhotos: photos.get(g.id) ?? 0, consentAt: g.consentAt?.toISOString() ?? null,
+    idPhotos: photos.get(g.id) ?? 0, idPhotosErased: erased.get(g.id) ?? 0, consentAt: g.consentAt?.toISOString() ?? null,
   }));
 }
 

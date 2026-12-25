@@ -261,6 +261,7 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
               return (
                 <div className="field">
                   <p>ID photos saved: {count} of {MAX_PHOTOS_PER_GUEST}. Photos are never shown in lists.</p>
+                  {(r.guestId ? data.guests.find((g) => g.id === r.guestId)?.idPhotosErased : 0) ? <p className="notice">ID photos of this guest were deleted after the retention period.</p> : null}
                   {count < MAX_PHOTOS_PER_GUEST && (
                     <>
                       <p className="notice">{CONSENT_NOTICE}</p>

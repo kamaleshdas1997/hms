@@ -1,3 +1,4 @@
+import { getRetentionDays } from "./retention";
 import { loadPlanAccess } from "./plan-state";
 import { assertReady, scopeOf, type Actor } from "./auth";
 import { withDb } from "./db";
@@ -60,6 +61,8 @@ export async function buildSnapshot(actor: Actor, now = new Date(), deviceId?: s
       { key: "billSeries", value: series?.billSeries ?? null },
       // So that a device knows the plan has ended even when it is offline.
       { key: "plan", value: await planTerms(actor) },
+      // So that a device can erase ID photos still waiting on it once the period has passed.
+      { key: "photoRetention", value: { days: await getRetentionDays(actor) } },
     ],
   };
 }

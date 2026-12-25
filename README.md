@@ -91,6 +91,10 @@ New projects should use the publishable and secret keys. Supabase is [retiring t
 
 Anyone can switch it on at **Two-step login** in the account menu: scan the picture with an authenticator app and type one code. Ten recovery codes are shown once and stored hashed. Switching it off needs the password and a current code. Wrong codes count towards the same lockout as wrong passwords (`hms.security_settings`). Using a recovery code switches two-step login off, so set it up again. A lost phone is reset by the super user for owners and by the owner for managers on the Managers page; each reset is in the history of changes. The offline front desk PIN is not affected: it unlocks the device, and the code is asked only when logging in online.
 
+## ID photo retention
+
+How long ID photos are kept is **not decided yet**, so automatic deletion is off. The super user sets the number of days after checkout on the Hotels page (it shows a warning while it is off). `npm run photos:retention` erases expired photos from storage, marks them erased in the list (the guest and bookings stay, with a note), writes an audit entry for each, and exits with an error if any could not be erased; the failed ones are tried again at the next run. `.github/workflows/photo-retention.yml` runs it daily and needs the repository secrets `DIRECT_URL`, `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SECRET_KEY`. Photos still waiting on a device past the period are erased there at the next sync. Copies in backups are not touched by the job: keep the backup period no longer than the retention period, so that they disappear by themselves.
+
 ## Suspending a hotel and support access
 
 On the Hotels page, **Manage** lets the super user suspend a hotel or open it for support. A suspended hotel shows its owner and managers a message, and the database shows them nothing from it. Support access needs a written reason and shows a banner. The super user then acts as the hotel's owner, and the start, the end and every change in between are in the audit log under their name, marked as support. A support session ends when the super user ends it, logs out, or is idle too long.

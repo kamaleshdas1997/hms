@@ -16,6 +16,7 @@
     "postinstall": "prisma generate",
     "db:app-login": "node --env-file-if-exists=.env --import tsx scripts/app-login.ts",
     "user:create-super": "node --env-file-if-exists=.env --import tsx scripts/create-super-user.ts",
+    "photos:retention": "node --env-file-if-exists=.env --import tsx scripts/photo-retention.ts",
     "storage:create-bucket": "node --env-file-if-exists=.env --import tsx scripts/create-photo-bucket.ts",
     "user:reset-password": "node --env-file-if-exists=.env --import tsx scripts/reset-password.ts",
     "supabase:start": "supabase start -x realtime,storage-api,imgproxy,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor"

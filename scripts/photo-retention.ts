@@ -1,0 +1,11 @@
+// The daily job that erases expired ID photos: `npm run photos:retention`. Exits with an error when any photo could not be erased,
+// so that the scheduled run is shown as failed and someone looks. Nothing is erased while no retention period is set.
+import { runPhotoRetention } from "../src/server/retention";
+import { supabasePhotoStore } from "../src/server/photo-store";
+import { runScript, withAdminDb } from "./admin-db";
+
+runScript(async () => {
+  const run = await withAdminDb((db) => runPhotoRetention(db, supabasePhotoStore()));
+  console.log(`Erased ${run.erased} ID photo(s). ${run.failed} could not be erased and will be tried again.`);
+  if (run.failed > 0) process.exitCode = 1;
+});

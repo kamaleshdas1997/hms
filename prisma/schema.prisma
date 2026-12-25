@@ -522,21 +522,24 @@ model BookingGuest {
 
 /// Where a guest's ID photo is stored. The photo itself is encrypted in a private bucket, never in the database.
 model IdPhoto {
-  id          String    @id @db.Uuid
-  hotelId     String    @map("hotel_id") @db.Uuid
-  guestId     String    @map("guest_id") @db.Uuid
+  id            String    @id @db.Uuid
+  hotelId       String    @map("hotel_id") @db.Uuid
+  guestId       String    @map("guest_id") @db.Uuid
   /// 1 or 2: a guest has at most two photos.
-  slot        Int       @db.SmallInt
+  slot          Int       @db.SmallInt
   /// A random path inside the hotel's folder. It cannot be guessed.
-  storagePath String    @unique @map("storage_path")
-  mime        String
-  bytes       Int
-  createdBy   String    @map("created_by") @db.Uuid
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  storagePath   String    @unique @map("storage_path")
+  mime          String
+  bytes         Int
+  createdBy     String    @map("created_by") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   /// Set when the photo has been erased from storage (see the retention job).
-  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
-  hotel       Hotel     @relation(fields: [hotelId], references: [id])
-  guest       Guest     @relation(fields: [guestId, hotelId], references: [id, hotelId])
+  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz(6)
+  /// Failed tries to erase the file, and the last reason. The job tries again at its next run.
+  eraseAttempts Int       @default(0) @map("erase_attempts")
+  eraseError    String?   @map("erase_error")
+  hotel         Hotel     @relation(fields: [hotelId], references: [id])
+  guest         Guest     @relation(fields: [guestId, hotelId], references: [id, hotelId])
 
   @@map("id_photos")
   @@schema("hms")
@@ -767,5 +770,16 @@ model MfaRecoveryCode {
 
   @@index([userId])
   @@map("mfa_recovery_codes")
+  @@schema("hms")
+}
+
+/// How long ID photos are kept after checkout. Empty means they are never erased automatically.
+model RetentionSetting {
+  id                 Boolean  @id @default(true)
+  photoRetentionDays Int?     @map("photo_retention_days")
+  updatedBy          String?  @map("updated_by") @db.Uuid
+  updatedAt          DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("retention_settings")
   @@schema("hms")
 }

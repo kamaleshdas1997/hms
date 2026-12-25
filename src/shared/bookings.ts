@@ -85,6 +85,8 @@ export interface GuestRecord extends GuestData {
   updatedAt: string;
   /** How many ID photos are saved. The photos themselves never travel with the list. */
   idPhotos?: number;
+  /** How many ID photos were erased by the retention rules. The guest and bookings stay. */
+  idPhotosErased?: number;
   /** When the guest agreed to their ID photo being kept. */
   consentAt?: string | null;
 }

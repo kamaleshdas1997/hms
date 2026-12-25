@@ -1,3 +1,4 @@
+import { expiredWaitingPhotos } from "@/shared/retention";
 import type { LocalDb } from "./db";
 import { newId } from "./ids";
 import { DATA_TABLES, inWindow, keepWindow, type DataTable, type Snapshot } from "@/shared/offline";
@@ -92,6 +93,10 @@ export class Store {
         await this.db[table].bulkDelete(stale);
         await this.db[table].bulkPut(fresh as never[]);
       }
+      // ID photos still waiting on this device past the retention period are erased here too.
+      const days = (snapshot.settings.find((s) => s.key === "photoRetention")?.value as { days: number | null } | undefined)?.days ?? null;
+      const expired = expiredWaitingPhotos(waiting, days, new Date(snapshot.takenAt));
+      if (expired.length) await this.db.outbox.where("changeId").anyOf(expired).delete();
       await this.db.meta.bulkPut([
         { key: "hotel", value: snapshot.hotel },
         { key: "user", value: snapshot.user },

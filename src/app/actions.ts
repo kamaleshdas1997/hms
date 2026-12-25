@@ -8,6 +8,7 @@ import { addBracket, addRate, setRetired, setRule } from "@/server/gst";
 import { updateProfile } from "@/server/hotel-profile";
 import { parsePercentBp, parseRupees } from "@/shared/money";
 import { addDeduction, copyDeductions, createRooms, createRoomType, removeDeduction, updateRoom, updateRoomType } from "@/server/rooms";
+import { setRetentionDays } from "@/server/retention";
 import { removeDevice } from "@/server/devices";
 import { confirmSetup, disableMfa, resetMfaFor, startSetup, useRecoveryCode, verifyLoginCode } from "@/server/mfa";
 import { createInvoice, markInvoicePaid, setHotelPlan, updatePlan, voidInvoice } from "@/server/plans";
@@ -74,6 +75,17 @@ export async function disableMfaAction(_: FormState<number>, form: FormData): Pr
     return Date.now();
   });
   revalidatePath("/account/security");
+  return result;
+}
+
+export async function setRetentionAction(_: FormState<number>, form: FormData): Promise<FormState<number>> {
+  const actor = await requireActor();
+  const raw = text(form, "days").trim();
+  const result = await formResult(async () => {
+    await setRetentionDays(actor, raw === "" ? null : Number(raw));
+    return Date.now();
+  });
+  revalidatePath("/admin/hotels");
   return result;
 }
 
