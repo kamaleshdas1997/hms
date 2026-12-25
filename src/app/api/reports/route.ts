@@ -1,0 +1,25 @@
+import { AppError, ForbiddenError } from "@/server/errors";
+import { getActor } from "@/server/request";
+import { getReport } from "@/server/reports";
+import { rangeFor, type RangeKind } from "@/shared/reports";
+
+export const dynamic = "force-dynamic";
+
+/** The owner's report for a period: `?kind=day|week|month|year&on=YYYY-MM-DD`, or `?from=…&to=…` for a custom period. */
+export async function GET(request: Request) {
+  const actor = await getActor();
+  if (!actor || actor.mustChangePassword) return Response.json({ error: "Log in first." }, { status: 401 });
+  const q = new URL(request.url).searchParams;
+  const kind = q.get("kind") as RangeKind | null;
+  const on = q.get("on") ?? "";
+  const range = kind && kind !== "custom" && ["day", "week", "month", "year"].includes(kind) && /^\d{4}-\d{2}-\d{2}$/.test(on)
+    ? rangeFor(kind, on)
+    : { from: q.get("from") ?? "", to: q.get("to") ?? "" };
+  try {
+    return Response.json(await getReport(actor, range), { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    if (error instanceof ForbiddenError) return Response.json({ error: "Only the owner can see reports." }, { status: 403 });
+    if (error instanceof AppError) return Response.json({ error: error.message }, { status: 400 });
+    throw error;
+  }
+}

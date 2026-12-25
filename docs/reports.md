@@ -1,0 +1,46 @@
+# What the report figures mean
+
+Every report in the app is worked out by one function (`buildReport` in `src/shared/reports.ts`), so the screen, the GST
+summary and the exports always agree. Amounts are in rupees, kept as whole paise. Only the **owner** can ask for them
+(the `report.view` permission): the server refuses anyone else, whatever the screen shows.
+
+## The period
+
+A period is a first and a last day, both included, in the **hotel's time zone**.
+
+| Period | From | To |
+| --- | --- | --- |
+| Daily | that day | that day |
+| Weekly | the Monday on or before the day | the Sunday after it |
+| Monthly | the 1st of the month | the last day of the month |
+| Yearly | 1 April (the financial year, the same year GST uses) | 31 March |
+| Custom | any first day | any last day, up to 3 years |
+
+## Figures
+
+- **Revenue** is the price before GST of the **nights stayed** in the period. A night is stayed when the booking is
+  *checked in* or *checked out*. The night belongs to its own date (a stay from the 30th to the 2nd puts two nights in
+  one month and one in the next), not to the day the booking was made or paid. A night uses the price saved on the
+  booking, never the room's current price.
+- **Extra charges** (a late checkout, an unused night kept) are revenue too, priced and taxed as saved. They belong to the
+  day the guest checks out. For a booking that was cancelled or marked a no-show, whatever it keeps belongs to its
+  check-in day.
+- **Deductions** are the amounts the hotel gives away on those nights, such as a booking site's commission, as saved on
+  each night.
+- **Net income** is revenue less deductions.
+- **GST is never income.** It is shown on its own line, "GST collected", and is left out of revenue and net income. A
+  hotel that is not GST registered has none.
+- **Booked, not yet stayed** is the price before GST of nights in the period on bookings still *booked*. It is shown
+  for information and is not part of revenue.
+- **Occupancy** is nights stayed divided by nights that could have been sold. Nights that could have been sold are the
+  rooms the hotel has now (rooms that are not hidden) times the days in the period, less nights a room is marked under
+  repair. A hotel with no rooms has no occupancy.
+- **Money received** is by the day it was paid, not the day of the stay. A payment adds, a refund takes away, a reversal
+  undoes its entry on the day of the reversal. It is split by cash, UPI and card. It can be more or less than revenue.
+- **Pending dues** are, for bookings with a night in the period that were checked in or out, or kept a charge, the booking's
+  whole total (with GST) less the money received so far, where that is more than nothing.
+
+## What is counted
+
+The report is worked out on the server from what devices have already sent. A change still waiting on a device that is
+offline is not in it, and the report says when it was made.

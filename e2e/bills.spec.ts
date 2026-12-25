@@ -169,4 +169,26 @@ test("a GST bill starts with GST on, and taking it off needs a reason and leaves
   await expect(cancelled.getByText(/^CN-\d{4}-000002: ₹17,880/)).toBeVisible();
   await bill.getByRole("button", { name: "Prepare corrected bill" }).click();
   await expect(bill.getByRole("heading", { name: "Bill (draft)" })).toBeVisible();
+
+  // The owner's reports: made by the server, with the booked stay shown apart from revenue.
+  await page.getByRole("button", { name: "Reports", exact: true }).click();
+  const reports = page.getByRole("region", { name: "Reports" });
+  await reports.getByRole("button", { name: "Financial year" }).click();
+  const figures = reports.getByRole("table", { name: "Figures" });
+  await expect(figures.getByRole("row", { name: /Booked, not yet stayed/ })).toContainText("₹16,000", { timeout: 30_000 });
+  await expect(figures.getByRole("row", { name: /^Revenue/ })).toContainText("₹0"); // booked, not yet stayed
+  await expect(figures.getByRole("row", { name: /GST collected \(not income\)/ })).toBeVisible();
+  await expect(reports.getByText(/Made .* from what the devices had sent/)).toBeVisible();
+
+  // Offline, the last report opened can still be seen, with the time it was made.
+  await context.setOffline(true);
+  await reports.getByRole("button", { name: "Later" }).click();
+  await expect(reports.getByRole("alert")).toContainText("offline");
+  await expect(reports.getByRole("status").filter({ hasText: "Showing the last report you opened" })).toContainText(/as it was on/);
+  await expect(figures.getByRole("row", { name: /Booked, not yet stayed/ })).toContainText("₹16,000");
+  await context.setOffline(false);
+
+  // A period with nothing in it says so.
+  await reports.getByRole("button", { name: "Later" }).click(); // the year after next
+  await expect(reports.getByText("Nothing was stayed, booked or paid in this period.")).toBeVisible({ timeout: 30_000 });
 });

@@ -155,6 +155,10 @@ An issued bill shows **Open to print** and **Download PDF**. The PDF is drawn on
 
 An issued bill is never changed. To cancel it, wholly or in part, a person with the *cancel a bill with a credit note* permission (off for managers by default) issues a **credit note** (`src/server/credit-notes.ts`, `POST /api/credit-notes`). It points to the bill, has its own number (`CN-2627-000001`, one series for the whole hotel, in order, restarting each 1 April) and a reason. Credit notes **need the internet** so that the series has one source of numbers; the screen says so and disables the button offline. A note can cover part of the bill, with the GST in the same proportion, but all the notes of a bill never add up to more than the bill: the server checks it under a lock and so does the database. When the notes together cover the whole bill, the bill is marked **cancelled**, which lets the stay have a corrected bill. Each credit note has its own PDF (made on the device, like the bill's) and is in the audit log (`bill.credit_note`, `bill.cancelled`). Credit notes are only ever added: the app cannot change or delete one.
 
+### Reports
+
+Every figure is defined once, in [docs/reports.md](docs/reports.md), and worked out by one function (`buildReport`, `src/shared/reports.ts`) on the server from the data devices have already sent (`GET /api/reports`). Only the owner (`report.view`) can ask; managers are refused by the server. Periods are daily, weekly (Monday to Sunday), monthly, yearly (the financial year) or custom, in the hotel's time zone. Revenue belongs to the night stayed and is before GST; GST is shown apart and is never income; money received is shown by the day it was paid. A test checks the engine against a sample worked out by hand (`tests/reports.test.ts`).
+
 ### Payments and refunds
 
 Each booking has a ledger (`hms.payments`): payments, refunds and reversals, each with date, amount, method (cash, UPI or card) and who recorded it. The app has insert and select only, so entries cannot be edited or deleted; a mistake is undone by a reversing entry, which can be made once per entry. The balance and the unpaid, partly paid, paid or paid-in-advance status are always worked out from the entries (`balance` in `src/shared/payments.ts`). A payment above what is due asks for a tick and is shown as an advance. Refunds need the refund permission (off for managers by default), a reason, and cannot total more than the money paid; if refunds from two devices together exceed it at sync, the later one is held for the owner to review.
@@ -232,3 +236,7 @@ The database steps follow [Prisma's guide to down migrations](https://www.prisma
 ## Security
 
 This repository is public. Never commit secrets, guest details, ID photos or real hotel data.
+
+### The owner's report screen
+
+The owner sees a **Reports** button on the front desk. It asks the server for a day, week, month, financial year or custom range, shows the figures, and lets the owner open the bookings or money entries behind each one. The last report opened is kept on the device with the time it was made, so it can still be read offline. Devices that have not synced for a day are listed, because their changes are not in the figures. A year of a 100-room hotel is checked to load in under 3 seconds (`tests/reports-load.test.ts`); to get there, a migration made the row-level security check run once per query instead of once per row (same rule, same isolation tests).

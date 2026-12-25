@@ -53,7 +53,7 @@ function getPrisma(): Promise<PrismaClient> {
 }
 
 /** Runs `work` in one transaction that acts for the given user and hotel. */
-export async function withDb<T>(scope: DbScope, work: (db: Db) => Promise<T>): Promise<T> {
+export async function withDb<T>(scope: DbScope, work: (db: Db) => Promise<T>, options?: { timeoutMs?: number }): Promise<T> {
   const prisma = await getPrisma();
   return prisma.$transaction(async (db) => {
     // "true" keeps the values inside this transaction, which the pooler needs.
@@ -61,7 +61,7 @@ export async function withDb<T>(scope: DbScope, work: (db: Db) => Promise<T>): P
                               set_config('app.hotel_id', ${scope.hotelId ?? ""}, true),
                               set_config('app.support', ${scope.support ? "on" : ""}, true)`;
     return work(db);
-  });
+  }, options?.timeoutMs ? { timeout: options.timeoutMs } : undefined);
 }
 
 export async function closeDb(): Promise<void> {

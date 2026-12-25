@@ -13,6 +13,7 @@ import { DeskBookings } from "./bookings";
 import { DeskCalendar } from "./calendar";
 import { DeskToday } from "./today";
 import { DeskHousekeeping } from "./housekeeping";
+import { DeskReports } from "./reports";
 import { ONLINE_ONLY, type Snapshot } from "@/shared/offline";
 import { CLOCK_WARNING_SECONDS } from "@/shared/sync";
 
@@ -91,6 +92,7 @@ function DeskBody() {
         <button type="button" className={hash === "rooms" ? undefined : "secondary"} onClick={() => go("rooms")}>Room status</button>{" "}
         <button type="button" className={hash === "calendar" ? undefined : "secondary"} onClick={() => go("calendar")}>Calendar</button>{" "}
         <button type="button" className={hash.startsWith("booking") ? undefined : "secondary"} onClick={() => go("bookings")}>Bookings</button>
+        {view.user.role === "owner" && <>{" "}<button type="button" className={hash === "reports" ? undefined : "secondary"} onClick={() => go("reports")}>Reports</button></>}
       </nav>
       {hash.startsWith("booking") && (
         <DeskBookings view={hash === "bookings" ? "list" : hash.replace(/^booking\//, "")} go={go} />
@@ -98,6 +100,7 @@ function DeskBody() {
       {hash === "calendar" && <DeskCalendar go={go} />}
       {hash === "today" && <DeskToday />}
       {hash === "rooms" && <DeskHousekeeping />}
+      {hash === "reports" && <DeskReports go={go} />}
       {hash === "" && <>
       <ul>
         <li>{view.rooms} rooms on this device</li>

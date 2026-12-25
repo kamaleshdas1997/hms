@@ -60,8 +60,8 @@ Complete the tasks from top to bottom. A task can start once every task after "n
 
 ## Phase 4: Reports
 
-- [ ] [#45](https://github.com/kamaleshdas1997/hms/issues/45) Build report totals and date ranges (needs #43, #44, #38, #39)
-- [ ] [#46](https://github.com/kamaleshdas1997/hms/issues/46) Build the owner's report screens (needs #45, #8)
+- [x] [#45](https://github.com/kamaleshdas1997/hms/issues/45) Build report totals and date ranges (needs #43, #44, #38, #39)
+- [x] [#46](https://github.com/kamaleshdas1997/hms/issues/46) Build the owner's report screens (needs #45, #8)
 - [ ] [#47](https://github.com/kamaleshdas1997/hms/issues/47) Build the GST summary (needs #45)
 - [ ] [#48](https://github.com/kamaleshdas1997/hms/issues/48) Record expenses and show profit (needs #46)
 - [ ] [#49](https://github.com/kamaleshdas1997/hms/issues/49) Export reports to CSV (needs #46, #47, #48)
