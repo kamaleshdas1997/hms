@@ -5,6 +5,7 @@ import { applyChanges, registerSyncTable } from "@/server/sync";
 import { listBrackets } from "@/server/gst";
 import { addDeduction, createRooms, createRoomType } from "@/server/rooms";
 import { createBooking, saveBooking } from "@/server/bookings";
+import { addPaymentEntry } from "@/server/payments";
 import { saveGuest } from "@/server/guests";
 import { storeIdPhoto } from "@/server/id-photos";
 import { memoryPhotoStore, setPhotoStore } from "@/server/photo-store";
@@ -16,7 +17,7 @@ import { admin, createHotel, createSuperUser, newDevice, type TestHotel } from "
 // These tests write SQL with no hotel filter on purpose. The database alone must
 // keep hotels apart when application code forgets to.
 
-const TENANT_TABLES = ["hotel_members", "role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests", "id_photos"];
+const TENANT_TABLES = ["hotel_members", "role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests", "id_photos", "payments"];
 
 let superUser: Actor;
 let a: TestHotel;
@@ -33,6 +34,10 @@ beforeAll(async () => {
     await addDeduction(owner, roomId!, { name: "Commission", kind: "percent", value: 1000 });
     await createBooking(owner, { id: randomUUID(), roomId: roomId!, checkIn: "2027-01-01", checkOut: "2027-01-03", guestName: "G", guestPhone: "1" });
     const guestId = randomUUID();
+    await withDb({ userId: owner.userId, hotelId: hotel.id }, async (db) => {
+      const [b] = await db.booking.findMany({ select: { id: true }, take: 1 });
+      await addPaymentEntry(db, owner, { id: randomUUID(), bookingId: b!.id, kind: "payment", amountPaise: 100, method: "cash", paidOn: "2027-01-01" });
+    });
     await withDb({ userId: owner.userId, hotelId: hotel.id }, async (db) => {
       await saveGuest(db, owner, { id: guestId, name: "Isolation Guest", phone: "1" });
       setPhotoStore(memoryPhotoStore());
@@ -78,7 +83,7 @@ describe("isolation between hotels", () => {
     }
   });
 
-  it.each(["role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests", "id_photos"])(
+  it.each(["role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests", "id_photos", "payments"])(
     "shows nothing of %s when someone from hotel A claims to be in hotel B",
     async (table) => {
       const rows = await read(await a.owner(), b.id, `select ${columns(table)} from hms.${table}`);
@@ -181,6 +186,18 @@ describe("isolation between hotels", () => {
     await expect(write(owner, a.id, "delete from hms.guests")).rejects.toThrow(/permission denied/);
     expect(await write(owner, a.id, "update hms.guests set name = 'Changed' where hotel_id = $1::uuid", [b.id])).toBe(0);
     expect(await write(owner, a.id, "delete from hms.booking_guests where hotel_id = $1::uuid", [b.id])).toBe(0);
+  });
+
+  it("refuses payments in hotel B, and makes the ledger append-only", async () => {
+    const owner = await a.owner();
+    const [bookingB] = (await read(await b.owner(), b.id, "select id from hms.bookings")).map((r) => String(r.id));
+    const sql = "insert into hms.payments (id, hotel_id, booking_id, kind, amount_paise, method, paid_on, recorded_by, recorded_by_name) values ($1::uuid, $2::uuid, $3::uuid, 'payment', 100, 'cash', '2027-01-01', $4::uuid, 'x')";
+    for (const claimed of [a.id, b.id]) {
+      await expect(write(owner, claimed, sql, [randomUUID(), b.id, bookingB!, owner.userId])).rejects.toThrow(/row-level security/);
+    }
+    await expect(write(owner, a.id, sql, [randomUUID(), a.id, bookingB!, owner.userId])).rejects.toThrow(/foreign key|violates/);
+    await expect(write(owner, a.id, "update hms.payments set amount_paise = 1")).rejects.toThrow(/permission denied/);
+    await expect(write(owner, a.id, "delete from hms.payments")).rejects.toThrow(/permission denied/);
   });
 
   it("does not update or delete rows of hotel B", async () => {

@@ -125,6 +125,10 @@ The calendar (`/desk`, then Calendar) shows rooms as rows and days as columns, b
 
 Guests are records of their own (`hms.guests`), kept in the hotel and on every device, so a returning guest can be found by name or phone and reused, in that hotel only. A booking lists its guests (`hms.booking_guests`) with exactly one main guest, who is on the bill; the database enforces the one-main rule. Guests are never erased, so taking one off a booking only removes the link. Adding, changing or removing guests needs the guest permission.
 
+### Payments and refunds
+
+Each booking has a ledger (`hms.payments`): payments, refunds and reversals, each with date, amount, method (cash, UPI or card) and who recorded it. The app has insert and select only, so entries cannot be edited or deleted; a mistake is undone by a reversing entry, which can be made once per entry. The balance and the unpaid, partly paid, paid or paid-in-advance status are always worked out from the entries (`balance` in `src/shared/payments.ts`). A payment above what is due asks for a tick and is shown as an advance. Refunds need the refund permission (off for managers by default), a reason, and cannot total more than the money paid; if refunds from two devices together exceed it at sync, the later one is held for the owner to review.
+
 ### ID photos
 
 ID photos go from the booking form, as a change waiting on the device (sealed with the rest of the local data), to the server at sync. The server (`src/server/id-photos.ts`) checks the bytes are a real JPEG, PNG or WebP of at most 10 MB, strips all metadata including the location, encrypts the picture with `PHOTO_ENCRYPTION_KEY` (AES-256-GCM) and stores it in the private `id-photos` bucket under `<hotel id>/<48 random hex>`. A guest has at most two photos, and consent (with its time) is saved on the guest. Photos never appear in lists: only a count does. Viewing needs the "View saved ID photos" permission and internet: it makes a link that works for 5 minutes, for the person who asked, and writes an audit entry when it is opened.

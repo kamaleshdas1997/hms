@@ -12,7 +12,7 @@ const snapshot = (): Snapshot => ({
   hotel: { id: "h1", name: "Test", timeZone: "Asia/Kolkata" },
   user: { id: "u1", name: "Asha", role: "owner" },
   permissions: ["booking.edit"],
-  roomTypes: [], rooms: [], bookings: [], guests: [], prices: [], gstBrackets: [], settings: [],
+  roomTypes: [], rooms: [], bookings: [], guests: [], payments: [], prices: [], gstBrackets: [], settings: [],
 });
 const room = { id: "r1", pricePaise: 200_000, deductions: [] };
 const stay = (id: string, checkIn: string, checkOut: string): Omit<BookingData, "id"> & { id: string } => ({

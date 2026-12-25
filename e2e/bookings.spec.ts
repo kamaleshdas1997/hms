@@ -73,6 +73,7 @@ test("a booking is made, found and edited on the front desk without the internet
   await form.getByLabel(/Price per night/).fill("1800"); // the charged price changes, the listed one stays visible
   await expect(form.getByRole("row", { name: /Amount to pay/ })).toContainText("₹3,600");
   await expect(form.getByText("Listed price: ₹2,000 per night")).toBeVisible();
+  await form.getByLabel("Paid now (₹), leave empty for none").fill("1000"); // partly paid
   await form.getByRole("button", { name: "Save booking" }).click();
 
   const list = page.getByRole("region", { name: "Bookings" });
@@ -84,6 +85,19 @@ test("a booking is made, found and edited on the front desk without the internet
   await expect(list.getByText("No booking matches.")).toBeVisible();
   await list.getByLabel(/Find by guest name/).fill("101");
   await list.getByRole("button", { name: "Open Ravi Kumar" }).click();
+
+  // The money: the balance is worked out, never typed, and an overpayment asks first.
+  const money = page.getByRole("region", { name: "Payments" });
+  await expect(money.getByRole("row", { name: /Status/ })).toContainText("Partly paid");
+  await expect(money.getByRole("row", { name: /Still due/ })).toContainText("₹2,600");
+  await money.getByLabel("Payment amount (₹)").fill("3000");
+  await money.getByRole("button", { name: "Record payment" }).click();
+  await expect(money.getByRole("status")).toContainText("₹400 more than what is due");
+  await money.getByLabel("Record any extra as an advance").check();
+  await money.getByRole("button", { name: "Record payment" }).click();
+  await expect(money.getByRole("row", { name: /Status/ })).toContainText("Paid in advance");
+  await money.getByRole("button", { name: /Reverse payment of ₹3,000/ }).click();
+  await expect(money.getByRole("row", { name: /Status/ })).toContainText("Partly paid");
 
   // Editing: the room is taken on the booked dates by this very booking, so it is still offered; others' are not.
   const edit = page.getByRole("form", { name: "Edit booking" });

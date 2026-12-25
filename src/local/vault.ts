@@ -106,7 +106,10 @@ export function registerThisDevice(
   const key = who.userId;
   let running = registering.get(key);
   if (!running) {
-    running = register(who, send, deviceName).finally(() => registering.delete(key));
+    // Across tabs too: the second tab waits, then finds the device the first one registered.
+    const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
+    const work = () => register(who, send, deviceName);
+    running = (locks ? locks.request(`hms-register-${key}`, work) : work()).finally(() => registering.delete(key));
     registering.set(key, running);
   }
   return running;

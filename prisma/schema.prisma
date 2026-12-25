@@ -228,6 +228,7 @@ model Hotel {
   bookings         Booking[]
   guests           Guest[]
   idPhotos         IdPhoto[]
+  payments         Payment[]
 
   @@map("hotels")
   @@schema("hms")
@@ -416,6 +417,7 @@ model Booking {
   hotel        Hotel          @relation(fields: [hotelId], references: [id])
   nights       BookingNight[]
   guests       BookingGuest[]
+  payments     Payment[]
 
   @@unique([id, hotelId])
   @@index([hotelId, checkIn])
@@ -503,5 +505,33 @@ model IdPhoto {
   guest       Guest     @relation(fields: [guestId, hotelId], references: [id, hotelId])
 
   @@map("id_photos")
+  @@schema("hms")
+}
+
+/// Money in and out of a booking. Entries are only ever added: a mistake is corrected by a reversing entry.
+model Payment {
+  id             String    @id @db.Uuid
+  hotelId        String    @map("hotel_id") @db.Uuid
+  bookingId      String    @map("booking_id") @db.Uuid
+  /// payment, refund, or reversal (which undoes the entry named in `reversesId`).
+  kind           String
+  amountPaise    Int       @map("amount_paise")
+  /// cash, upi or card.
+  method         String
+  paidOn         DateTime  @map("paid_on") @db.Date
+  note           String    @default("")
+  /// Why money was given back. Refunds only.
+  reason         String    @default("")
+  reversesId     String?   @unique @map("reverses_id") @db.Uuid
+  recordedBy     String    @map("recorded_by") @db.Uuid
+  recordedByName String    @map("recorded_by_name")
+  /// The time on the device that recorded it, which may differ from `createdAt` when it was recorded offline.
+  deviceTime     DateTime? @map("device_time") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  hotel          Hotel     @relation(fields: [hotelId], references: [id])
+  booking        Booking   @relation(fields: [bookingId, hotelId], references: [id, hotelId])
+
+  @@index([bookingId])
+  @@map("payments")
   @@schema("hms")
 }

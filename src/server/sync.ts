@@ -75,14 +75,16 @@ export async function holdAll(batch: SyncBatch, reason: string, onlyIfEnded: boo
   return results;
 }
 
-class AccessLost extends ForbiddenError {}
+/** Throw from a handler to keep the change for the owner to review instead of refusing it. */
+export class HeldForOwner extends ForbiddenError {}
+class AccessLost extends HeldForOwner {}
 
 async function applyOne(context: Context, change: SyncChange): Promise<SyncResult> {
   const scope = scopeOf(context.actor);
   try {
     return await withDb(scope, (db) => record(db, context, change, true));
   } catch (error) {
-    if (error instanceof AccessLost) {
+    if (error instanceof HeldForOwner) {
       // The person lost this permission since the device last connected: hold it for the owner.
       const [held] = await holdAll({ ...context.batch, changes: [change] }, error.message, false);
       return held!;

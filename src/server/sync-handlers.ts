@@ -2,3 +2,4 @@
 import "./bookings";
 import "./guests";
 import "./id-photos";
+import "./payments";

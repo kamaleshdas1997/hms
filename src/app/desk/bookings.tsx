@@ -11,7 +11,10 @@ import {
 import { newId } from "@/local/ids";
 import { queueIdPhoto, shrinkPhoto } from "@/local/id-photo";
 import { CONSENT_NOTICE, MAX_PHOTOS_PER_GUEST } from "@/shared/id-photos";
+import { PaymentsPanel } from "./payments";
+import { balance, STATUS_LABEL, type PaymentRecord } from "@/shared/payments";
 import { findGuests, type GuestRecord } from "@/shared/bookings";
+import { METHODS, METHOD_LABEL, type Method } from "@/shared/payments";
 import { parseRupees, rupees, type GstBracket } from "@/shared/money";
 import { dayOf, type Snapshot } from "@/shared/offline";
 import type { HotelProfile } from "@/shared/hotel-profile";
@@ -24,7 +27,7 @@ const STATUS: Record<string, string> = { booked: "Booked", checked_in: "Checked 
 function useDeskData() {
   return useLive(async () => {
     const db = localDb();
-    const [rooms, bookings, brackets, settings, permissions, hotel, waiting, guests] = await Promise.all([
+    const [rooms, bookings, brackets, settings, permissions, hotel, waiting, guests, payments] = await Promise.all([
       db.rooms.toArray() as unknown as Promise<(RoomRecord & { hotelId: string })[]>,
       db.bookings.toArray() as unknown as Promise<BookingRecord[]>,
       db.gstBrackets.toArray() as unknown as Promise<GstBracket[]>,
@@ -33,9 +36,10 @@ function useDeskData() {
       db.meta.get("hotel").then((m) => m?.value as Snapshot["hotel"] | undefined),
       db.outbox.toArray().then((all) => new Set(all.map((o) => o.recordId))),
       db.guests.toArray() as unknown as Promise<GuestRecord[]>,
+      db.payments.toArray() as unknown as Promise<PaymentRecord[]>,
     ]);
     const profile = settings.find((s) => s.key === "profile")?.value as HotelProfile | undefined;
-    return { rooms, bookings, brackets, profile, permissions, hotel, waiting, guests };
+    return { rooms, bookings, brackets, profile, permissions, hotel, waiting, guests, payments };
   });
 }
 
@@ -84,7 +88,7 @@ function BookingList({ data, canEdit, go }: { data: Data; canEdit: boolean; go: 
                 <div>
                   <strong>{b.guestName}</strong>
                   <span>Room {roomNumbers} · {formatDay(b.checkIn)} to {formatDay(b.checkOut)} · {b.nights.length} {b.nights.length === 1 ? "night" : "nights"}</span>
-                  <span>{STATUS[b.status]} · {rupees(bookingTotals(b.nights).totalPaise)}{data.waiting.has(b.id) && " · Not confirmed yet"}</span>
+                  <span>{STATUS[b.status]} · {rupees(bookingTotals(b.nights).totalPaise)} · {STATUS_LABEL[balance(bookingTotals(b.nights).totalPaise, data.payments.filter((p) => p.bookingId === b.id)).status].split(" (")[0]}{data.waiting.has(b.id) && " · Not confirmed yet"}</span>
                 </div>
                 {canEdit && <button type="button" className="secondary" onClick={() => go(`booking/edit/${b.id}`)}>Open {b.guestName}</button>}
               </li>
@@ -112,6 +116,10 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
   const [price, setPrice] = useState(existing ? String(existing.nights[0]!.pricePaise / 100) : "");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [paidNow, setPaidNow] = useState("");
+  const [paidBy, setPaidBy] = useState<Method>("cash");
+  const [advanceOk, setAdvanceOk] = useState(false);
+  const paidNowPaise = paidNow.trim() === "" ? 0 : parseRupees(paidNow);
 
   const moved = existing !== undefined && startRoom === null; // the stay already moves between rooms
   const free = useMemo(
@@ -155,6 +163,8 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
     if (!moved && !roomChosen) return setError("Choose a room that is free on those dates.");
     if (charged === null) return setError("Enter the price as rupees, like 1500 or 1500.50.");
     if (!nights) return setError("Choose a room.");
+    if (paidNowPaise === null) return setError("Enter what was paid as rupees, like 500 or 500.50.");
+    if (totals && paidNowPaise > totals.totalPaise && !advanceOk) return setError("The payment is more than the total. Tick the box to record the extra as an advance.");
     if (moved && !freeRoomsForMoved(nights)) return setError("A room of this stay is not free on the new dates.");
     const record: Record<string, unknown> = {
       id: existing?.id ?? newId(), status: existing?.status ?? "booked", guestName: mainRow.name.trim(), guestPhone: mainRow.phone.trim(),
@@ -180,6 +190,10 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
         record.guests = links;
       }
       await store.save("bookings", record as never);
+      if (!existing && paidNowPaise) {
+        const user = (await localDb().meta.get("user"))?.value as { name?: string } | undefined;
+        await store.save("payments", { id: newId(), bookingId: record.id, kind: "payment", amountPaise: paidNowPaise, method: paidBy, paidOn: today, note: "Paid when booked", reason: "", recordedByName: user?.name ?? "" } as never);
+      }
       done();
     } catch {
       setError("This could not be saved on the device. Try again.");
@@ -192,6 +206,7 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
   }
 
   return (
+    <>
     <form onSubmit={save} aria-label={existing ? "Edit booking" : "New booking"}>
       <h2>{existing ? `Booking of ${existing.guestName}` : "New booking"}</h2>
       {error && <p className="notice error" role="alert">{error}</p>}
@@ -306,9 +321,26 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
         </table>
       )}
       {existing && data.waiting.has(existing.id) && <p>This booking is not confirmed yet. It is waiting to reach the server.</p>}
+      {!existing && (data.permissions.includes("payment.record")) && (
+        <>
+          <div className="field"><label><span>Paid now (₹), leave empty for none</span><input value={paidNow} inputMode="decimal" onChange={(e) => setPaidNow(e.target.value)} /></label></div>
+          <div className="field">
+            <label><span>Paid now by</span>
+              <select value={paidBy} onChange={(e) => setPaidBy(e.target.value as Method)}>{METHODS.map((m) => <option key={m} value={m}>{METHOD_LABEL[m]}</option>)}</select>
+            </label>
+          </div>
+          {paidNowPaise !== null && totals && paidNowPaise > totals.totalPaise && (
+            <label className="switch"><span>This is more than the total. Record the extra as an advance</span><input type="checkbox" checked={advanceOk} onChange={(e) => setAdvanceOk(e.target.checked)} /></label>
+          )}
+        </>
+      )}
       <button type="submit" disabled={saving}>{existing ? "Save changes" : "Save booking"}</button>{" "}
       <button type="button" className="secondary" onClick={done}>Cancel</button>
     </form>
+    {existing && (
+      <PaymentsPanel booking={existing} payments={data.payments} canRecord={data.permissions.includes("payment.record")} canRefund={data.permissions.includes("payment.refund")} today={today} />
+    )}
+    </>
   );
 }
 

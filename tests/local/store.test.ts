@@ -17,7 +17,7 @@ function snapshot(over: Partial<Snapshot> = {}, hotelId = "h1"): Snapshot {
     hotel: { id: hotelId, name: "Test", timeZone: "Asia/Kolkata" },
     user: { id: "u1", name: "Asha", role: "owner" },
     permissions: ["booking.edit"],
-    roomTypes: [], rooms: [], bookings: [], guests: [], prices: [], gstBrackets: [], settings: [],
+    roomTypes: [], rooms: [], bookings: [], guests: [], payments: [], prices: [], gstBrackets: [], settings: [],
     ...over,
   };
 }
@@ -156,7 +156,7 @@ describe("updating the local database", () => {
     class Next extends LocalDb {
       constructor() {
         super(name);
-        this.version(5).stores({ rooms: "id, number" }).upgrade((tx) => tx.table("rooms").toCollection().modify({ upgraded: true }));
+        this.version(6).stores({ rooms: "id, number" }).upgrade((tx) => tx.table("rooms").toCollection().modify({ upgraded: true }));
       }
     }
     const next = new Next();
