@@ -120,6 +120,15 @@ test("a booking is made, found and edited on the front desk without the internet
   await expect(list).toContainText("3 nights");
   await expect(list.getByText("Meena Kumar", { exact: true })).toBeVisible(); // the main guest is shown on the booking
 
+  // Extending: the added night uses the room's current price, earlier nights keep theirs.
+  await list.getByRole("button", { name: "Open Meena Kumar" }).click();
+  const stayChanges = page.getByRole("region", { name: "Extend or change room" });
+  await stayChanges.getByLabel("New checkout date").fill("2031-05-14");
+  await stayChanges.getByRole("button", { name: "Extend in room 101" }).click();
+  await expect(stayChanges.getByRole("status")).toContainText("Extended to 2031-05-14");
+  await page.getByRole("form", { name: "Edit booking" }).getByRole("button", { name: "Cancel" }).click();
+  await expect(list).toContainText("4 nights");
+
   // A second booking cannot choose the taken room.
   await list.getByRole("button", { name: "New booking" }).click();
   const second = page.getByRole("form", { name: "New booking" });
@@ -163,6 +172,32 @@ test("a booking is made, found and edited on the front desk without the internet
   await leaving.getByRole("button", { name: "Confirm checkout" }).click();
   await expect(todayView.getByRole("heading", { name: "Staying (0)" })).toBeVisible();
   await page.getByRole("button", { name: "Calendar", exact: true }).click();
+
+  // Cancelling needs a reason and frees the room at once.
+  await page.getByRole("button", { name: "Bookings", exact: true }).click();
+  await list.getByRole("button", { name: "New booking" }).click();
+  const doomed = page.getByRole("form", { name: "New booking" });
+  await doomed.getByLabel("Guest name").fill("Cancel Me");
+  await doomed.getByLabel("Phone").fill("8");
+  await doomed.getByLabel("Check-in date").fill("2031-06-01");
+  await doomed.getByLabel("Checkout date").fill("2031-06-03");
+  await doomed.getByLabel(/Room \(only/).selectOption({ label: "Room 101" });
+  await doomed.getByRole("button", { name: "Save booking" }).click();
+  await list.getByRole("button", { name: "Open Cancel Me" }).click();
+  const cancel = page.getByRole("region", { name: "Cancel booking" });
+  await cancel.getByRole("button", { name: "Cancel booking" }).click();
+  await expect(cancel.getByRole("status")).toContainText("Give a reason");
+  await cancel.getByLabel("Reason").fill("Plans changed");
+  await cancel.getByRole("button", { name: "Cancel booking" }).click();
+  await expect(page.getByRole("region", { name: "Cancel booking" })).toHaveCount(0); // no longer cancellable
+  await page.getByRole("form", { name: "Edit booking" }).getByRole("button", { name: "Cancel" }).click();
+  await expect(list.getByText("Cancelled ·")).toBeVisible();
+  await list.getByRole("button", { name: "New booking" }).click();
+  const again = page.getByRole("form", { name: "New booking" });
+  await again.getByLabel("Check-in date").fill("2031-06-01");
+  await again.getByLabel("Checkout date").fill("2031-06-03");
+  await expect(again.getByRole("option", { name: "Room 101" })).toHaveCount(1); // free again
+  await again.getByRole("button", { name: "Cancel" }).click();
 
   // Back online, the booking reaches the server and is confirmed.
   await context.setOffline(false);

@@ -57,6 +57,8 @@ export const bookingSchema = z.object({
   checkedInAt: z.iso.datetime().nullable().optional(),
   checkedOutAt: z.iso.datetime().nullable().optional(),
   charges: z.array(chargeSchema).max(50).optional(),
+  /** Why it was cancelled or marked a no-show. */
+  cancelReason: z.string().trim().max(200).optional(),
 });
 export type BookingData = z.infer<typeof bookingSchema>;
 
@@ -395,3 +397,60 @@ export function checkOutPatch(
 
 /** A same-day checkout is not early. */
 export const isEarlyCheckout = (booking: Pick<BookingData, "checkOut" | "checkIn">, today: Day): boolean => today < booking.checkOut && today > booking.checkIn;
+
+// ------------------------------------------------------------------------------ extending and moving a stay
+
+interface PricingContext {
+  room: Pick<RoomRecord, "id" | "pricePaise" | "deductions">;
+  bracket: Pick<GstBracket, "rates">;
+  settings: PricingSettings;
+  /** A price agreed for the new nights. Without it the room's current price is used. */
+  chargedPaise?: Paise;
+}
+
+/**
+ * The stay with more nights at the end, in `ctx.room`. Earlier nights keep the price they were saved with; the added
+ * nights use the room's current price unless staff set another.
+ */
+export function extendStay(booking: Pick<BookingData, "checkIn" | "checkOut" | "nights">, newCheckOut: Day, ctx: PricingContext): Pick<BookingData, "checkOut" | "nights"> {
+  if (newCheckOut <= booking.checkOut) throw new RangeError("The new checkout must be after the current one.");
+  const added = buildNightsFor({ ...ctx, dates: nightsBetween(booking.checkOut, newCheckOut) });
+  return { checkOut: newCheckOut, nights: [...booking.nights, ...added] };
+}
+
+/**
+ * The nights from `fromDay` on move to another room and are priced from it. Nights already spent keep their room and price.
+ */
+export function moveRoom(booking: Pick<BookingData, "checkIn" | "checkOut" | "nights">, fromDay: Day, ctx: PricingContext): Pick<BookingData, "nights"> {
+  if (fromDay < booking.checkIn || fromDay >= booking.checkOut) throw new RangeError("Choose a night of the stay.");
+  const kept = booking.nights.filter((n) => n.date < fromDay);
+  const moved = buildNightsFor({ ...ctx, dates: booking.nights.filter((n) => n.date >= fromDay).map((n) => n.date) });
+  return { nights: [...kept, ...moved] };
+}
+
+/**
+ * What the guest owes for the booking. A cancelled booking or a no-show is only worth what staff chose to keep as a
+ * charge; its nights no longer count.
+ */
+export function totalsOf(b: Pick<BookingData, "status" | "nights" | "charges">): NightTotals {
+  return bookingTotals(holdsRoom(b.status) ? b.nights : [], b.charges ?? []);
+}
+
+/** A no-show can only be marked after the check-in date has passed. */
+export const noShowAllowed = (checkIn: Day, today: Day): boolean => today > checkIn;
+
+/** The change for cancelling, or marking a no-show, with an optional part of the money kept as a charge. */
+export function cancelPatch(
+  booking: Pick<BookingData, "charges" | "nights">, status: "cancelled" | "no_show", reason: string, keepPaise: Paise,
+  newId: () => string = () => crypto.randomUUID(),
+): Pick<BookingData, "status" | "cancelReason" | "charges"> {
+  const charges = [...(booking.charges ?? [])];
+  if (keepPaise > 0) {
+    const n = booking.nights[0]!;
+    charges.push({
+      id: newId(), name: status === "cancelled" ? "Cancellation charge" : "No-show charge", pricePaise: keepPaise,
+      pricesIncludeGst: n.pricesIncludeGst, gstRegistered: n.gstRegistered, gstRateBp: n.gstRateBp,
+    });
+  }
+  return { status, cancelReason: reason.trim(), charges };
+}

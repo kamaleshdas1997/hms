@@ -415,6 +415,8 @@ model Booking {
   checkedOutAt DateTime?      @map("checked_out_at") @db.Timestamptz(6)
   /// Extra charges, such as a late checkout or unused nights, each priced and taxed as saved.
   charges      Json           @default("[]")
+  /// Why the booking was cancelled or marked a no-show.
+  cancelReason String         @default("") @map("cancel_reason")
   checkIn      DateTime       @map("check_in") @db.Date
   checkOut     DateTime       @map("check_out") @db.Date
   createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)

@@ -9,10 +9,10 @@ import { listBrackets } from "./gst";
 import { listRooms } from "./rooms";
 import { registerSyncTable } from "./sync";
 import {
-  bookingSchema, buildNights, canTransition, checkGuests, checkShape, holdsRoom, nightsBetween,
+  bookingSchema, buildNights, canTransition, noShowAllowed, checkGuests, checkShape, holdsRoom, nightsBetween,
   type BookingData, type BookingRecord, type NightRecord,
 } from "@/shared/bookings";
-import type { Day } from "@/shared/offline";
+import { dayOf as hotelDay, type Day } from "@/shared/offline";
 import type { Choice, FieldConflict, SyncChange } from "@/shared/sync";
 
 const dateOf = (value: Day) => new Date(`${value}T00:00:00Z`);
@@ -39,6 +39,7 @@ export function toBooking(row: BookingRow): BookingData {
     checkedInAt: row.checkedInAt?.toISOString() ?? null,
     checkedOutAt: row.checkedOutAt?.toISOString() ?? null,
     charges: row.charges as BookingData["charges"],
+    ...(row.cancelReason ? { cancelReason: row.cancelReason } : {}),
     // The main guest first, then the others in a steady order.
     ...(row.guests.length
       ? { guests: row.guests.map((g) => ({ guestId: g.guestId, main: g.isMain })).sort((a, b) => Number(b.main) - Number(a.main) || a.guestId.localeCompare(b.guestId)) }
@@ -109,7 +110,7 @@ async function assertRoomsExist(db: Db, data: BookingData): Promise<void> {
   if (found !== ids.length) throw new AppError("One of the rooms does not exist in this hotel.");
 }
 
-const FIELDS = ["status", "guestName", "guestPhone", "guestAddress", "checkIn", "checkOut", "nights", "guests", "checkedInAt", "checkedOutAt", "charges"] as const;
+const FIELDS = ["status", "guestName", "guestPhone", "guestAddress", "checkIn", "checkOut", "nights", "guests", "checkedInAt", "checkedOutAt", "charges", "cancelReason"] as const;
 /** The fields people edit, with the guest list in a fixed order so that the same people compare equal. */
 const pick = (data: Record<string, unknown>) =>
   Object.fromEntries(
@@ -201,6 +202,10 @@ export async function saveBooking(
   const problem = checkShape(final);
   if (problem) throw new NeedsAttention(`These dates were changed on another device first. ${problem}`, [{ label: "Dismiss" }]);
   if ("status" in apply && cancelling(String(apply.status)) && !actor.permissions.has("booking.cancel")) throw new ForbiddenError();
+  if ("status" in apply && cancelling(final.status) && !(final.cancelReason ?? "").trim()) throw new AppError("Give a reason.");
+  if ("status" in apply && final.status === "no_show" && !noShowAllowed(final.checkIn, hotelDay(new Date(), hotel.timeZone))) {
+    throw new AppError("A no-show can only be marked after the check-in date.");
+  }
   if ("status" in apply && !canTransition(server.status, final.status)) {
     throw new NeedsAttention(`This booking is already ${server.status.replace("_", " ")}, so it cannot be changed to ${final.status.replace("_", " ")}.`, [{ label: "Dismiss" }]);
   }
@@ -221,6 +226,7 @@ export async function saveBooking(
         ...("checkOut" in apply ? { checkOut: dateOf(final.checkOut) } : {}),
         ...("checkedInAt" in apply ? { checkedInAt: final.checkedInAt ? new Date(final.checkedInAt) : null } : {}),
         ...("checkedOutAt" in apply ? { checkedOutAt: final.checkedOutAt ? new Date(final.checkedOutAt) : null } : {}),
+        ...("cancelReason" in apply ? { cancelReason: final.cancelReason ?? "" } : {}),
         ...("charges" in apply ? { charges: (final.charges ?? []) as never } : {}),
         updatedAt: new Date(),
       },

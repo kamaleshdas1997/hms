@@ -92,23 +92,23 @@ describe("one active booking per room and night", () => {
   it("is freed by a cancellation or a no-show, and taken again when the booking is put back", async () => {
     const room = roomIds[0]!;
     for (const [i, status] of (["cancelled", "no_show"] as const).entries()) {
-      const month = `2028-0${2 + i}`;
+      const month = i === 0 ? "2028-02" : "2026-03"; // a no-show is only marked after the check-in date
       const a = await book(room, `${month}-01`, `${month}-03`);
       await expect(book(room, `${month}-02`, `${month}-04`)).rejects.toThrow("already booked");
-      await withDb({ userId: owner.userId, hotelId: hotel.id }, (db) => saveBooking(db, owner, { ...a, status }, a as never));
+      await withDb({ userId: owner.userId, hotelId: hotel.id }, (db) => saveBooking(db, owner, { ...a, status, cancelReason: "Guest called" }, a as never));
       const b = await book(room, `${month}-01`, `${month}-03`);
       await withDb({ userId: owner.userId, hotelId: hotel.id }, (db) => saveBooking(db, owner, { ...a, status: "booked" }, { ...a, status } as never)).then(
         () => { throw new Error("should be refused"); },
         (error: Error) => expect(error.message).toContain("already booked"),
       );
-      await withDb({ userId: owner.userId, hotelId: hotel.id }, (db) => saveBooking(db, owner, { ...b, status: "cancelled" }, b as never));
+      await withDb({ userId: owner.userId, hotelId: hotel.id }, (db) => saveBooking(db, owner, { ...b, status: "cancelled", cancelReason: "Test" }, b as never));
     }
   });
 
   it("needs the cancel permission to cancel", async () => {
     const a = await book(roomIds[1]!, "2027-09-01", "2027-09-02");
     const clerk = { ...owner, permissions: new Set([...owner.permissions].filter((p) => p !== "booking.cancel")) } as Actor;
-    await expect(withDb({ userId: owner.userId, hotelId: hotel.id }, (db) => saveBooking(db, clerk, { ...a, status: "cancelled" }, a as never))).rejects.toThrow("permission");
+    await expect(withDb({ userId: owner.userId, hotelId: hotel.id }, (db) => saveBooking(db, clerk, { ...a, status: "cancelled", cancelReason: "x" }, a as never))).rejects.toThrow("permission");
   });
 });
 
@@ -176,5 +176,22 @@ describe("two devices booking the same room offline", () => {
     const a = offline(roomIds[1]!, "2028-01-01", "2028-01-03", "Bad");
     expect((await send(deviceA, { ...a, checkOut: "2028-01-05" })).reason).toContain("do not match");
     expect((await send(deviceA, { ...a, id: randomUUID(), nights: a.nights.map((n) => ({ ...n, roomId: randomUUID() })) })).reason).toContain("does not exist");
+  });
+});
+
+describe("extending a stay at the same time as someone else books the room", () => {
+  it("is refused when it reaches the server, with other free rooms offered, and nothing changes", async () => {
+    const mine = await book(roomIds[2]!, "2028-05-01", "2028-05-03");
+    await book(roomIds[2]!, "2028-05-03", "2028-05-05"); // the next guest, booked first on another device
+    const longer: BookingData = { ...mine, checkOut: "2028-05-04", nights: [...mine.nights, { ...mine.nights[0]!, date: "2028-05-03" }] };
+    const batch: SyncBatch = {
+      ...deviceA, hotelId: hotel.id, sentAt: new Date().toISOString(),
+      changes: [{ id: randomUUID(), table: "bookings", recordId: mine.id, op: "put", record: longer as never, base: mine as never, deviceTime: new Date().toISOString() }],
+    };
+    const result = (await applyChanges(owner, batch)).results[0]!;
+    expect(result.status).toBe("rejected");
+    expect(result.reason).toContain("already booked on 2028-05-03");
+    expect(result.choices!.some((c) => c.label.startsWith("Move to room"))).toBe(true);
+    expect((await listBookings(owner)).find((b) => b.id === mine.id)!.checkOut).toBe("2028-05-03");
   });
 });

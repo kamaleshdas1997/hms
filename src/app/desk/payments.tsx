@@ -4,7 +4,7 @@ import { useState } from "react";
 import { newId } from "@/local/ids";
 import { Store } from "@/local/store";
 import { localDb } from "@/local/vault";
-import { bookingTotals, type BookingRecord } from "@/shared/bookings";
+import { totalsOf, type BookingRecord } from "@/shared/bookings";
 import { parseRupees, rupees } from "@/shared/money";
 import { balance, canReverse, METHODS, METHOD_LABEL, STATUS_LABEL, type Method, type PaymentData, type PaymentRecord } from "@/shared/payments";
 
@@ -16,7 +16,7 @@ export function PaymentsPanel({ booking, payments, canRecord, canRefund, today }
   booking: BookingRecord; payments: PaymentRecord[]; canRecord: boolean; canRefund: boolean; today: string;
 }) {
   const entries = payments.filter((p) => p.bookingId === booking.id).sort((a, b) => (a.createdAt ?? a.updatedAt).localeCompare(b.createdAt ?? b.updatedAt));
-  const total = bookingTotals(booking.nights).totalPaise;
+  const total = totalsOf(booking).totalPaise;
   const bal = balance(total, entries);
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<Method>("cash");

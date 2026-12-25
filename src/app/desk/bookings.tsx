@@ -5,13 +5,14 @@ import { useLive } from "@/local/use-live";
 import { localDb } from "@/local/vault";
 import { Store } from "@/local/store";
 import {
-  addDays, bookingTotals, buildNights, buildNightsFor, checkShape, freeRooms, nightsBetween,
+  addDays, bookingTotals, totalsOf, buildNights, buildNightsFor, checkShape, freeRooms, nightsBetween,
   reshapeNights, searchBookings, singleRoomId, type BookingRecord,
 } from "@/shared/bookings";
 import { newId } from "@/local/ids";
 import { queueIdPhoto, shrinkPhoto } from "@/local/id-photo";
 import { CONSENT_NOTICE, MAX_PHOTOS_PER_GUEST } from "@/shared/id-photos";
 import { PaymentsPanel } from "./payments";
+import { CancelPanel, StayChanges } from "./stay-changes";
 import { balance, STATUS_LABEL, type PaymentRecord } from "@/shared/payments";
 import { findGuests, type GuestRecord } from "@/shared/bookings";
 import { METHODS, METHOD_LABEL, type Method } from "@/shared/payments";
@@ -88,7 +89,7 @@ function BookingList({ data, canEdit, go }: { data: Data; canEdit: boolean; go: 
                 <div>
                   <strong>{b.guestName}</strong>
                   <span>Room {roomNumbers} · {formatDay(b.checkIn)} to {formatDay(b.checkOut)} · {b.nights.length} {b.nights.length === 1 ? "night" : "nights"}</span>
-                  <span>{STATUS[b.status]} · {rupees(bookingTotals(b.nights).totalPaise)} · {STATUS_LABEL[balance(bookingTotals(b.nights).totalPaise, data.payments.filter((p) => p.bookingId === b.id)).status].split(" (")[0]}{data.waiting.has(b.id) && " · Not confirmed yet"}</span>
+                  <span>{STATUS[b.status]} · {rupees(totalsOf(b).totalPaise)} · {STATUS_LABEL[balance(totalsOf(b).totalPaise, data.payments.filter((p) => p.bookingId === b.id)).status].split(" (")[0]}{data.waiting.has(b.id) && " · Not confirmed yet"}</span>
                 </div>
                 {canEdit && <button type="button" className="secondary" onClick={() => go(`booking/edit/${b.id}`)}>Open {b.guestName}</button>}
               </li>
@@ -337,6 +338,8 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
       <button type="submit" disabled={saving}>{existing ? "Save changes" : "Save booking"}</button>{" "}
       <button type="button" className="secondary" onClick={done}>Cancel</button>
     </form>
+    {existing && <StayChanges booking={existing} data={data} />}
+    {existing && <CancelPanel booking={existing} data={data} today={today} />}
     {existing && (
       <PaymentsPanel booking={existing} payments={data.payments} canRecord={data.permissions.includes("payment.record")} canRefund={data.permissions.includes("payment.refund")} today={today} />
     )}
