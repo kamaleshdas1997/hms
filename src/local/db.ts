@@ -1,13 +1,28 @@
 import Dexie, { type EntityTable } from "dexie";
 import type { Booking, Room } from "@/shared/offline";
+import { newId } from "./ids";
 
 export interface OutboxEntry {
   seq?: number;
+  /** Made on the device when the change is saved. The server uses it to ignore a repeat. */
+  changeId: string;
   table: string;
   recordId: string;
   op: "put" | "delete";
   record?: unknown;
   createdAt: string;
+}
+/** A change the server refused. It stays here, shown to the person, until they dismiss it. */
+export interface RefusedChange {
+  id?: number;
+  changeId: string;
+  table: string;
+  recordId: string;
+  op: "put" | "delete";
+  record?: unknown;
+  reason: string;
+  madeAt: string;
+  refusedAt: string;
 }
 export interface Meta {
   key: string;
@@ -29,6 +44,7 @@ export class LocalDb extends Dexie {
   gstBrackets!: EntityTable<Room, "id">;
   outbox!: EntityTable<OutboxEntry, "seq">;
   meta!: EntityTable<Meta, "key">;
+  refused!: EntityTable<RefusedChange, "id">;
 
   constructor(name = "hms-local") {
     super(name);
@@ -40,6 +56,14 @@ export class LocalDb extends Dexie {
       outbox: "++seq, table, recordId",
       meta: "key",
     });
+    // 2: changes carry an id for the server, and refused changes are kept for the person.
+    this.version(2)
+      .stores({ outbox: "++seq, &changeId, table, recordId", refused: "++id, &changeId" })
+      .upgrade((tx) =>
+        tx.table("outbox").toCollection().modify((entry: Partial<OutboxEntry>) => {
+          entry.changeId ??= newId();
+        }),
+      );
   }
 }
 

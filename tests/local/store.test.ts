@@ -121,26 +121,48 @@ describe("the shared data layer", () => {
 });
 
 describe("updating the local database", () => {
-  it("keeps waiting changes and data when a new version adds an index", async () => {
+  it("keeps data and waiting changes through the upgrade to version 2, giving each an id", async () => {
     const name = `upgrade-${++n}`;
-    const v1 = new LocalDb(name);
-    const old = new Store(v1, () => NOW);
-    await old.applySnapshot(snapshot());
-    const saved = await old.save("rooms", { number: "5" });
+    // The database as the first release left it: version 1, with a change waiting.
+    const v1 = new Dexie(name);
+    v1.version(1).stores({
+      rooms: "id", bookings: "id, checkIn, checkOut", prices: "id", gstBrackets: "id",
+      outbox: "++seq, table, recordId", meta: "key",
+    });
+    await v1.table("rooms").put({ id: "r1", hotelId: "h1", updatedAt: "x", number: "5" });
+    await v1.table("outbox").bulkAdd([
+      { table: "rooms", recordId: "r1", op: "put", record: { id: "r1" }, createdAt: "a" },
+      { table: "rooms", recordId: "r2", op: "delete", createdAt: "b" },
+    ]);
     v1.close();
 
-    // What a later release does: the same stores plus a change, as a higher version.
+    const v2 = new LocalDb(name);
+    const waiting = await v2.outbox.orderBy("seq").toArray();
+    expect(waiting.map((w) => w.recordId)).toEqual(["r1", "r2"]); // order kept
+    expect(new Set(waiting.map((w) => w.changeId)).size).toBe(2);
+    expect(waiting.every((w) => /^[0-9a-f-]{36}$/.test(w.changeId))).toBe(true);
+    expect(await v2.rooms.get("r1")).toMatchObject({ number: "5" });
+    expect(await v2.refused.count()).toBe(0);
+  });
+
+  it("keeps waiting changes when a later version adds an index", async () => {
+    const name = `upgrade-${++n}`;
+    const first = new LocalDb(name);
+    const old = new Store(first, () => NOW);
+    await old.applySnapshot(snapshot());
+    const saved = await old.save("rooms", { number: "5" });
+    first.close();
+
     class Next extends LocalDb {
       constructor() {
         super(name);
-        this.version(2).stores({ rooms: "id, number" }).upgrade((tx) => tx.table("rooms").toCollection().modify({ upgraded: true }));
+        this.version(3).stores({ rooms: "id, number" }).upgrade((tx) => tx.table("rooms").toCollection().modify({ upgraded: true }));
       }
     }
-    const v2 = new Next();
-    expect(await v2.outbox.toArray()).toMatchObject([{ recordId: saved.id, op: "put" }]);
-    expect(await v2.rooms.get(saved.id)).toMatchObject({ number: "5", upgraded: true });
-    expect(await v2.rooms.where("number").equals("5").count()).toBe(1);
-    expect(await Dexie.exists(name)).toBe(true);
+    const next = new Next();
+    expect(await next.outbox.toArray()).toMatchObject([{ recordId: saved.id, op: "put" }]);
+    expect(await next.rooms.get(saved.id)).toMatchObject({ number: "5", upgraded: true });
+    expect(await next.rooms.where("number").equals("5").count()).toBe(1);
   });
 });
 

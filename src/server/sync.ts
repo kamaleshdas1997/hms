@@ -1,0 +1,114 @@
+import { assertReady, requirePermission, scopeOf, type Actor } from "./auth";
+import { recordAudit } from "./audit";
+import { withDb, type Db } from "./db";
+import { AppError, ForbiddenError } from "./errors";
+import type { Permission } from "@/shared/permissions";
+import { CLOCK_WARNING_SECONDS, type SyncBatch, type SyncChange, type SyncReply, type SyncResult } from "@/shared/sync";
+
+/**
+ * How the server takes in a change for one kind of record. Every task that adds a table
+ * a device can change registers one here (see docs/sync-rules.md). The handler runs inside
+ * the transaction that records the change, as the person who made it. It checks the
+ * business rules again, because the device's copy cannot be trusted, and throws an
+ * AppError to refuse the change with a reason the person can read.
+ */
+export interface SyncHandler {
+  permission: Permission;
+  apply(db: Db, actor: Actor, change: SyncChange): Promise<void>;
+}
+
+const handlers = new Map<string, SyncHandler>();
+
+export function registerSyncTable(table: string, handler: SyncHandler): void {
+  handlers.set(table, handler);
+}
+
+interface Context {
+  actor: Actor;
+  hotelId: string;
+  batch: SyncBatch;
+  receivedAt: Date;
+  skew: number;
+}
+
+/** Takes in a device's waiting changes, in order. Safe to send again: seen ids do nothing. */
+export async function applyChanges(actor: Actor, batch: SyncBatch, now = new Date()): Promise<SyncReply> {
+  assertReady(actor);
+  const hotel = actor.hotel;
+  if (!hotel) throw new AppError("Choose a hotel first.");
+  if (hotel.id !== batch.hotelId) {
+    throw new AppError("This device holds another hotel's data. Switch hotel, then try again.");
+  }
+  const skew = Math.round((now.getTime() - new Date(batch.sentAt).getTime()) / 1000);
+  const context: Context = { actor, hotelId: hotel.id, batch, receivedAt: now, skew };
+  const results: SyncResult[] = [];
+  for (const change of batch.changes) results.push(await applyOne(context, change));
+  return { results, serverTime: now.toISOString(), clockSkewSeconds: skew };
+}
+
+async function applyOne(context: Context, change: SyncChange): Promise<SyncResult> {
+  const scope = scopeOf(context.actor);
+  try {
+    return await withDb(scope, (db) => record(db, context, change, true));
+  } catch (error) {
+    // A refused change is saved on its own, so the work it began is rolled back.
+    if (!(error instanceof AppError)) throw error;
+    const reason = error.message;
+    return withDb(scope, (db) => record(db, context, change, false, reason));
+  }
+}
+
+async function record(db: Db, context: Context, change: SyncChange, apply: boolean, reason?: string): Promise<SyncResult> {
+  const { actor, hotelId, batch } = context;
+  // One at a time per change id, so a double send cannot apply twice.
+  await db.$executeRaw`select pg_advisory_xact_lock(hashtextextended(${change.id}, 0))`;
+  const seen = await db.syncChange.findUnique({ where: { id: change.id } });
+  if (seen) {
+    if (seen.hotelId !== hotelId || seen.userId !== actor.userId) throw new ForbiddenError();
+    return { id: change.id, status: seen.status as SyncResult["status"], reason: seen.reason ?? undefined };
+  }
+  if (apply) {
+    const handler = handlers.get(change.table);
+    if (!handler) throw new AppError(`This app cannot sync ${change.table} changes.`);
+    // Checked again now: permissions may have changed since the device last connected.
+    requirePermission(actor, handler.permission);
+    await handler.apply(db, actor, change);
+  }
+  const status = apply ? "applied" : "rejected";
+  const saved = await db.syncChange.createMany({
+    skipDuplicates: true, // an id another hotel already used is skipped, never shown
+    data: {
+      id: change.id,
+      hotelId,
+      userId: actor.userId,
+      deviceId: batch.deviceId,
+      tableName: change.table,
+      recordId: change.recordId,
+      op: change.op,
+      payload: change.record as never,
+      deviceTime: change.deviceTime,
+      sentAt: batch.sentAt,
+      receivedAt: context.receivedAt,
+      status,
+      reason,
+    },
+  });
+  if (saved.count !== 1) throw new ForbiddenError();
+  await recordAudit(db, {
+    actorId: actor.userId,
+    hotelId,
+    action: `sync.${status}`,
+    entityType: change.table,
+    entityId: change.recordId,
+    after: {
+      changeId: change.id,
+      op: change.op,
+      deviceId: batch.deviceId,
+      deviceTime: change.deviceTime,
+      receivedAt: context.receivedAt.toISOString(),
+      clockWrong: Math.abs(context.skew) > CLOCK_WARNING_SECONDS,
+      ...(reason ? { reason } : {}),
+    },
+  });
+  return { id: change.id, status, reason };
+}

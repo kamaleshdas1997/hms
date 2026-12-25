@@ -61,14 +61,16 @@ describe("super user area", () => {
 
   it("creates nothing when one part fails", async () => {
     const taken = (await hotel.owner()).email;
-    const before = await admin.query("select count(*) from hotels");
+    // Only the hotels this test could add: other test files create hotels at the same time.
+    const count = () => admin.query("select count(*) from hotels where name in ($1, 'X')", [input().hotelName]);
+    const before = await count();
     const owner = { kind: "new" as const, name: "Copy", email: taken };
     await expect(onboardHotel(superUser, { ...input(), owner })).rejects.toThrow("already has an account");
     const email = newEmail();
     await expect(
       onboardHotel(superUser, { hotelName: "X", planCode: "gold", owner: { kind: "new", name: "X", email } }),
     ).rejects.toThrow("Choose a plan");
-    expect((await admin.query("select count(*) from hotels")).rows).toEqual(before.rows);
+    expect((await count()).rows).toEqual(before.rows);
     expect((await admin.query("select 1 from users where email = $1", [email])).rowCount).toBe(0);
     // The login in Supabase is gone too, so the same email works the next time.
     const retry = { ...input(), owner: { kind: "new" as const, name: "X", email } };

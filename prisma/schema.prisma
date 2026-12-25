@@ -76,6 +76,7 @@ model User {
   memberships        HotelMember[]
   sessions           Session[]
   auditEntries       AuditEntry[]
+  syncChanges        SyncChange[]
 
   @@map("users")
   @@schema("hms")
@@ -93,6 +94,7 @@ model Hotel {
   subscription    Subscription?
   sessions        Session[]
   auditEntries    AuditEntry[]
+  syncChanges     SyncChange[]
 
   @@map("hotels")
   @@schema("hms")
@@ -174,6 +176,34 @@ model AuditEntry {
 
   @@index([hotelId, createdAt])
   @@map("audit_log")
+  @@schema("hms")
+}
+
+/// One change sent by a device. The id is made on the device, so sending it twice does
+/// nothing the second time. Rows are never changed or deleted: this is also the record of
+/// when the device made the change and when the server received it.
+model SyncChange {
+  id         String   @id @db.Uuid
+  hotelId    String   @map("hotel_id") @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  deviceId   String   @map("device_id") @db.Uuid
+  tableName  String   @map("table_name")
+  recordId   String   @map("record_id")
+  op         String
+  payload    Json?
+  /// The device's own clock when the change was made. It can be wrong: never used to order changes.
+  deviceTime DateTime @map("device_time") @db.Timestamptz(6)
+  /// The device's clock when it sent the batch. Compared with receivedAt to spot a wrong clock.
+  sentAt     DateTime @map("sent_at") @db.Timestamptz(6)
+  receivedAt DateTime @default(now()) @map("received_at") @db.Timestamptz(6)
+  /// "applied" or "rejected".
+  status     String
+  reason     String?
+  hotel      Hotel    @relation(fields: [hotelId], references: [id])
+  user       User     @relation(fields: [userId], references: [id])
+
+  @@index([hotelId, receivedAt])
+  @@map("sync_changes")
   @@schema("hms")
 }
 

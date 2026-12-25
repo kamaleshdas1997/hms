@@ -63,4 +63,30 @@ test("the front desk opens without the internet, also after a restart", async ({
   expect(cachedText).not.toContain(hotelName);
   expect(await page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name))).toContain("hms-local");
   await context.setOffline(false);
+
+  // A change made offline reaches the server when the internet is back. The server refuses
+  // rooms for now (no room rules yet), so the person sees it, with the reason.
+  await page.goto("/hotel");
+  await expect(page.getByTestId("sync-connection")).toHaveText("Online");
+  await page.evaluate(
+    () =>
+      new Promise((done) => {
+        const open = indexedDB.open("hms-local");
+        open.onsuccess = () => {
+          const tx = open.result.transaction("outbox", "readwrite");
+          tx.objectStore("outbox").add({
+            changeId: crypto.randomUUID(), table: "rooms", recordId: crypto.randomUUID(),
+            op: "put", record: { number: "9" }, createdAt: new Date().toISOString(),
+          });
+          tx.oncomplete = () => { open.result.close(); done(null); };
+        };
+      }),
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event("focus"))); // coming back to the screen
+  await expect(page.getByTestId("sync-waiting")).toHaveText("0 waiting");
+  await page.getByRole("link", { name: "1 refused" }).click();
+  const attention = page.getByRole("region", { name: "Needs attention" });
+  await expect(attention).toContainText("This app cannot sync rooms changes.");
+  await attention.getByRole("button", { name: "Dismiss" }).click();
+  await expect(attention).toHaveCount(0);
 });

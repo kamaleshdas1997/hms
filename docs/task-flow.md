@@ -16,7 +16,7 @@ Complete the tasks from top to bottom. A task can start once every task after "n
 - [x] [#7](https://github.com/kamaleshdas1997/hms/issues/7) Build the permission catalog and server checks (needs #3, #6)
 - [x] [#8](https://github.com/kamaleshdas1997/hms/issues/8) Build the responsive React app layout, installable as a PWA (needs #3, #7)
 - [x] [#9](https://github.com/kamaleshdas1997/hms/issues/9) Open and run the app offline from data on the device (needs #7, #8)
-- [ ] [#10](https://github.com/kamaleshdas1997/hms/issues/10) Sync changes when the internet returns (needs #9, #6)
+- [x] [#10](https://github.com/kamaleshdas1997/hms/issues/10) Sync changes when the internet returns (needs #9, #6)
 - [ ] [#11](https://github.com/kamaleshdas1997/hms/issues/11) Handle conflicts between devices (needs #10)
 - [ ] [#12](https://github.com/kamaleshdas1997/hms/issues/12) Secure offline access on each device (needs #5, #10)
 - [x] [#13](https://github.com/kamaleshdas1997/hms/issues/13) Let the super user onboard a hotel (needs #4, #7, #8)

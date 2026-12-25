@@ -1,0 +1,98 @@
+import type { LocalDb, OutboxEntry } from "./db";
+import { newId } from "./ids";
+import { MAX_BATCH, type SyncReply } from "@/shared/sync";
+
+export type SyncOutcome =
+  | { kind: "nothing" } // no hotel on this device yet
+  | { kind: "done"; sent: number }
+  | { kind: "offline" } // the internet did not answer: try again later
+  | { kind: "login" } // the server wants a login again: the changes stay
+  | { kind: "failed"; message: string }; // the server answered with a problem: try again later
+
+export interface SyncDeps {
+  db: LocalDb;
+  fetch?: typeof fetch;
+  now?: () => Date;
+}
+
+/** This device's id, made once. The server records which device sent each change. */
+export async function deviceId(db: LocalDb): Promise<string> {
+  const saved = await db.meta.get("deviceId");
+  if (saved) return saved.value as string;
+  const id = newId();
+  await db.meta.put({ key: "deviceId", value: id });
+  return id;
+}
+
+const toChange = (entry: OutboxEntry) => ({
+  id: entry.changeId,
+  table: entry.table,
+  recordId: entry.recordId,
+  op: entry.op,
+  ...(entry.record ? { record: entry.record } : {}),
+  deviceTime: entry.createdAt,
+});
+
+/**
+ * Sends the waiting changes in the order they were made, a batch at a time. A change leaves
+ * the queue only when the server has answered for it: applied, or refused (then it moves to
+ * `refused` for the person to see). A lost connection, a closed app or a failed send leaves
+ * the queue as it was, and sending again is safe because the server ignores ids it has seen.
+ */
+export async function syncNow({ db, fetch: send = fetch, now = () => new Date() }: SyncDeps): Promise<SyncOutcome> {
+  const hotel = (await db.meta.get("hotel"))?.value as { id: string } | undefined;
+  if (!hotel) return { kind: "nothing" };
+  const device = await deviceId(db);
+  let sent = 0;
+
+  for (;;) {
+    const entries = await db.outbox.orderBy("seq").limit(MAX_BATCH).toArray();
+    if (!entries.length) break;
+    let reply: Response;
+    try {
+      reply = await send("/api/offline/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ deviceId: device, hotelId: hotel.id, sentAt: now().toISOString(), changes: entries.map(toChange) }),
+      });
+    } catch {
+      return { kind: "offline" };
+    }
+    if (reply.status === 401) return { kind: "login" };
+    if (!reply.ok) {
+      const message = ((await reply.json().catch(() => null)) as { error?: string } | null)?.error ?? "The server could not take the changes.";
+      await db.meta.put({ key: "syncError", value: message });
+      return { kind: "failed", message };
+    }
+    const body = (await reply.json()) as SyncReply;
+    const byId = new Map(entries.map((e) => [e.changeId, e]));
+    let answered = 0;
+    await db.transaction("rw", db.outbox, db.refused, db.meta, async () => {
+      for (const result of body.results) {
+        const entry = byId.get(result.id);
+        if (!entry) continue;
+        answered++;
+        if (result.status === "rejected") {
+          await db.refused.put({
+            changeId: entry.changeId, table: entry.table, recordId: entry.recordId, op: entry.op,
+            record: entry.record, reason: result.reason ?? "The server refused this change.",
+            madeAt: entry.createdAt, refusedAt: now().toISOString(),
+          });
+        }
+        await db.outbox.where("changeId").equals(entry.changeId).delete();
+      }
+      await db.meta.bulkPut([
+        { key: "lastSyncAt", value: now().toISOString() },
+        { key: "clockSkewSeconds", value: body.clockSkewSeconds },
+        { key: "syncError", value: null },
+      ]);
+    });
+    sent += answered;
+    if (!answered) return { kind: "failed", message: "The server did not answer for these changes." };
+  }
+  await db.meta.bulkPut([
+    { key: "lastSyncAt", value: now().toISOString() },
+    { key: "syncError", value: null },
+  ]);
+  return { kind: "done", sent };
+}

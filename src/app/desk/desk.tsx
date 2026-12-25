@@ -4,30 +4,28 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { localDb } from "@/local/db";
 import { refreshLocalData } from "@/local/prime";
+import { RefusedList } from "@/local/refused-list";
+import { useSyncView } from "@/local/sync-status";
 import { Store } from "@/local/store";
 import { checkStorage, storageMessage, type StorageState } from "@/local/storage";
 import { ONLINE_ONLY, type Snapshot } from "@/shared/offline";
+import { CLOCK_WARNING_SECONDS } from "@/shared/sync";
 
 interface View {
   hotel: Snapshot["hotel"];
   user: Snapshot["user"];
   rooms: number;
   bookings: number;
-  waiting: number;
   syncedAt: string;
 }
 
 export function Desk() {
   const [view, setView] = useState<View | null | undefined>(undefined);
-  const [online, setOnline] = useState(true);
+  const { view: sync, online } = useSyncView();
   const [storage, setStorage] = useState<StorageState>({ kind: "unknown" });
 
   useEffect(() => {
     const store = new Store(localDb());
-    const update = () => setOnline(navigator.onLine);
-    update();
-    window.addEventListener("online", update);
-    window.addEventListener("offline", update);
     (async () => {
       // Opened before the first download finished, or for the first time: fetch it now.
       if ((await store.meta("hotel")) === undefined) await refreshLocalData();
@@ -37,18 +35,10 @@ export function Desk() {
         store.meta<string>("syncedAt"),
       ]);
       if (!hotel || !user || !syncedAt) return setView(null);
-      const [rooms, bookings, waiting] = await Promise.all([
-        localDb().rooms.count(),
-        localDb().bookings.count(),
-        store.pendingCount(),
-      ]);
-      setView({ hotel, user, rooms, bookings, waiting, syncedAt });
+      const [rooms, bookings] = await Promise.all([localDb().rooms.count(), localDb().bookings.count()]);
+      setView({ hotel, user, rooms, bookings, syncedAt });
       setStorage(await checkStorage());
     })().catch(() => setView(null));
-    return () => {
-      window.removeEventListener("online", update);
-      window.removeEventListener("offline", update);
-    };
   }, []);
 
   if (view === undefined) return <main><p>Opening…</p></main>;
@@ -69,10 +59,18 @@ export function Desk() {
         {online ? "Online. Changes are sent to the server." : "Offline. Changes are saved on this device and sent when the internet returns."}
       </p>
       {warning && <p className="notice" role="alert">{warning}</p>}
+      {sync && Math.abs(sync.clockSkewSeconds) > CLOCK_WARNING_SECONDS && (
+        <p className="notice" role="alert">
+          This device&apos;s clock is {Math.round(Math.abs(sync.clockSkewSeconds) / 60)} minutes {sync.clockSkewSeconds > 0 ? "behind" : "ahead of"} the server&apos;s.
+          The times of changes made here are marked as unreliable. Please correct the date and time.
+        </p>
+      )}
+      {sync?.error && <p className="notice" role="alert">Sync problem: {sync.error}</p>}
+      <RefusedList />
       <ul>
         <li>{view.rooms} rooms on this device</li>
         <li>{view.bookings} bookings on this device</li>
-        <li data-testid="waiting">{view.waiting} changes waiting to be sent</li>
+        <li data-testid="waiting">{sync?.waiting ?? 0} changes waiting to be sent</li>
         <li>Data from {new Date(view.syncedAt).toLocaleString()}</li>
       </ul>
       <h2>Needs the internet</h2>

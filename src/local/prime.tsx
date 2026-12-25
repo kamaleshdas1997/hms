@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { startSync } from "./runner";
 import { localDb } from "./db";
 import { Store } from "./store";
 import { checkStorage } from "./storage";
@@ -22,15 +23,13 @@ export async function refreshLocalData(): Promise<boolean> {
 }
 
 /**
- * Sits in the logged-in pages. While the device is online it keeps a copy of the hotel's
- * working data and the front desk page, so they open without the internet.
+ * Sits in the logged-in pages. While the app is open it keeps a copy of the hotel's working
+ * data and the front desk page on the device, and sends the device's changes (src/local/runner).
  */
 export function PrimeOfflineData() {
   useEffect(() => {
-    const refresh = () => void refreshLocalData();
-    refresh();
-    window.addEventListener("online", refresh);
-    return () => window.removeEventListener("online", refresh);
+    void refreshLocalData();
+    return startSync();
   }, []);
   return null;
 }

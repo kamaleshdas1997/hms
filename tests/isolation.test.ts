@@ -1,20 +1,28 @@
 import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/auth";
+import { applyChanges, registerSyncTable } from "@/server/sync";
 import { closeDb, withDb } from "@/server/db";
 import { admin, createHotel, createSuperUser, type TestHotel } from "./helpers";
 
 // These tests write SQL with no hotel filter on purpose. The database alone must
 // keep hotels apart when application code forgets to.
 
-const TENANT_TABLES = ["hotel_members", "role_permissions", "subscriptions", "audit_log"];
+const TENANT_TABLES = ["hotel_members", "role_permissions", "subscriptions", "audit_log", "sync_changes"];
 
 let superUser: Actor;
 let a: TestHotel;
 let b: TestHotel;
+registerSyncTable("isolation_test", { permission: "booking.edit", apply: async () => {} });
 beforeAll(async () => {
   superUser = await createSuperUser();
   [a, b] = await Promise.all([createHotel(superUser, "Hotel A"), createHotel(superUser, "Hotel B")]);
+  for (const hotel of [a, b]) {
+    await applyChanges(await hotel.owner(), {
+      deviceId: randomUUID(), hotelId: hotel.id, sentAt: new Date().toISOString(),
+      changes: [{ id: randomUUID(), table: "isolation_test", recordId: "x", op: "put", deviceTime: new Date().toISOString() }],
+    });
+  }
 });
 
 type Rows = Record<string, unknown>[];
@@ -41,7 +49,7 @@ describe("isolation between hotels", () => {
     }
   });
 
-  it.each(["role_permissions", "subscriptions", "audit_log"])(
+  it.each(["role_permissions", "subscriptions", "audit_log", "sync_changes"])(
     "shows nothing of %s when someone from hotel A claims to be in hotel B",
     async (table) => {
       const rows = await read(await a.owner(), b.id, `select * from hms.${table}`);
@@ -73,6 +81,9 @@ describe("isolation between hotels", () => {
       ).rejects.toThrow(denied);
       await expect(
         write(owner, claimed, "insert into hms.audit_log (id, hotel_id, actor_user_id, action, entity_type) values ($1::uuid, $2::uuid, $3::uuid, 'x', 'x')", [randomUUID(), b.id, owner.userId]),
+      ).rejects.toThrow(denied);
+      await expect(
+        write(owner, claimed, "insert into hms.sync_changes (id, hotel_id, user_id, device_id, table_name, record_id, op, device_time, sent_at, status) values ($1::uuid, $2::uuid, $3::uuid, $1::uuid, 'x', 'x', 'put', now(), now(), 'applied')", [randomUUID(), b.id, owner.userId]),
       ).rejects.toThrow(denied);
     }
   });
@@ -116,7 +127,7 @@ describe("rules the database repeats", () => {
   });
 
   it("never lets the app erase records", async () => {
-    for (const table of ["users", "hotels", "hotel_members", "audit_log"]) {
+    for (const table of ["users", "hotels", "hotel_members", "audit_log", "sync_changes"]) {
       await expect(write(superUser, a.id, `delete from hms.${table}`)).rejects.toThrow(/permission denied/);
     }
   });

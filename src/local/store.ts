@@ -30,7 +30,7 @@ export class Store {
     await this.db.transaction("rw", this.db[table], this.db.outbox, async () => {
       await this.db[table].put(record);
       await this.db.outbox.add({
-        table, recordId: record.id, op: "put", record, createdAt: record.updatedAt,
+        changeId: newId(), table, recordId: record.id, op: "put", record, createdAt: record.updatedAt,
       });
     });
     return record;
@@ -39,7 +39,9 @@ export class Store {
   async remove(table: DataTable, id: string): Promise<void> {
     await this.db.transaction("rw", this.db[table], this.db.outbox, async () => {
       await this.db[table].delete(id);
-      await this.db.outbox.add({ table, recordId: id, op: "delete", createdAt: this.clock().toISOString() });
+      await this.db.outbox.add({
+        changeId: newId(), table, recordId: id, op: "delete", createdAt: this.clock().toISOString(),
+      });
     });
   }
 

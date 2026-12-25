@@ -4,12 +4,14 @@ import { endSupportAction, logOutAction, selectHotelAction } from "@/app/actions
 import { menuItems } from "@/shared/menu";
 import { SUSPENDED_MESSAGE, type Actor } from "@/server/auth";
 import { PrimeOfflineData } from "@/local/prime";
+import { SyncStatus } from "@/local/sync-status";
 import { SubmitButton } from "./form";
 
 export function Shell({ actor, children }: { actor: Actor; children: ReactNode }) {
   return (
     <>
       {actor.hotel && actor.hotel.status === "active" && <PrimeOfflineData />}
+      {actor.hotel && actor.hotel.status === "active" && <SyncStatus />}
       <header>
         <strong>{actor.isSuperUser ? "Super user" : (actor.hotel?.name ?? "Hotel management")}</strong>
         {actor.hotels.length > 1 && (
