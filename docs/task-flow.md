@@ -49,7 +49,7 @@ Complete the tasks from top to bottom. A task can start once every task after "n
 - [ ] [#34](https://github.com/kamaleshdas1997/hms/issues/34) Record foreign guests and export Form C (needs #30)
 - [x] [#35](https://github.com/kamaleshdas1997/hms/issues/35) Build the payments ledger and balance (needs #28, #11)
 - [x] [#36](https://github.com/kamaleshdas1997/hms/issues/36) Record refunds (needs #35)
-- [ ] [#37](https://github.com/kamaleshdas1997/hms/issues/37) Build check-in and checkout (needs #28, #35)
+- [x] [#37](https://github.com/kamaleshdas1997/hms/issues/37) Build check-in and checkout (needs #28, #35)
 - [ ] [#38](https://github.com/kamaleshdas1997/hms/issues/38) Extend a stay or change the room (needs #37)
 - [ ] [#39](https://github.com/kamaleshdas1997/hms/issues/39) Cancel a booking or mark a no-show (needs #28, #36)
 - [ ] [#40](https://github.com/kamaleshdas1997/hms/issues/40) Track clean, dirty and under-repair rooms (needs #37, #29)

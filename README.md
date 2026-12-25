@@ -125,6 +125,10 @@ The calendar (`/desk`, then Calendar) shows rooms as rows and days as columns, b
 
 Guests are records of their own (`hms.guests`), kept in the hotel and on every device, so a returning guest can be found by name or phone and reused, in that hotel only. A booking lists its guests (`hms.booking_guests`) with exactly one main guest, who is on the bill; the database enforces the one-main rule. Guests are never erased, so taking one off a booking only removes the link. Adding, changing or removing guests needs the guest permission.
 
+### Check-in and checkout
+
+The Today tab of the front desk lists arrivals, departures and guests staying. Only valid status changes are possible (`canTransition`: booked, checked in, checked out; cancelled and no-show can be put back), the real times are saved (`checkedInAt`, `checkedOutAt`), and each change is in the audit log. Checking out early gives up the unused nights, which frees the room, and staff choose whether the guest pays for the nights stayed or for all the booked nights (the unused nights become charges with the price and GST they had). A late checkout can add a charge and warns if the room is booked for someone arriving that day. Checkout shows the balance and asks for a tick if money is still due. Doing the same step on two devices is applied once.
+
 ### Payments and refunds
 
 Each booking has a ledger (`hms.payments`): payments, refunds and reversals, each with date, amount, method (cash, UPI or card) and who recorded it. The app has insert and select only, so entries cannot be edited or deleted; a mistake is undone by a reversing entry, which can be made once per entry. The balance and the unpaid, partly paid, paid or paid-in-advance status are always worked out from the entries (`balance` in `src/shared/payments.ts`). A payment above what is due asks for a tick and is shown as an advance. Refunds need the refund permission (off for managers by default), a reason, and cannot total more than the money paid; if refunds from two devices together exceed it at sync, the later one is held for the owner to review.

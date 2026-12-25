@@ -24,7 +24,7 @@ const formatDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateStri
 const STATUS: Record<string, string> = { booked: "Booked", checked_in: "Checked in", checked_out: "Checked out", cancelled: "Cancelled", no_show: "No-show" };
 
 /** What the booking screens read, all from the device's own copy. */
-function useDeskData() {
+export function useDeskData() {
   return useLive(async () => {
     const db = localDb();
     const [rooms, bookings, brackets, settings, permissions, hotel, waiting, guests, payments] = await Promise.all([
@@ -59,7 +59,7 @@ export function DeskBookings({ view, go }: { view: string; go: (hash: string) =>
   return <BookingList data={data} canEdit={canEdit} go={go} />;
 }
 
-type Data = NonNullable<ReturnType<typeof useDeskData>>;
+export type Data = NonNullable<ReturnType<typeof useDeskData>>;
 
 function BookingList({ data, canEdit, go }: { data: Data; canEdit: boolean; go: (hash: string) => void }) {
   const [query, setQuery] = useState("");

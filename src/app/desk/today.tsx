@@ -1,0 +1,134 @@
+"use client";
+
+import { useState } from "react";
+import { newId } from "@/local/ids";
+import { Store } from "@/local/store";
+import { localDb } from "@/local/vault";
+import { bookingTotals, checkOutPatch, isEarlyCheckout, todayView, type BookingRecord, type EarlyCharge } from "@/shared/bookings";
+import { parseRupees, rupees } from "@/shared/money";
+import { dayOf } from "@/shared/offline";
+import { balance } from "@/shared/payments";
+import { useDeskData, type Data } from "./bookings";
+
+const hhmm = (now: Date, timeZone: string) =>
+  new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hour12: false }).format(now);
+
+/** Arrivals, departures and guests staying today, with check-in and checkout. Works from the device's own copy. */
+export function DeskToday() {
+  const data = useDeskData();
+  if (!data || !data.hotel) return <p>Opening…</p>;
+  return <TodayBody data={data} />;
+}
+
+function TodayBody({ data }: { data: Data }) {
+  const tz = data.hotel!.timeZone;
+  const today = dayOf(new Date(), tz);
+  const view = todayView(data.bookings, today);
+  const [leaving, setLeaving] = useState<string | null>(null);
+  const canEdit = data.permissions.includes("booking.edit");
+  const rooms = new Map(data.rooms.map((r) => [r.id, r.number]));
+  const roomsOf = (b: BookingRecord) => [...new Set(b.nights.map((n) => rooms.get(n.roomId) ?? "?"))].join(", ");
+
+  async function checkIn(b: BookingRecord) {
+    await new Store(localDb()).save("bookings", { ...b, status: "checked_in", checkedInAt: new Date().toISOString() } as never);
+  }
+  const line = (b: BookingRecord) => (
+    <div>
+      <strong>{b.guestName}</strong>
+      <span>Room {roomsOf(b)} · {b.nights.length} {b.nights.length === 1 ? "night" : "nights"}{data.waiting.has(b.id) && " · Not confirmed yet"}</span>
+    </div>
+  );
+
+  return (
+    <section aria-label="Today">
+      <h2>Today</h2>
+      <h3>Arriving ({view.arrivals.length})</h3>
+      {view.arrivals.length === 0 ? <p>Nobody is due to arrive.</p> : (
+        <ul className="list">
+          {view.arrivals.map((b) => (
+            <li key={b.id}>{line(b)}{canEdit && <button type="button" onClick={() => void checkIn(b)}>Check in {b.guestName}</button>}</li>
+          ))}
+        </ul>
+      )}
+      <h3>Leaving ({view.departures.length})</h3>
+      {view.departures.length === 0 ? <p>Nobody is due to leave.</p> : (
+        <ul className="list">
+          {view.departures.map((b) => (
+            <li key={b.id}>{line(b)}{canEdit && <button type="button" onClick={() => setLeaving(b.id)}>Check out {b.guestName}</button>}</li>
+          ))}
+        </ul>
+      )}
+      <h3>Staying ({view.staying.length})</h3>
+      {view.staying.length === 0 ? <p>Nobody else is staying.</p> : (
+        <ul className="list">
+          {view.staying.map((b) => (
+            <li key={b.id}>{line(b)}{canEdit && <button type="button" className="secondary" onClick={() => setLeaving(b.id)}>Check out {b.guestName} early</button>}</li>
+          ))}
+        </ul>
+      )}
+      {leaving && <CheckOut key={leaving} data={data} booking={data.bookings.find((b) => b.id === leaving)!} today={today} done={() => setLeaving(null)} />}
+    </section>
+  );
+}
+
+function CheckOut({ data, booking, today, done }: { data: Data; booking: BookingRecord; today: string; done: () => void }) {
+  const tz = data.hotel!.timeZone;
+  const early = isEarlyCheckout(booking, today);
+  const [mode, setMode] = useState<EarlyCharge>("nights-stayed");
+  const [late, setLate] = useState("");
+  const [sure, setSure] = useState(false);
+  const [error, setError] = useState("");
+
+  // After the checkout time on the day of leaving, a late checkout charge can be added.
+  const limit = data.rooms.find((r) => r.id === booking.nights[booking.nights.length - 1]?.roomId)?.checkOutTime ?? data.profile?.checkOutTime ?? "11:00";
+  const isLate = today >= booking.checkOut && hhmm(new Date(), tz) > limit;
+  const roomId = booking.nights[booking.nights.length - 1]!.roomId;
+  const nextGuest = data.bookings.some((o) => o.id !== booking.id && o.status !== "cancelled" && o.status !== "no_show" && o.nights.some((n) => n.roomId === roomId && n.date === today));
+
+  const patch = checkOutPatch(booking, today, new Date().toISOString(), mode);
+  const lateAmount = late.trim() === "" ? 0 : parseRupees(late);
+  const lastNight = booking.nights[booking.nights.length - 1]!;
+  const charges = [
+    ...(patch.charges ?? []),
+    ...(lateAmount ? [{ id: newId(), name: "Late checkout", pricePaise: lateAmount, pricesIncludeGst: lastNight.pricesIncludeGst, gstRegistered: lastNight.gstRegistered, gstRateBp: lastNight.gstRateBp }] : []),
+  ];
+  const total = bookingTotals(patch.nights, charges).totalPaise;
+  const bal = balance(total, data.payments.filter((p) => p.bookingId === booking.id));
+
+  async function confirm() {
+    if (lateAmount === null) return setError("Enter the late checkout charge as rupees, or leave it empty.");
+    if (bal.duePaise > 0 && !sure) return setError(`${rupees(bal.duePaise)} is still due. Tick the box to check out anyway.`);
+    await new Store(localDb()).save("bookings", { ...booking, ...patch, charges } as never);
+    done();
+  }
+
+  return (
+    <section aria-label={`Check out ${booking.guestName}`}>
+      <h3>Check out {booking.guestName}</h3>
+      {error && <p className="notice error" role="alert">{error}</p>}
+      {early && (
+        <fieldset className="plain">
+          <legend>This is an early checkout. The unused nights are given up so the room is free again. How is the guest charged?</legend>
+          <label className="switch"><span>Only the nights stayed</span><input type="radio" name="early" checked={mode === "nights-stayed"} onChange={() => setMode("nights-stayed")} /></label>
+          <label className="switch"><span>All the booked nights</span><input type="radio" name="early" checked={mode === "all-nights"} onChange={() => setMode("all-nights")} /></label>
+        </fieldset>
+      )}
+      {isLate && (
+        <div className="field">
+          {nextGuest && <p className="notice warning" role="alert">This room is booked for a guest arriving today.</p>}
+          <label><span>Late checkout charge (₹), if any</span><input value={late} inputMode="decimal" onChange={(e) => setLate(e.target.value)} /></label>
+        </div>
+      )}
+      <table aria-label="Bill so far">
+        <tbody>
+          <tr><th scope="row">Total</th><td>{rupees(total)}</td></tr>
+          <tr><th scope="row">Paid</th><td>{rupees(bal.netPaidPaise)}</td></tr>
+          <tr><th scope="row">{bal.duePaise < 0 ? "Paid in advance" : "Still due"}</th><td><strong>{rupees(Math.abs(bal.duePaise))}</strong></td></tr>
+        </tbody>
+      </table>
+      {bal.duePaise > 0 && <label className="switch"><span>Check out although money is still due</span><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} /></label>}
+      <button type="button" onClick={() => void confirm()}>Confirm checkout</button>{" "}
+      <button type="button" className="secondary" onClick={done}>Not now</button>
+    </section>
+  );
+}

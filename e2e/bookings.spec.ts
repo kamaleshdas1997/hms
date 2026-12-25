@@ -143,8 +143,26 @@ test("a booking is made, found and edited on the front desk without the internet
   const fromCalendar = page.getByRole("form", { name: "New booking" });
   await expect(fromCalendar.getByLabel(/Room \(only/)).not.toHaveValue("");
   await expect(fromCalendar.getByLabel("Check-in date")).toHaveValue(today);
-  await fromCalendar.getByRole("button", { name: "Cancel" }).click();
+  await fromCalendar.getByLabel("Guest name").fill("Walk In");
+  await fromCalendar.getByLabel("Phone").fill("9");
+  await fromCalendar.getByRole("button", { name: "Save booking" }).click();
   await expect(grid).toBeVisible();
+
+  // Today: arrives, checks in, then checks out; money still due must be confirmed first.
+  await page.getByRole("navigation", { name: "Front desk" }).getByRole("button", { name: "Today", exact: true }).click();
+  const todayView = page.getByRole("region", { name: "Today" });
+  await expect(todayView.getByText("Walk In", { exact: true })).toBeVisible();
+  await todayView.getByRole("button", { name: "Check in Walk In" }).click();
+  await expect(todayView.getByRole("heading", { name: "Staying (1)" })).toBeVisible();
+  await todayView.getByRole("button", { name: /Check out Walk In/ }).click();
+  const leaving = page.getByRole("region", { name: "Check out Walk In" });
+  await expect(leaving.getByRole("row", { name: /Still due/ })).toContainText("₹2,000");
+  await leaving.getByRole("button", { name: "Confirm checkout" }).click();
+  await expect(leaving.getByRole("alert")).toContainText("₹2,000 is still due");
+  await leaving.getByLabel("Check out although money is still due").check();
+  await leaving.getByRole("button", { name: "Confirm checkout" }).click();
+  await expect(todayView.getByRole("heading", { name: "Staying (0)" })).toBeVisible();
+  await page.getByRole("button", { name: "Calendar", exact: true }).click();
 
   // Back online, the booking reaches the server and is confirmed.
   await context.setOffline(false);

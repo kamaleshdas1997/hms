@@ -9,7 +9,7 @@ import { listBrackets } from "./gst";
 import { listRooms } from "./rooms";
 import { registerSyncTable } from "./sync";
 import {
-  bookingSchema, buildNights, checkGuests, checkShape, holdsRoom, nightsBetween,
+  bookingSchema, buildNights, canTransition, checkGuests, checkShape, holdsRoom, nightsBetween,
   type BookingData, type BookingRecord, type NightRecord,
 } from "@/shared/bookings";
 import type { Day } from "@/shared/offline";
@@ -36,6 +36,9 @@ export function toBooking(row: BookingRow): BookingData {
         deductions: n.deductions as NightRecord["deductions"],
       }))
       .sort((a, b) => a.date.localeCompare(b.date)),
+    checkedInAt: row.checkedInAt?.toISOString() ?? null,
+    checkedOutAt: row.checkedOutAt?.toISOString() ?? null,
+    charges: row.charges as BookingData["charges"],
     // The main guest first, then the others in a steady order.
     ...(row.guests.length
       ? { guests: row.guests.map((g) => ({ guestId: g.guestId, main: g.isMain })).sort((a, b) => Number(b.main) - Number(a.main) || a.guestId.localeCompare(b.guestId)) }
@@ -106,11 +109,12 @@ async function assertRoomsExist(db: Db, data: BookingData): Promise<void> {
   if (found !== ids.length) throw new AppError("One of the rooms does not exist in this hotel.");
 }
 
-const FIELDS = ["status", "guestName", "guestPhone", "guestAddress", "checkIn", "checkOut", "nights", "guests"] as const;
+const FIELDS = ["status", "guestName", "guestPhone", "guestAddress", "checkIn", "checkOut", "nights", "guests", "checkedInAt", "checkedOutAt", "charges"] as const;
 /** The fields people edit, with the guest list in a fixed order so that the same people compare equal. */
 const pick = (data: Record<string, unknown>) =>
   Object.fromEntries(
-    FIELDS.filter((f) => f in data && data[f] !== undefined).map((f) => [
+    // Nothing recorded yet reads the same whether it is missing, null or an empty list.
+    FIELDS.filter((f) => f in data && data[f] !== undefined && data[f] !== null && !(f === "charges" && Array.isArray(data[f]) && (data[f] as unknown[]).length === 0)).map((f) => [
       f,
       f === "guests" && Array.isArray(data[f]) ? [...(data[f] as { guestId: string }[])].sort((a, b) => a.guestId.localeCompare(b.guestId)) : data[f],
     ]),
@@ -174,6 +178,8 @@ export async function saveBooking(
       data: {
         id: mine.id, hotelId: hotel.id, status: mine.status, guestName: mine.guestName, guestPhone: mine.guestPhone,
         guestAddress: mine.guestAddress, checkIn: dateOf(mine.checkIn), checkOut: dateOf(mine.checkOut),
+        checkedInAt: mine.checkedInAt ? new Date(mine.checkedInAt) : null, checkedOutAt: mine.checkedOutAt ? new Date(mine.checkedOutAt) : null,
+        charges: (mine.charges ?? []) as never,
       },
     });
     if (made.count !== 1) throw new ForbiddenError();
@@ -195,6 +201,9 @@ export async function saveBooking(
   const problem = checkShape(final);
   if (problem) throw new NeedsAttention(`These dates were changed on another device first. ${problem}`, [{ label: "Dismiss" }]);
   if ("status" in apply && cancelling(String(apply.status)) && !actor.permissions.has("booking.cancel")) throw new ForbiddenError();
+  if ("status" in apply && !canTransition(server.status, final.status)) {
+    throw new NeedsAttention(`This booking is already ${server.status.replace("_", " ")}, so it cannot be changed to ${final.status.replace("_", " ")}.`, [{ label: "Dismiss" }]);
+  }
 
   const nightsChanged = "nights" in apply || "checkIn" in apply || "checkOut" in apply;
   if (nightsChanged || ("status" in apply && holdsRoom(final.status) && !holdsRoom(server.status))) await assertRoomsFree(db, final);
@@ -210,6 +219,9 @@ export async function saveBooking(
         ...("guestAddress" in apply ? { guestAddress: final.guestAddress } : {}),
         ...("checkIn" in apply ? { checkIn: dateOf(final.checkIn) } : {}),
         ...("checkOut" in apply ? { checkOut: dateOf(final.checkOut) } : {}),
+        ...("checkedInAt" in apply ? { checkedInAt: final.checkedInAt ? new Date(final.checkedInAt) : null } : {}),
+        ...("checkedOutAt" in apply ? { checkedOutAt: final.checkedOutAt ? new Date(final.checkedOutAt) : null } : {}),
+        ...("charges" in apply ? { charges: (final.charges ?? []) as never } : {}),
         updatedAt: new Date(),
       },
     });

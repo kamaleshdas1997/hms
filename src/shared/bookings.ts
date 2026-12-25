@@ -30,6 +30,17 @@ export const nightSchema = z.object({
 });
 export type NightRecord = z.infer<typeof nightSchema>;
 
+/** An extra on the stay, such as a late checkout or an unused night kept as a charge. Priced and taxed as saved. */
+export const chargeSchema = z.object({
+  id: uuid,
+  name: z.string().trim().min(1).max(80),
+  pricePaise: paise,
+  pricesIncludeGst: z.boolean(),
+  gstRegistered: z.boolean(),
+  gstRateBp: z.number().int().min(0).max(10_000),
+});
+export type ChargeRecord = z.infer<typeof chargeSchema>;
+
 /** What a booking is, on a device and on the wire. The nights carry the room and the saved prices. */
 export const bookingSchema = z.object({
   id: uuid,
@@ -42,6 +53,10 @@ export const bookingSchema = z.object({
   nights: z.array(nightSchema).min(1).max(MAX_STAY_NIGHTS),
   /** The people on the booking. Optional for bookings made before guests were kept as records. */
   guests: z.array(z.object({ guestId: uuid, main: z.boolean() })).min(1).max(20).optional(),
+  /** When the guest really arrived and left, as the device recorded it. */
+  checkedInAt: z.iso.datetime().nullable().optional(),
+  checkedOutAt: z.iso.datetime().nullable().optional(),
+  charges: z.array(chargeSchema).max(50).optional(),
 });
 export type BookingData = z.infer<typeof bookingSchema>;
 
@@ -176,10 +191,12 @@ export function nightTotals(n: NightRecord): NightTotals {
   return { basePaise: b.basePaise, gstPaise: b.gstPaise, cgstPaise: b.cgstPaise, sgstPaise: b.sgstPaise, totalPaise: b.totalPaise, deductionsPaise, netIncomePaise: b.basePaise - deductionsPaise };
 }
 
+const chargeAsNight = (c: ChargeRecord): NightRecord => ({ date: "", roomId: "", listedPricePaise: c.pricePaise, deductions: [], ...c });
+
 /** The whole stay: the sum of its nights, each priced as it was saved. */
-export function bookingTotals(nights: NightRecord[]): NightTotals {
+export function bookingTotals(nights: NightRecord[], charges: ChargeRecord[] = []): NightTotals {
   const sum: NightTotals = { basePaise: 0, gstPaise: 0, cgstPaise: 0, sgstPaise: 0, totalPaise: 0, deductionsPaise: 0, netIncomePaise: 0 };
-  for (const n of nights) {
+  for (const n of [...nights, ...charges.map(chargeAsNight)]) {
     const t = nightTotals(n);
     for (const k of Object.keys(sum) as (keyof NightTotals)[]) sum[k] += t[k];
   }
@@ -324,3 +341,57 @@ export function buildCalendar<R extends Pick<RoomRecord, "id">>(
     return { room, segments };
   });
 }
+
+// ------------------------------------------------------------------------------ check-in and checkout
+
+const NEXT: Record<BookingStatus, BookingStatus[]> = {
+  booked: ["checked_in", "cancelled", "no_show"],
+  checked_in: ["checked_out"],
+  checked_out: [],
+  // A cancellation or no-show can be taken back, which takes the room again if it is still free.
+  cancelled: ["booked"],
+  no_show: ["booked"],
+};
+/** Only these status changes are possible. The same status again is not a change. */
+export const canTransition = (from: BookingStatus, to: BookingStatus): boolean => from === to || NEXT[from].includes(to);
+
+export interface TodayView<B> {
+  arrivals: B[];
+  departures: B[];
+  staying: B[];
+}
+
+/** Who arrives today, who leaves today, and who is in the hotel. */
+export function todayView<B extends Pick<BookingData, "status" | "checkIn" | "checkOut">>(bookings: B[], today: Day): TodayView<B> {
+  return {
+    arrivals: bookings.filter((b) => b.status === "booked" && b.checkIn <= today && b.checkOut > today),
+    departures: bookings.filter((b) => b.status === "checked_in" && b.checkOut <= today),
+    staying: bookings.filter((b) => b.status === "checked_in" && b.checkOut > today),
+  };
+}
+
+export type EarlyCharge = "nights-stayed" | "all-nights";
+
+/**
+ * Checkout on `today`. If the booking was to run longer, the unused nights are given up, which frees the room, and
+ * staff choose whether the guest pays only for the nights stayed or for all the booked nights (each unused night
+ * then becomes a charge with the price and GST it had).
+ */
+export function checkOutPatch(
+  booking: Pick<BookingData, "checkIn" | "checkOut" | "nights" | "charges">, today: Day, nowIso: string, early: EarlyCharge = "nights-stayed",
+  newId: () => string = () => crypto.randomUUID(),
+): Pick<BookingData, "status" | "checkOut" | "nights" | "charges" | "checkedOutAt"> {
+  const leaves = today < booking.checkOut && today > booking.checkIn ? today : today <= booking.checkIn ? addDays(booking.checkIn, 1) : booking.checkOut;
+  const kept = booking.nights.filter((n) => n.date < leaves);
+  const unused = booking.nights.filter((n) => n.date >= leaves);
+  const charges = [...(booking.charges ?? [])];
+  if (leaves < booking.checkOut && early === "all-nights") {
+    for (const n of unused) {
+      charges.push({ id: newId(), name: `Unused night ${n.date}`, pricePaise: n.pricePaise, pricesIncludeGst: n.pricesIncludeGst, gstRegistered: n.gstRegistered, gstRateBp: n.gstRateBp });
+    }
+  }
+  return { status: "checked_out", checkOut: leaves, nights: kept, charges, checkedOutAt: nowIso };
+}
+
+/** A same-day checkout is not early. */
+export const isEarlyCheckout = (booking: Pick<BookingData, "checkOut" | "checkIn">, today: Day): boolean => today < booking.checkOut && today > booking.checkIn;

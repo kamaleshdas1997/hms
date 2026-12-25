@@ -410,6 +410,11 @@ model Booking {
   guestName    String         @map("guest_name")
   guestPhone   String         @map("guest_phone")
   guestAddress String         @default("") @map("guest_address")
+  /// The times the guest really arrived and left, as the device recorded them.
+  checkedInAt  DateTime?      @map("checked_in_at") @db.Timestamptz(6)
+  checkedOutAt DateTime?      @map("checked_out_at") @db.Timestamptz(6)
+  /// Extra charges, such as a late checkout or unused nights, each priced and taxed as saved.
+  charges      Json           @default("[]")
   checkIn      DateTime       @map("check_in") @db.Date
   checkOut     DateTime       @map("check_out") @db.Date
   createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
