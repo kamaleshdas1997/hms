@@ -39,6 +39,9 @@ self.addEventListener("install", (event) => {
       [...html.matchAll(/\\/_next\\/static\\/[^"'\\s)\\\\<>]+/g)].map((match) => match[0]),
     );
     wanted.add("/icons/icon-192.png");
+    // The fonts a bill PDF is drawn with, so that a bill can be printed offline.
+    wanted.add("/fonts/DejaVuSans-subset.ttf");
+    wanted.add("/fonts/DejaVuSans-Bold-subset.ttf");
     const files = await caches.open(FILES);
     await Promise.all([...wanted].map(async (url) => {
       const file = await fetch(url);
@@ -63,7 +66,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/")) {
+  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || url.pathname.startsWith("/fonts/")) {
     // These file names change when their content changes, so a saved copy is always right.
     event.respondWith((async () => {
       const files = await caches.open(FILES);

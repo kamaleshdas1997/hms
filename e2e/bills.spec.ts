@@ -116,6 +116,17 @@ test("a GST bill starts with GST on, and taking it off needs a reason and leaves
   await expect(bill.getByRole("button", { name: "Throw away this draft" })).toHaveCount(0);
   await expect(bill.getByRole("row", { name: /Bill total/ })).toContainText("₹18,880");
 
+  // The PDF is made on the device, offline, and is a real PDF to open, print or download.
+  const print = bill.getByRole("link", { name: "Open to print" });
+  await expect(print).toBeVisible({ timeout: 20_000 });
+  await expect(bill.getByRole("link", { name: "Download PDF" })).toHaveAttribute("download", /^bill-A-\d{4}-000001\.pdf$/);
+  const head = await page.evaluate(async (url) => {
+    const bytes = new Uint8Array(await (await fetch(url)).arrayBuffer());
+    return { start: String.fromCharCode(...bytes.slice(0, 5)), size: bytes.length };
+  }, (await print.getAttribute("href"))!);
+  expect(head.start).toBe("%PDF-");
+  expect(head.size).toBeGreaterThan(5_000);
+
   // Back online, the bill reaches the server, which agrees with its GST and keeps its number.
   await context.setOffline(false);
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));

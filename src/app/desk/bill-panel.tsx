@@ -1,17 +1,53 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { issueBillOnDevice } from "@/local/bill-issue";
 import { newId } from "@/local/ids";
 import { Store } from "@/local/store";
 import { localDb } from "@/local/vault";
-import { billLines, billTotals, chargesGst, GST_DUTY_REMINDER, gstChoiceProblem, rateWarnings, type BillRecord } from "@/shared/bills";
+import { billPdf } from "@/shared/bill-pdf";
+import { billLines, billTotals, chargesGst, GST_DUTY_REMINDER, gstChoiceProblem, rateWarnings, type BillRecord, type BillSnapshot } from "@/shared/bills";
 import { totalsOf, type BookingRecord } from "@/shared/bookings";
 import { rupees } from "@/shared/money";
 import { balance, STATUS_LABEL } from "@/shared/payments";
 import type { Data } from "./bookings";
 
 const percent = (bp: number) => `${bp / 100}%`;
+
+const FONTS = ["/fonts/DejaVuSans-subset.ttf", "/fonts/DejaVuSans-Bold-subset.ttf"];
+
+/** The PDF of an issued bill, made on the device from what the bill said when it was issued. It works offline. */
+function BillPdfLinks({ bill }: { bill: BillSnapshot }) {
+  const [file, setFile] = useState<{ url: string; number: string } | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let made: string | undefined;
+    let current = true;
+    void (async () => {
+      try {
+        const [regular, bold] = await Promise.all(FONTS.map(async (url) => {
+          const reply = await fetch(url);
+          if (!reply.ok) throw new Error("font");
+          return new Uint8Array(await reply.arrayBuffer());
+        }));
+        const pdf = await billPdf(bill, { regular: regular!, bold: bold! });
+        made = URL.createObjectURL(new Blob([pdf as BlobPart], { type: "application/pdf" }));
+        if (current) setFile({ url: made, number: bill.number });
+      } catch {
+        if (current) setFailed(true);
+      }
+    })();
+    return () => { current = false; if (made) URL.revokeObjectURL(made); };
+  }, [bill]);
+  if (failed) return <p className="notice error" role="alert">The PDF could not be made on this device. Open the front desk once with the internet on, then try again.</p>;
+  if (!file || file.number !== bill.number) return <p>Preparing the PDF…</p>;
+  return (
+    <p>
+      <a href={file.url} target="_blank" rel="noopener" className="button">Open to print</a>{" "}
+      <a href={file.url} download={`bill-${bill.number}.pdf`} className="button secondary">Download PDF</a>
+    </p>
+  );
+}
 
 /**
  * The bill of a stay, worked out from the prices, extra charges and GST rates saved on the booking. It is prepared on
@@ -84,6 +120,7 @@ export function BillPanel({ booking, data }: { booking: BookingRecord; data: Dat
       {bill.status === "issued" && (
         <p>Issued {bill.issuedAt ? new Date(bill.issuedAt).toLocaleString("en-IN") : ""}{bill.issuedByName && ` by ${bill.issuedByName}`}. An issued bill is final and cannot be changed; to correct it, cancel it with a credit note.</p>
       )}
+      {bill.status === "issued" && bill.snapshot && <BillPdfLinks bill={bill.snapshot} />}
       {bill.gstCheck === "differs" && (
         <p className="notice warning" role="alert">
           The server worked out the GST for this stay differently{bill.gstDifference ? ` (it expected ${rupees(bill.gstDifference.expected.gstPaise)} GST and ${rupees(bill.gstDifference.expected.totalPaise)} in total; the bill says ${rupees(bill.gstDifference.issued.gstPaise)} and ${rupees(bill.gstDifference.issued.totalPaise)})` : ""}. The bill was not changed. Cancel it with a credit note and issue a corrected bill.

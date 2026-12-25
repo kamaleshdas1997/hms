@@ -76,7 +76,7 @@ test("opens without the internet, and saves no pages or personal data", async ({
   });
   expect(saved).toContain("/offline");
   for (const path of saved) {
-    expect(path, "only files that are the same for everyone").toMatch(/^\/(_next\/static\/|icons\/|offline$|desk$)/);
+    expect(path, "only files that are the same for everyone").toMatch(/^\/(_next\/static\/|icons\/|fonts\/|offline$|desk$)/);
   }
 
   await context.setOffline(true);

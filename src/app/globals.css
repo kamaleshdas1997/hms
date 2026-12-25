@@ -79,7 +79,7 @@ button, .button {
   cursor: pointer;
 }
 button:disabled { opacity: .6; cursor: wait; }
-button.secondary { background: transparent; color: var(--accent); }
+button.secondary, .button.secondary { background: transparent; color: var(--accent); }
 button.danger { background: var(--danger); border-color: var(--danger); }
 :focus-visible { outline: 3px solid #e0a526; outline-offset: 2px; }
 

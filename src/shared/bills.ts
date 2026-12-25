@@ -59,7 +59,7 @@ export interface BillTotalsLine { basePaise: Paise; gstPaise: Paise; cgstPaise: 
 export interface BillSnapshot {
   number: string;
   issuedAt: string;
-  hotel: { name: string; address: string; state: string; gstin: string; gstRegistered: boolean };
+  hotel: { name: string; address: string; state: string; gstin: string; gstRegistered: boolean; timeZone?: string };
   guest: { name: string; phone: string; address: string };
   stay: { checkIn: string; checkOut: string };
   /** Whether GST is charged on this bill. */
@@ -73,7 +73,7 @@ export interface BillSnapshot {
 /** Freezes what the bill says at the moment it is issued. */
 export function buildBillSnapshot(args: {
   number: string; issuedAt: string;
-  hotel: { name: string; address?: string | null; state?: string | null; gstin?: string | null; gstRegistered: boolean };
+  hotel: { name: string; address?: string | null; state?: string | null; gstin?: string | null; gstRegistered: boolean; timeZone?: string };
   booking: Pick<BookingData, "guestName" | "guestPhone" | "guestAddress" | "checkIn" | "checkOut" | "status" | "nights" | "charges">;
   bill: Pick<BillRecord, "gstApplied" | "gstRemovedReason" | "gstRemovedByName" | "gstRemovedAt">;
   roomNumber: (roomId: string) => string;
@@ -83,7 +83,7 @@ export function buildBillSnapshot(args: {
   const t = billTotals(booking, charge);
   return {
     number: args.number, issuedAt: args.issuedAt,
-    hotel: { name: hotel.name, address: hotel.address ?? "", state: hotel.state ?? "", gstin: hotel.gstRegistered ? hotel.gstin ?? "" : "", gstRegistered: hotel.gstRegistered },
+    hotel: { name: hotel.name, address: hotel.address ?? "", state: hotel.state ?? "", gstin: hotel.gstRegistered ? hotel.gstin ?? "" : "", gstRegistered: hotel.gstRegistered, ...(hotel.timeZone ? { timeZone: hotel.timeZone } : {}) },
     guest: { name: booking.guestName, phone: booking.guestPhone, address: booking.guestAddress ?? "" },
     stay: { checkIn: booking.checkIn, checkOut: booking.checkOut },
     gstCharged: charge,

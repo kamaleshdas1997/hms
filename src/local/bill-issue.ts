@@ -53,7 +53,7 @@ export async function issueBillOnDevice(
     const issuedAt = now.toISOString();
     const snapshot = buildBillSnapshot({
       number, issuedAt,
-      hotel: { name: profile?.name ?? "", address: profile?.address, state: profile?.state, gstin: profile?.gstin, gstRegistered: profile?.gstRegistered ?? false },
+      hotel: { name: profile?.name ?? "", address: profile?.address, state: profile?.state, gstin: profile?.gstin, gstRegistered: profile?.gstRegistered ?? false, timeZone: tz },
       booking: args.booking, bill: current, roomNumber: (id) => args.rooms.find((r) => r.id === id)?.number ?? "?",
     });
     const issue = { number, series, fy, seq, issuedAt, snapshot: snapshot as unknown as Record<string, unknown> };
