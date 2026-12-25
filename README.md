@@ -245,6 +245,8 @@ The database steps follow [Prisma's guide to down migrations](https://www.prisma
 
 ## Security
 
+See [docs/launch-readiness.md](docs/launch-readiness.md) for the launch checks and what is still open. Every response carries security headers (`src/shared/security-headers.ts`). Login and password pages are limited to 30 posts a minute per address and `/api` to 300 requests a minute; `RATE_LIMIT_AUTH_PER_MINUTE` and `RATE_LIMIT_API_PER_MINUTE` change them. CI runs `npm run audit:deps`. Logs keep error codes and paths, never guest details.
+
 This repository is public. Never commit secrets, guest details, ID photos or real hotel data.
 
 ### The owner's report screen

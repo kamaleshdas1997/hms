@@ -1,0 +1,30 @@
+// Fails when a dependency has a known high or critical weakness that is not listed below with a reason.
+// Run by CI: `node scripts/check-audit.mjs`. Add to IGNORED only after reading the advisory and checking that the code is not reachable.
+import { execFileSync } from "node:child_process";
+
+const IGNORED = {
+  "GHSA-f763-mv98-7rv9": "mysql2 comes with the Prisma command line tool. This app uses PostgreSQL only and never loads mysql2. Recheck when Prisma is upgraded.",
+  "GHSA-7589-6fvf-x4pw": "effect is used by the Prisma command line tool to read its config file, which we write ourselves. It is not loaded by the running app. Recheck when Prisma is upgraded.",
+};
+
+let report;
+try {
+  report = JSON.parse(execFileSync("npm", ["audit", "--json"], { encoding: "utf8", maxBuffer: 50_000_000 }));
+} catch (error) {
+  // npm audit exits with 1 when it finds something, and still prints the report.
+  report = JSON.parse(error.stdout);
+}
+const found = new Map();
+for (const v of Object.values(report.vulnerabilities ?? {})) {
+  for (const via of v.via) {
+    if (typeof via !== "object" || !["high", "critical"].includes(via.severity)) continue;
+    found.set(via.url.split("/").pop(), `${v.name}: ${via.title} (${via.url})`);
+  }
+}
+const open = [...found].filter(([id]) => !(id in IGNORED));
+for (const [id] of found) if (id in IGNORED) console.log(`Known, not reachable: ${id} ${IGNORED[id]}`);
+if (open.length) {
+  console.error("Unreviewed high or critical weaknesses:\n" + open.map(([, note]) => `- ${note}`).join("\n"));
+  process.exit(1);
+}
+console.log("No unreviewed high or critical weaknesses in dependencies.");

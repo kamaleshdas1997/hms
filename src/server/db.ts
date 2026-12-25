@@ -1,3 +1,4 @@
+import { withoutValues } from "./errors";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type Prisma } from "@/generated/prisma/client";
 import { env } from "./env";
@@ -61,7 +62,9 @@ export async function withDb<T>(scope: DbScope, work: (db: Db) => Promise<T>, op
                               set_config('app.hotel_id', ${scope.hotelId ?? ""}, true),
                               set_config('app.support', ${scope.support ? "on" : ""}, true)`;
     return work(db);
-  }, options?.timeoutMs ? { timeout: options.timeoutMs } : undefined);
+  }, options?.timeoutMs ? { timeout: options.timeoutMs } : undefined).catch((error: unknown) => {
+    throw withoutValues(error);
+  });
 }
 
 export async function closeDb(): Promise<void> {

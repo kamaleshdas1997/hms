@@ -26,6 +26,8 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run build
+      - name: Check dependencies for known weaknesses
+        run: node scripts/check-audit.mjs
 
   tests:
     name: Migrations and tests

@@ -13,6 +13,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "audit:deps": "node scripts/check-audit.mjs",
     "postinstall": "prisma generate",
     "db:app-login": "node --env-file-if-exists=.env --import tsx scripts/app-login.ts",
     "user:create-super": "node --env-file-if-exists=.env --import tsx scripts/create-super-user.ts",

@@ -15,7 +15,8 @@ export default defineConfig({
   webServer: {
     command: `npm run build && npm start -- --port ${PORT}`,
     url: `http://localhost:${PORT}/login`,
-    env: { ...localEnv("hms_e2e"), PHOTO_STORE: "memory" },
+    // All browser tests come from one address, so the limits are lifted for them.
+    env: { ...localEnv("hms_e2e"), PHOTO_STORE: "memory", RATE_LIMIT_AUTH_PER_MINUTE: "100000", RATE_LIMIT_API_PER_MINUTE: "100000" },
     timeout: 180_000,
   },
 });

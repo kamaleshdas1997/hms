@@ -2,12 +2,24 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { LOGIN_COOKIE } from "@/server/cookies";
 import { env } from "@/server/env";
+import { apiLimiter, authLimiter, clientAddress } from "@/server/rate-limit";
 
 /**
  * Renews the Supabase token before a page runs, because pages cannot set cookies.
  * It does not decide who may see what: each page and action does that itself.
  */
+const AUTH_PAGES = ["/login", "/forgot-password", "/reset-password", "/change-password", "/account/security"];
+
 export async function proxy(request: NextRequest) {
+  const path = request.nextUrl.pathname;
+  const limited = path.startsWith("/api/")
+    ? apiLimiter.take(`api:${clientAddress(request.headers)}`)
+    : request.method === "POST" && AUTH_PAGES.includes(path)
+      ? authLimiter.take(`auth:${clientAddress(request.headers)}`)
+      : null;
+  if (limited !== null) {
+    return new NextResponse("Too many requests. Wait a little and try again.", { status: 429, headers: { "Retry-After": String(limited), "Cache-Control": "no-store" } });
+  }
   let response = NextResponse.next({ request });
   const supabase = createServerClient(
     env("NEXT_PUBLIC_SUPABASE_URL"),
