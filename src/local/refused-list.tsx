@@ -2,7 +2,8 @@
 
 import { liveQuery } from "dexie";
 import { useEffect, useState } from "react";
-import { localDb, type RefusedChange } from "./db";
+import type { RefusedChange } from "./db";
+import { localDb } from "./vault";
 import { chooseOption, keepServerValue, sendMyValue } from "./resolve";
 
 const show = (value: unknown) => (typeof value === "string" ? value : JSON.stringify(value));

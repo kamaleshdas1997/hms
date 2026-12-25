@@ -7,10 +7,15 @@ export type SyncOutcome =
   | { kind: "done"; sent: number }
   | { kind: "offline" } // the internet did not answer: try again later
   | { kind: "login" } // the server wants a login again: the changes stay
+  | { kind: "removed" } // the owner removed this device: its data must be cleared
+  | { kind: "unregistered" } // the server does not know this device
+  | { kind: "access-ended"; held: number } // the person lost access: the changes went to the owner, not applied
   | { kind: "failed"; message: string }; // the server answered with a problem: try again later
 
 export interface SyncDeps {
   db: LocalDb;
+  /** This device's id and secret, from the vault. Tests may leave them out. */
+  device?: { id: string; secret: string };
   fetch?: typeof fetch;
   now?: () => Date;
 }
@@ -41,10 +46,11 @@ const toChange = (entry: OutboxEntry) => ({
  * `refused` for the person to see). A lost connection, a closed app or a failed send leaves
  * the queue as it was, and sending again is safe because the server ignores ids it has seen.
  */
-export async function syncNow({ db, fetch: send = fetch, now = () => new Date() }: SyncDeps): Promise<SyncOutcome> {
+export async function syncNow({ db, device: known, fetch: send = fetch, now = () => new Date() }: SyncDeps): Promise<SyncOutcome> {
   const hotel = (await db.meta.get("hotel"))?.value as { id: string } | undefined;
   if (!hotel) return { kind: "nothing" };
-  const device = await deviceId(db);
+  const device = known?.id ?? (await deviceId(db));
+  const deviceSecret = known?.secret ?? "unregistered-device-secret";
   let sent = 0;
 
   for (;;) {
@@ -55,14 +61,17 @@ export async function syncNow({ db, fetch: send = fetch, now = () => new Date() 
       reply = await send("/api/offline/sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ deviceId: device, hotelId: hotel.id, sentAt: now().toISOString(), changes: entries.map(toChange) }),
+        body: JSON.stringify({ deviceId: device, deviceSecret, hotelId: hotel.id, sentAt: now().toISOString(), changes: entries.map(toChange) }),
       });
     } catch {
       return { kind: "offline" };
     }
     if (reply.status === 401) return { kind: "login" };
     if (!reply.ok) {
-      const message = ((await reply.json().catch(() => null)) as { error?: string } | null)?.error ?? "The server could not take the changes.";
+      const problem = (await reply.json().catch(() => null)) as { error?: string; code?: string } | null;
+      if (reply.status === 403 && problem?.code === "device_removed") return { kind: "removed" };
+      if (reply.status === 403 && problem?.code === "device_unknown") return { kind: "unregistered" };
+      const message = problem?.error ?? "The server could not take the changes.";
       await db.meta.put({ key: "syncError", value: message });
       return { kind: "failed", message };
     }
@@ -83,6 +92,8 @@ export async function syncNow({ db, fetch: send = fetch, now = () => new Date() 
             ...common, kind: "refused", reason: result.reason ?? "The server refused this change.",
             ...(result.choices ? { choices: result.choices } : {}),
           });
+        } else if (result.status === "held") {
+          await db.refused.put({ ...common, kind: "held", reason: result.reason ?? "Kept for the owner to review." });
         } else if (result.conflicts?.length) {
           // Applied, except the fields where someone else's value stayed. The person picks.
           await db.refused.put({
@@ -98,6 +109,7 @@ export async function syncNow({ db, fetch: send = fetch, now = () => new Date() 
       ]);
     });
     sent += answered;
+    if (body.accessEnded) return { kind: "access-ended", held: answered };
     if (!answered) return { kind: "failed", message: "The server did not answer for these changes." };
   }
   await db.meta.bulkPut([

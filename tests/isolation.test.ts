@@ -3,12 +3,12 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/auth";
 import { applyChanges, registerSyncTable } from "@/server/sync";
 import { closeDb, withDb } from "@/server/db";
-import { admin, createHotel, createSuperUser, type TestHotel } from "./helpers";
+import { admin, createHotel, createSuperUser, newDevice, type TestHotel } from "./helpers";
 
 // These tests write SQL with no hotel filter on purpose. The database alone must
 // keep hotels apart when application code forgets to.
 
-const TENANT_TABLES = ["hotel_members", "role_permissions", "subscriptions", "audit_log", "sync_changes"];
+const TENANT_TABLES = ["hotel_members", "role_permissions", "subscriptions", "audit_log", "sync_changes", "devices"];
 
 let superUser: Actor;
 let a: TestHotel;
@@ -18,13 +18,17 @@ beforeAll(async () => {
   superUser = await createSuperUser();
   [a, b] = await Promise.all([createHotel(superUser, "Hotel A"), createHotel(superUser, "Hotel B")]);
   for (const hotel of [a, b]) {
+    await newDevice(await hotel.manager());
+    const device = await newDevice(await hotel.owner());
     await applyChanges(await hotel.owner(), {
-      deviceId: randomUUID(), hotelId: hotel.id, sentAt: new Date().toISOString(),
+      ...device, hotelId: hotel.id, sentAt: new Date().toISOString(),
       changes: [{ id: randomUUID(), table: "isolation_test", recordId: "x", op: "put", deviceTime: new Date().toISOString() }],
     });
   }
 });
 
+// The app may not read a device's secret, so "select *" would be refused.
+const columns = (table: string) => (table === "devices" ? "id, hotel_id" : "*");
 type Rows = Record<string, unknown>[];
 const read = (actor: Actor | null, hotelId: string | null, sql: string) =>
   withDb({ userId: actor?.userId, hotelId }, (db) => db.$queryRawUnsafe<Rows>(sql));
@@ -49,10 +53,10 @@ describe("isolation between hotels", () => {
     }
   });
 
-  it.each(["role_permissions", "subscriptions", "audit_log", "sync_changes"])(
+  it.each(["role_permissions", "subscriptions", "audit_log", "sync_changes", "devices"])(
     "shows nothing of %s when someone from hotel A claims to be in hotel B",
     async (table) => {
-      const rows = await read(await a.owner(), b.id, `select * from hms.${table}`);
+      const rows = await read(await a.owner(), b.id, `select ${columns(table)} from hms.${table}`);
       expect(rows).toEqual([]);
     },
   );
@@ -101,7 +105,7 @@ describe("isolation between hotels", () => {
 
   it("shows nothing when no user is set", async () => {
     for (const table of ["hotels", "sessions", ...TENANT_TABLES]) {
-      const rows = await read(null, a.id, `select * from hms.${table}`);
+      const rows = await read(null, a.id, `select ${columns(table)} from hms.${table}`);
       expect(rows).toEqual([]);
     }
   });
@@ -127,7 +131,7 @@ describe("rules the database repeats", () => {
   });
 
   it("never lets the app erase records", async () => {
-    for (const table of ["users", "hotels", "hotel_members", "audit_log", "sync_changes"]) {
+    for (const table of ["users", "hotels", "hotel_members", "audit_log", "sync_changes", "devices"]) {
       await expect(write(superUser, a.id, `delete from hms.${table}`)).rejects.toThrow(/permission denied/);
     }
   });

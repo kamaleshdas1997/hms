@@ -76,7 +76,10 @@ model User {
   memberships        HotelMember[]
   sessions           Session[]
   auditEntries       AuditEntry[]
-  syncChanges        SyncChange[]
+  syncChanges        SyncChange[]  @relation("SyncChangeUser")
+  reviewedChanges    SyncChange[]  @relation("SyncChangeReviewer")
+  devices            Device[]      @relation("DeviceUser")
+  removedDevices     Device[]      @relation("DeviceRemover")
 
   @@map("users")
   @@schema("hms")
@@ -95,6 +98,7 @@ model Hotel {
   sessions        Session[]
   auditEntries    AuditEntry[]
   syncChanges     SyncChange[]
+  devices         Device[]
 
   @@map("hotels")
   @@schema("hms")
@@ -179,36 +183,63 @@ model AuditEntry {
   @@schema("hms")
 }
 
+/// A browser or phone that may work offline for a hotel. Registered at its first online login.
+/// The secret is made on the device and only its hash is kept. It lets a device whose person has
+/// lost access hand over work for the owner to review. It cannot read or change anything.
+model Device {
+  id           String    @id @db.Uuid
+  hotelId      String    @map("hotel_id") @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  name         String
+  secretHash   String    @map("secret_hash")
+  registeredAt DateTime  @default(now()) @map("registered_at") @db.Timestamptz(6)
+  lastSeenAt   DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  removedAt    DateTime? @map("removed_at") @db.Timestamptz(6)
+  removedBy    String?   @map("removed_by") @db.Uuid
+  hotel        Hotel     @relation(fields: [hotelId], references: [id])
+  user         User      @relation("DeviceUser", fields: [userId], references: [id])
+  remover      User?     @relation("DeviceRemover", fields: [removedBy], references: [id])
+
+  @@index([hotelId])
+  @@map("devices")
+  @@schema("hms")
+}
+
 /// One change sent by a device. The id is made on the device, so sending it twice does
 /// nothing the second time. Rows are never changed or deleted: this is also the record of
 /// when the device made the change and when the server received it.
 model SyncChange {
-  id         String   @id @db.Uuid
-  hotelId    String   @map("hotel_id") @db.Uuid
-  userId     String   @map("user_id") @db.Uuid
-  deviceId   String   @map("device_id") @db.Uuid
-  tableName  String   @map("table_name")
-  recordId   String   @map("record_id")
+  id         String    @id @db.Uuid
+  hotelId    String    @map("hotel_id") @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  deviceId   String    @map("device_id") @db.Uuid
+  tableName  String    @map("table_name")
+  recordId   String    @map("record_id")
   op         String
   payload    Json?
   /// The record as the device last knew it from the server: what the change was made from.
   base       Json?
   /// Set when this change is a person's answer to an earlier conflict or refusal.
-  resolves   String?  @db.Uuid
+  resolves   String?   @db.Uuid
   /// Fields where another device had changed the same value: [{ field, serverValue, yourValue }].
   conflicts  Json?
   /// What the person can do about a refused change: [{ label, patch? }].
   choices    Json?
+  /// The owner's decision on a held change: "approved" or "discarded".
+  review     String?
+  reviewedBy String?   @map("reviewed_by") @db.Uuid
+  reviewedAt DateTime? @map("reviewed_at") @db.Timestamptz(6)
   /// The device's own clock when the change was made. It can be wrong: never used to order changes.
-  deviceTime DateTime @map("device_time") @db.Timestamptz(6)
+  deviceTime DateTime  @map("device_time") @db.Timestamptz(6)
   /// The device's clock when it sent the batch. Compared with receivedAt to spot a wrong clock.
-  sentAt     DateTime @map("sent_at") @db.Timestamptz(6)
-  receivedAt DateTime @default(now()) @map("received_at") @db.Timestamptz(6)
-  /// "applied" or "rejected".
+  sentAt     DateTime  @map("sent_at") @db.Timestamptz(6)
+  receivedAt DateTime  @default(now()) @map("received_at") @db.Timestamptz(6)
+  /// "applied", "rejected", or "held" (kept for the owner: the person had lost access).
   status     String
   reason     String?
-  hotel      Hotel    @relation(fields: [hotelId], references: [id])
-  user       User     @relation(fields: [userId], references: [id])
+  hotel      Hotel     @relation(fields: [hotelId], references: [id])
+  user       User      @relation("SyncChangeUser", fields: [userId], references: [id])
+  reviewer   User?     @relation("SyncChangeReviewer", fields: [reviewedBy], references: [id])
 
   @@index([hotelId, receivedAt])
   @@map("sync_changes")

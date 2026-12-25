@@ -21,6 +21,8 @@ export const syncChangeSchema = z.object({
 
 export const syncBatchSchema = z.object({
   deviceId: uuid,
+  /** Proves the device without a login. Only ever used to hand over work after access ended. */
+  deviceSecret: z.string().min(16).max(200),
   hotelId: uuid,
   sentAt: z.iso.datetime(),
   changes: z.array(syncChangeSchema).min(1).max(MAX_BATCH),
@@ -42,7 +44,7 @@ export interface Choice {
 }
 export interface SyncResult {
   id: string;
-  status: "applied" | "rejected";
+  status: "applied" | "rejected" | "held";
   reason?: string;
   /** With "applied": the fields the server kept its own value for. */
   conflicts?: FieldConflict[];
@@ -53,4 +55,9 @@ export interface SyncReply {
   results: SyncResult[];
   serverTime: string;
   clockSkewSeconds: number;
+  /** True when the person can no longer log in: the changes were kept for the owner to review. */
+  accessEnded?: boolean;
 }
+
+/** What the server says when it refuses a device altogether. */
+export type DeviceProblem = "device_removed" | "device_unknown";

@@ -141,3 +141,40 @@ describe("sending waiting changes", () => {
     expect(await deviceId(db)).toBe(await deviceId(db));
   });
 });
+
+describe("when the server turns the device away", () => {
+  const runWith = (status: number, body: unknown) =>
+    syncNow({ db, fetch: (async () => Response.json(body, { status })) as typeof fetch, now: () => clock });
+
+  it("sends the device's id and secret, and keeps the queue while it is refused", async () => {
+    await store.save("rooms", { number: "1" });
+    let seen: SyncBatch | undefined;
+    const spy = (async (_u: unknown, init?: RequestInit) => {
+      seen = JSON.parse(String(init?.body));
+      return Response.json({}, { status: 403 });
+    }) as typeof fetch;
+    await syncNow({ db, device: { id: "11111111-1111-4111-8111-111111111111", secret: "a-long-enough-secret" }, fetch: spy });
+    expect(seen).toMatchObject({ deviceId: "11111111-1111-4111-8111-111111111111", deviceSecret: "a-long-enough-secret" });
+    expect(await store.pendingCount()).toBe(1);
+  });
+
+  it("reports a removed device, and an unknown one", async () => {
+    await store.save("rooms", { number: "1" });
+    expect(await runWith(403, { error: "Removed.", code: "device_removed" })).toEqual({ kind: "removed" });
+    expect(await runWith(403, { error: "Unknown.", code: "device_unknown" })).toEqual({ kind: "unregistered" });
+    expect(await store.pendingCount()).toBe(1); // the caller decides what to clear
+  });
+
+  it("moves changes the server held for the owner out of the queue and shows them to the person", async () => {
+    await store.save("rooms", { number: "1" });
+    const held = (async (_u: unknown, init?: RequestInit) => {
+      const batch = JSON.parse(String(init?.body)) as SyncBatch;
+      const results = batch.changes.map((c) => ({ id: c.id, status: "held", reason: "You no longer have permission for this." }));
+      return Response.json({ results, serverTime: clock.toISOString(), clockSkewSeconds: 0 });
+    }) as typeof fetch;
+    const outcome = await syncNow({ db, fetch: held, now: () => clock });
+    expect(outcome).toEqual({ kind: "done", sent: 1 });
+    expect(await store.pendingCount()).toBe(0);
+    expect(await db.refused.toArray()).toMatchObject([{ kind: "held", reason: "You no longer have permission for this." }]);
+  });
+});

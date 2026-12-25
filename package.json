@@ -20,6 +20,7 @@
     "supabase:start": "supabase start -x realtime,storage-api,imgproxy,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor"
   },
   "dependencies": {
+    "@noble/ciphers": "^2.5.0",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "@supabase/ssr": "^0.12.7",

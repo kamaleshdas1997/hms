@@ -1,35 +1,31 @@
 "use client";
 
-import { useEffect } from "react";
-import { startSync } from "./runner";
-import { localDb } from "./db";
 import { Store } from "./store";
+import { getUser, localDb, markOnline, unlocked, wipeUser } from "./vault";
 import { checkStorage } from "./storage";
 import type { Snapshot } from "@/shared/offline";
 
 /** Downloads the hotel's working data into the device's database. False when it could not. */
 export async function refreshLocalData(): Promise<boolean> {
-  if (!navigator.onLine) return false;
+  const who = unlocked();
+  if (!who || !navigator.onLine) return false;
   try {
-    const reply = await fetch("/api/offline/snapshot", { cache: "no-store" });
-    if (!reply.ok) return false;
-    await new Store(localDb()).applySnapshot((await reply.json()) as Snapshot);
+    const user = await getUser(who.userId);
+    if (!user) return false;
+    const reply = await fetch("/api/offline/snapshot", { cache: "no-store", headers: { "x-device-id": user.deviceId } });
+    if (!reply.ok) {
+      // The owner removed this device: its data goes, at the first connection.
+      const problem = (await reply.json().catch(() => null)) as { code?: string } | null;
+      if (reply.status === 403 && problem?.code === "device_removed") await wipeUser(who.userId);
+      return false;
+    }
+    const snapshot = (await reply.json()) as Snapshot;
+    await new Store(localDb()).applySnapshot(snapshot);
+    await markOnline(who.userId, snapshot.offlineDays);
     await fetch("/desk"); // the service worker keeps this page
     await checkStorage();
     return true;
   } catch {
     return false; // offline or busy: the copy already on the device is used
   }
-}
-
-/**
- * Sits in the logged-in pages. While the app is open it keeps a copy of the hotel's working
- * data and the front desk page on the device, and sends the device's changes (src/local/runner).
- */
-export function PrimeOfflineData() {
-  useEffect(() => {
-    void refreshLocalData();
-    return startSync();
-  }, []);
-  return null;
 }

@@ -1,5 +1,6 @@
-import { assertReady, requirePermission, scopeOf, type Actor } from "./auth";
+import { assertPasswordChanged, scopeOf, type Actor } from "./auth";
 import { recordAudit } from "./audit";
+import { checkDevice, hashSecret } from "./devices";
 import { withDb, type Db } from "./db";
 import { NeedsAttention } from "./conflicts";
 import { AppError, ForbiddenError } from "./errors";
@@ -21,6 +22,10 @@ export interface SyncHandler {
 
 const handlers = new Map<string, SyncHandler>();
 
+export function handlerFor(table: string): SyncHandler | undefined {
+  return handlers.get(table);
+}
+
 export function registerSyncTable(table: string, handler: SyncHandler): void {
   handlers.set(table, handler);
 }
@@ -35,7 +40,7 @@ interface Context {
 
 /** Takes in a device's waiting changes, in order. Safe to send again: seen ids do nothing. */
 export async function applyChanges(actor: Actor, batch: SyncBatch, now = new Date()): Promise<SyncReply> {
-  assertReady(actor);
+  assertPasswordChanged(actor);
   const hotel = actor.hotel;
   if (!hotel) throw new AppError("Choose a hotel first.");
   if (hotel.id !== batch.hotelId) {
@@ -43,16 +48,45 @@ export async function applyChanges(actor: Actor, batch: SyncBatch, now = new Dat
   }
   const skew = Math.round((now.getTime() - new Date(batch.sentAt).getTime()) / 1000);
   const context: Context = { actor, hotelId: hotel.id, batch, receivedAt: now, skew };
+  if (hotel.status !== "active" && !actor.isSuperUser) {
+    // The hotel is suspended: its people can no longer act, so what they did offline is held.
+    const results = await holdAll(batch, "The hotel was suspended before these changes reached the server.", false);
+    return { results, serverTime: now.toISOString(), clockSkewSeconds: skew, accessEnded: true };
+  }
+  await checkDevice(actor, batch.deviceId, now);
   const results: SyncResult[] = [];
   for (const change of batch.changes) results.push(await applyOne(context, change));
   return { results, serverTime: now.toISOString(), clockSkewSeconds: skew };
 }
+
+/** Keeps changes for the owner to review. Nothing is applied. */
+export async function holdAll(batch: SyncBatch, reason: string, onlyIfEnded: boolean): Promise<SyncResult[]> {
+  const results: SyncResult[] = [];
+  for (const change of batch.changes) {
+    const [row] = await withDb({}, (db) =>
+      db.$queryRaw<{ kept: boolean }[]>`
+        select hms.device_hold_change(${batch.deviceId}::uuid, ${hashSecret(batch.deviceSecret)}, ${change.id}::uuid,
+          ${change.table}, ${change.recordId}, ${change.op}, ${JSON.stringify(change.record ?? null)}::jsonb,
+          ${change.deviceTime}::timestamptz, ${batch.sentAt}::timestamptz, ${reason}, ${onlyIfEnded}) as kept`,
+    );
+    if (!row?.kept) throw new ForbiddenError();
+    results.push({ id: change.id, status: "held", reason });
+  }
+  return results;
+}
+
+class AccessLost extends ForbiddenError {}
 
 async function applyOne(context: Context, change: SyncChange): Promise<SyncResult> {
   const scope = scopeOf(context.actor);
   try {
     return await withDb(scope, (db) => record(db, context, change, true));
   } catch (error) {
+    if (error instanceof AccessLost) {
+      // The person lost this permission since the device last connected: hold it for the owner.
+      const [held] = await holdAll({ ...context.batch, changes: [change] }, error.message, false);
+      return held!;
+    }
     // A refused change is saved on its own, so the work it began is rolled back.
     if (!(error instanceof AppError)) throw error;
     const choices = error instanceof NeedsAttention ? error.choices : undefined;
@@ -82,7 +116,9 @@ async function record(
     const handler = handlers.get(change.table);
     if (!handler) throw new AppError(`This app cannot sync ${change.table} changes.`);
     // Checked again now: permissions may have changed since the device last connected.
-    requirePermission(actor, handler.permission);
+    if (!actor.permissions.has(handler.permission)) {
+      throw new AccessLost("You no longer have permission for this. The owner will review the change.");
+    }
     conflicts = (await handler.apply(db, actor, change))?.conflicts;
   }
   const status = apply ? "applied" : "rejected";

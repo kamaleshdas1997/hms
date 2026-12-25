@@ -24,6 +24,8 @@ describe("main menu", () => {
       "Default permissions",
       "Home",
       "Front desk",
+      "Devices",
+      "Held changes",
       "Managers",
       "Manager permissions",
     ]);
@@ -33,6 +35,8 @@ describe("main menu", () => {
     expect(labels({ isSuperUser: false, role: "owner", permissions: all })).toEqual([
       "Home",
       "Front desk",
+      "Devices",
+      "Held changes",
       "Managers",
       "Manager permissions",
     ]);
@@ -41,7 +45,7 @@ describe("main menu", () => {
   it("hides what a manager has no permission for", () => {
     expect(
       labels({ isSuperUser: false, role: "manager", permissions: new Set(DEFAULT_MANAGER_PERMISSIONS) }),
-    ).toEqual(["Home", "Front desk"]);
+    ).toEqual(["Home", "Front desk", "Devices"]);
   });
 
   it("shows Managers to a manager who is given that permission, but never the permissions page", () => {
@@ -49,6 +53,7 @@ describe("main menu", () => {
     expect(labels({ isSuperUser: false, role: "manager", permissions: given })).toEqual([
       "Home",
       "Front desk",
+      "Devices",
       "Managers",
     ]);
   });

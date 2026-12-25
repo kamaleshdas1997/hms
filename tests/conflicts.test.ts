@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { NeedsAttention, assertNewEntry, mergeFields } from "@/server/conflicts";
 import { applyChanges, registerSyncTable } from "@/server/sync";
 import type { SyncBatch } from "@/shared/sync";
-import { admin, createHotel, createSuperUser, type TestHotel } from "./helpers";
+import { admin, createHotel, createSuperUser, newDevice, type TestHotel } from "./helpers";
 
 describe("merging by field", () => {
   const base = { name: "Deluxe", price: 1000, floor: 2 };
@@ -64,14 +64,16 @@ registerSyncTable("conflict_bookings", {
 });
 
 let hotel: TestHotel;
+let device = "";
+let deviceSecret = "";
 beforeAll(async () => {
   hotel = await createHotel(await createSuperUser(), "Conflict Hotel");
+  ({ deviceId: device, deviceSecret } = await newDevice(await hotel.owner()));
 });
-const device = randomUUID();
 const send = async (table: string, recordId: string, record: Record<string, unknown>, base?: Record<string, unknown>, resolves?: string) => {
   const id = randomUUID();
   const batch: SyncBatch = {
-    deviceId: device, hotelId: hotel.id, sentAt: new Date().toISOString(),
+    deviceId: device, deviceSecret, hotelId: hotel.id, sentAt: new Date().toISOString(),
     changes: [{ id, table, recordId, op: "put", record, ...(base ? { base } : {}), ...(resolves ? { resolves } : {}), deviceTime: new Date().toISOString() }],
   };
   return { id, result: (await applyChanges(await hotel.owner(), batch)).results[0]! };
@@ -92,7 +94,7 @@ describe("conflicts reaching the server", () => {
 
     // Sent again, the same answer comes back and nothing changes.
     const repeat = await applyChanges(await hotel.owner(), {
-      deviceId: device, hotelId: hotel.id, sentAt: new Date().toISOString(),
+      deviceId: device, deviceSecret, hotelId: hotel.id, sentAt: new Date().toISOString(),
       changes: [{ id: second.id, table: "conflict_rooms", recordId, op: "put", deviceTime: new Date().toISOString() }],
     });
     expect(repeat.results[0]!.conflicts).toEqual(second.result.conflicts);
@@ -128,7 +130,7 @@ describe("conflicts reaching the server", () => {
     expect(audit.rows[0].after.reason).toContain("already booked");
     // The same change sent again gets the same choices.
     const again = (await applyChanges(await hotel.owner(), {
-      deviceId: device, hotelId: hotel.id, sentAt: new Date().toISOString(),
+      deviceId: device, deviceSecret, hotelId: hotel.id, sentAt: new Date().toISOString(),
       changes: [{ id, table: "conflict_bookings", recordId: "x", op: "put", deviceTime: new Date().toISOString() }],
     })).results[0]!;
     expect(again.choices).toEqual(result.choices);

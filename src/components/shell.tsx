@@ -3,15 +3,16 @@ import type { ReactNode } from "react";
 import { endSupportAction, logOutAction, selectHotelAction } from "@/app/actions";
 import { menuItems } from "@/shared/menu";
 import { SUSPENDED_MESSAGE, type Actor } from "@/server/auth";
-import { PrimeOfflineData } from "@/local/prime";
-import { SyncStatus } from "@/local/sync-status";
+import { OfflineAccess } from "@/local/offline-access";
+import { LogoutButton } from "./logout-button";
 import { SubmitButton } from "./form";
 
 export function Shell({ actor, children }: { actor: Actor; children: ReactNode }) {
   return (
     <>
-      {actor.hotel && actor.hotel.status === "active" && <PrimeOfflineData />}
-      {actor.hotel && actor.hotel.status === "active" && <SyncStatus />}
+      {actor.hotel && actor.hotel.status === "active" && !actor.support && (
+        <OfflineAccess who={{ userId: actor.userId, name: actor.name, hotelId: actor.hotel.id }} />
+      )}
       <header>
         <strong>{actor.isSuperUser ? "Super user" : (actor.hotel?.name ?? "Hotel management")}</strong>
         {actor.hotels.length > 1 && (
@@ -39,9 +40,7 @@ export function Shell({ actor, children }: { actor: Actor; children: ReactNode }
         </nav>
         <div className="account">
           <Link href="/change-password">Change password</Link>
-          <form action={logOutAction}>
-            <SubmitButton className="secondary">Log out</SubmitButton>
-          </form>
+          <LogoutButton action={logOutAction} />
         </div>
       </header>
       {actor.support && actor.hotel && (

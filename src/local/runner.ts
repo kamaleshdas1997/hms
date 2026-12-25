@@ -1,7 +1,7 @@
 import { liveQuery } from "dexie";
-import { localDb } from "./db";
 import { syncNow } from "./sync";
 import { refreshLocalData } from "./prime";
+import { getUser, isExpired, localDb, lock, markOnline, setPending, wipeUser } from "./vault";
 
 const EVERY = 30_000;
 const MAX_WAIT = 5 * 60_000;
@@ -12,7 +12,7 @@ const MAX_WAIT = 5 * 60_000;
  * person comes back to the screen, when a change is saved, and every 30 seconds.
  * After a failure it waits longer each time, up to 5 minutes.
  */
-export function startSync(): () => void {
+export function startSync(userId: string): () => void {
   let running = false;
   let again = false;
   let failures = 0;
@@ -29,17 +29,27 @@ export function startSync(): () => void {
     if (running) { again = true; return; }
     running = true;
     try {
+      const user = await getUser(userId);
+      if (!user) return;
+      // Offline access ends after a set number of days without a sync: back to the login.
+      if (isExpired(user)) return lock();
       if (!navigator.onLine) return schedule(EVERY);
+      const device = { id: user.deviceId, secret: user.deviceSecret };
       const outcome = await (navigator.locks
-        ? navigator.locks.request("hms-sync", { ifAvailable: true }, async (lock) => (lock ? syncNow({ db: localDb() }) : null))
-        : syncNow({ db: localDb() }));
+        ? navigator.locks.request("hms-sync", { ifAvailable: true }, async (held) => (held ? syncNow({ db: localDb(), device }) : null))
+        : syncNow({ db: localDb(), device }));
       if (outcome === null) return schedule(EVERY); // another tab is syncing
+      if (outcome.kind === "removed" || outcome.kind === "access-ended") return void (await wipeUser(userId)); // nothing is kept
+      if (outcome.kind === "login" || outcome.kind === "unregistered") return schedule(EVERY);
       if (outcome.kind === "offline" || outcome.kind === "failed") {
         failures++;
         return schedule(Math.min(MAX_WAIT, 5_000 * 2 ** (failures - 1)));
       }
       failures = 0;
-      if (outcome.kind === "done") await refreshLocalData();
+      if (outcome.kind === "done") {
+        await markOnline(userId);
+        await refreshLocalData();
+      }
       schedule(EVERY);
     } finally {
       running = false;
@@ -54,6 +64,7 @@ export function startSync(): () => void {
   document.addEventListener("visibilitychange", visible);
   // A saved change starts a send straight away.
   const subscription = liveQuery(() => localDb().outbox.count()).subscribe((count) => {
+    void setPending(userId, count);
     if (count > 0) schedule(300);
   });
   schedule(0);

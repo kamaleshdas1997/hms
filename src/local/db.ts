@@ -1,6 +1,7 @@
 import Dexie, { type EntityTable } from "dexie";
 import type { Booking, Room } from "@/shared/offline";
 import type { Choice, FieldConflict } from "@/shared/sync";
+import { encryption } from "./encrypt";
 import { newId } from "./ids";
 
 export interface OutboxEntry {
@@ -24,7 +25,7 @@ export interface OutboxEntry {
 export interface RefusedChange {
   id?: number;
   /** Absent in version 2 rows, which are all refusals. */
-  kind?: "refused" | "conflict";
+  kind?: "refused" | "conflict" | "held";
   changeId: string;
   table: string;
   recordId: string;
@@ -58,8 +59,10 @@ export class LocalDb extends Dexie {
   meta!: EntityTable<Meta, "key">;
   refused!: EntityTable<RefusedChange, "id">;
 
-  constructor(name = "hms-local") {
+  /** With a key, everything stored is sealed (see encrypt.ts). Without one it is plain, for tests. */
+  constructor(name = "hms-local", key?: Uint8Array) {
     super(name);
+    if (key) this.use(encryption(key));
     this.version(1).stores({
       rooms: "id",
       bookings: "id, checkIn, checkOut",
@@ -77,10 +80,4 @@ export class LocalDb extends Dexie {
         }),
       );
   }
-}
-
-let shared: LocalDb | undefined;
-/** The one database the screens use. */
-export function localDb(): LocalDb {
-  return (shared ??= new LocalDb());
 }

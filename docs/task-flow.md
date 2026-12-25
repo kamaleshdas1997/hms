@@ -18,7 +18,7 @@ Complete the tasks from top to bottom. A task can start once every task after "n
 - [x] [#9](https://github.com/kamaleshdas1997/hms/issues/9) Open and run the app offline from data on the device (needs #7, #8)
 - [x] [#10](https://github.com/kamaleshdas1997/hms/issues/10) Sync changes when the internet returns (needs #9, #6)
 - [x] [#11](https://github.com/kamaleshdas1997/hms/issues/11) Handle conflicts between devices (needs #10)
-- [ ] [#12](https://github.com/kamaleshdas1997/hms/issues/12) Secure offline access on each device (needs #5, #10)
+- [x] [#12](https://github.com/kamaleshdas1997/hms/issues/12) Secure offline access on each device (needs #5, #10)
 - [x] [#13](https://github.com/kamaleshdas1997/hms/issues/13) Let the super user onboard a hotel (needs #4, #7, #8)
 - [x] [#14](https://github.com/kamaleshdas1997/hms/issues/14) Let the super user suspend and open a hotel (needs #13)
 - [x] [#15](https://github.com/kamaleshdas1997/hms/issues/15) Let the super user manage default permissions (needs #7, #8)

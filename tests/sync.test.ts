@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { AppError } from "@/server/errors";
 import { applyChanges, registerSyncTable } from "@/server/sync";
 import type { SyncBatch } from "@/shared/sync";
-import { admin, createHotel, createSuperUser, type TestHotel } from "./helpers";
+import { admin, createHotel, createSuperUser, newDevice, type TestHotel } from "./helpers";
 
 const applied: string[] = [];
 registerSyncTable("test_notes", {
@@ -16,17 +16,20 @@ registerSyncTable("test_notes", {
 registerSyncTable("test_admin", { permission: "hotel.edit", apply: async () => {} });
 
 let hotel: TestHotel;
+let device = "";
+let deviceSecret = "";
+let managerDevice = { deviceId: "", deviceSecret: "" };
 beforeAll(async () => {
   hotel = await createHotel(await createSuperUser(), "Sync Hotel");
+  ({ deviceId: device, deviceSecret } = await newDevice(await hotel.owner()));
+  managerDevice = await newDevice(await hotel.manager());
 });
-
-const device = randomUUID();
 const change = (over: Record<string, unknown> = {}) => ({
   id: randomUUID(), table: "test_notes", recordId: randomUUID(), op: "put" as const,
   record: { text: "hi" }, deviceTime: "2027-03-10T06:00:00.000Z", ...over,
 });
 const batch = (changes: ReturnType<typeof change>[], over: Partial<SyncBatch> = {}): SyncBatch => ({
-  deviceId: device, hotelId: hotel.id, sentAt: "2027-03-10T06:00:05.000Z", changes, ...over,
+  deviceId: device, deviceSecret, hotelId: hotel.id, sentAt: "2027-03-10T06:00:05.000Z", changes, ...over,
 });
 const NOW = new Date("2027-03-10T06:00:06.000Z");
 
@@ -84,9 +87,10 @@ describe("taking in synced changes", () => {
 
   it("checks permission again for each change", async () => {
     const manager = await hotel.manager(); // has booking.edit, not hotel.edit
-    const reply = await applyChanges(manager, batch([change(), change({ table: "test_admin" })]), NOW);
+    const reply = await applyChanges(manager, batch([change(), change({ table: "test_admin" })], managerDevice), NOW);
     expect(reply.results[0]!.status).toBe("applied");
-    expect(reply.results[1]).toMatchObject({ status: "rejected", reason: expect.stringContaining("permission") });
+    // Not refused outright: kept for the owner, who decides.
+    expect(reply.results[1]).toMatchObject({ status: "held", reason: expect.stringContaining("permission") });
   });
 
   it("refuses tables it does not know, and a batch for another hotel", async () => {
@@ -98,10 +102,11 @@ describe("taking in synced changes", () => {
 
   it("does not let one hotel replay or read another's change id", async () => {
     const other = await createHotel(await createSuperUser(), "Other Hotel");
+    const otherDevice = await newDevice(await other.owner());
     const c = change();
     await applyChanges(await hotel.owner(), batch([c]), NOW);
     await expect(
-      applyChanges(await other.owner(), { ...batch([c]), hotelId: other.id }, NOW),
+      applyChanges(await other.owner(), { ...batch([c], otherDevice), hotelId: other.id }, NOW),
     ).rejects.toThrow("permission");
   });
 

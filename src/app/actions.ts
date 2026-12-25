@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { changePassword, logIn, logOut, selectHotel } from "@/server/auth";
 import { setDefaults } from "@/server/default-permissions";
+import { removeDevice } from "@/server/devices";
+import { reviewHeld } from "@/server/review";
 import { requestPasswordReset, resetPassword } from "@/server/password-reset";
 import {
   endSupport,
@@ -161,4 +163,19 @@ export async function saveDefaultsAction(_: FormState<number>, form: FormData): 
   });
   revalidatePath("/admin/permissions");
   return result;
+}
+
+export async function removeDeviceAction(_: FormState, form: FormData): Promise<FormState> {
+  const actor = await requireActor();
+  const { error } = await formResult(() => removeDevice(actor, text(form, "deviceId")));
+  revalidatePath("/hotel/devices");
+  return { error };
+}
+
+export async function reviewHeldAction(_: FormState, form: FormData): Promise<FormState> {
+  const actor = await requireActor();
+  const decision = text(form, "decision") === "approved" ? "approved" : "discarded";
+  const { error } = await formResult(() => reviewHeld(actor, text(form, "changeId"), decision));
+  revalidatePath("/hotel/review");
+  return { error };
 }

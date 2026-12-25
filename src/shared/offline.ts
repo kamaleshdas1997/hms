@@ -39,6 +39,8 @@ export interface Snapshot {
   prices: Room[];
   gstBrackets: Room[];
   settings: { key: string; value: unknown }[];
+  /** How many days the device may work offline without a sync. */
+  offlineDays?: number;
 }
 
 export const DATA_TABLES = ["rooms", "bookings", "prices", "gstBrackets"] as const;

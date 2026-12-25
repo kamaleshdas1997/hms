@@ -1,8 +1,9 @@
 "use client";
 
 import { liveQuery } from "dexie";
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import { localDb } from "./db";
+import { localDb } from "./vault";
 
 export interface SyncView {
   waiting: number;
@@ -46,7 +47,7 @@ export function SyncStatus() {
       <strong data-testid="sync-connection">{online ? "Online" : "Offline"}</strong>
       <span data-testid="sync-waiting">{view?.waiting ?? 0} waiting</span>
       <span>Synced {last}</span>
-      {view && view.refused > 0 && <a href="/desk#needs-attention">{view.refused} refused</a>}
+      {view && view.refused > 0 && <Link href="/desk#needs-attention">{view.refused} to check</Link>}
     </div>
   );
 }

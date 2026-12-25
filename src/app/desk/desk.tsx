@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { localDb } from "@/local/db";
+import { PinPanel } from "@/local/offline-access";
 import { refreshLocalData } from "@/local/prime";
+import { localDb } from "@/local/vault";
 import { RefusedList } from "@/local/refused-list";
 import { useSyncView } from "@/local/sync-status";
 import { Store } from "@/local/store";
@@ -19,7 +20,7 @@ interface View {
   syncedAt: string;
 }
 
-export function Desk() {
+function DeskBody() {
   const [view, setView] = useState<View | null | undefined>(undefined);
   const { view: sync, online } = useSyncView();
   const [storage, setStorage] = useState<StorageState>({ kind: "unknown" });
@@ -77,5 +78,14 @@ export function Desk() {
       <p>{ONLINE_ONLY.join(", ")}.</p>
       <p><Link href="/hotel">Back to the hotel pages</Link></p>
     </main>
+  );
+}
+
+/** The front desk opens offline, but its data needs the person's PIN. */
+export function Desk() {
+  return (
+    <PinPanel>
+      <DeskBody />
+    </PinPanel>
   );
 }

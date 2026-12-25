@@ -1,3 +1,4 @@
+import { registerDevice } from "@/server/devices";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Pool } from "pg";
@@ -81,4 +82,12 @@ export async function createHotel(superUser: Actor, name = "Test Hotel"): Promis
     owner: () => actorOf(ownerBrowser),
     manager: () => actorOf(managerBrowser),
   };
+}
+
+/** A registered device for this person and hotel, as the app registers one at first login. */
+export async function newDevice(actor: Actor) {
+  const deviceId = randomUUID();
+  const secret = `secret-${randomUUID()}`;
+  await registerDevice(actor, { deviceId, name: "Test phone", secret });
+  return { deviceId, deviceSecret: secret };
 }

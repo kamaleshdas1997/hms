@@ -29,6 +29,8 @@ export function menuItems({ isSuperUser, role, permissions }: MenuFor): MenuItem
   const hotel: (MenuItem & { show: boolean })[] = [
     { href: "/hotel", label: "Home", show: true },
     { href: "/desk", label: "Front desk", show: role !== null },
+    { href: "/hotel/devices", label: "Devices", show: role !== null },
+    { href: "/hotel/review", label: "Held changes", show: canEditManagerPermissions(role) },
     { href: "/hotel/managers", label: "Managers", show: permissions.has("staff.manage") },
     {
       href: "/hotel/permissions",

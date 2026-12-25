@@ -28,7 +28,7 @@ export async function sendMyValue(db: LocalDb, item: RefusedChange, field: strin
 
 async function settle(db: LocalDb, item: RefusedChange, field: string) {
   const left = (item.conflicts ?? []).filter((c) => c.field !== field);
-  if (left.length) await db.refused.update(item.id!, { conflicts: left });
+  if (left.length) await db.refused.put({ ...item, conflicts: left });
   else await db.refused.delete(item.id!);
 }
 
