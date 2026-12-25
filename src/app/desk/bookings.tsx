@@ -9,6 +9,7 @@ import {
   reshapeNights, searchBookings, singleRoomId, type BookingRecord,
 } from "@/shared/bookings";
 import { newId } from "@/local/ids";
+import { findGuests, type GuestRecord } from "@/shared/bookings";
 import { parseRupees, rupees, type GstBracket } from "@/shared/money";
 import { dayOf, type Snapshot } from "@/shared/offline";
 import type { HotelProfile } from "@/shared/hotel-profile";
@@ -21,7 +22,7 @@ const STATUS: Record<string, string> = { booked: "Booked", checked_in: "Checked 
 function useDeskData() {
   return useLive(async () => {
     const db = localDb();
-    const [rooms, bookings, brackets, settings, permissions, hotel, waiting] = await Promise.all([
+    const [rooms, bookings, brackets, settings, permissions, hotel, waiting, guests] = await Promise.all([
       db.rooms.toArray() as unknown as Promise<(RoomRecord & { hotelId: string })[]>,
       db.bookings.toArray() as unknown as Promise<BookingRecord[]>,
       db.gstBrackets.toArray() as unknown as Promise<GstBracket[]>,
@@ -29,9 +30,10 @@ function useDeskData() {
       db.meta.get("permissions").then((m) => (m?.value ?? []) as string[]),
       db.meta.get("hotel").then((m) => m?.value as Snapshot["hotel"] | undefined),
       db.outbox.toArray().then((all) => new Set(all.map((o) => o.recordId))),
+      db.guests.toArray() as unknown as Promise<GuestRecord[]>,
     ]);
     const profile = settings.find((s) => s.key === "profile")?.value as HotelProfile | undefined;
-    return { rooms, bookings, brackets, profile, permissions, hotel, waiting };
+    return { rooms, bookings, brackets, profile, permissions, hotel, waiting, guests };
   });
 }
 
@@ -96,9 +98,12 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
   const profile = data.profile ?? { gstRegistered: false, pricesIncludeGst: false };
   const settings = { gstRegistered: profile.gstRegistered, pricesIncludeGst: profile.pricesIncludeGst };
   const startRoom = existing ? singleRoomId(existing.nights) : null;
-  const [name, setName] = useState(existing?.guestName ?? "");
-  const [phone, setPhone] = useState(existing?.guestPhone ?? "");
-  const [address, setAddress] = useState(existing?.guestAddress ?? "");
+  const canGuests = data.permissions.includes("guest.edit");
+  const [rows, setRows] = useState<GuestRow[]>(() => initialRows(existing, data.guests));
+  const [mainKey, setMainKey] = useState(() => rows.find((r) => r.main)?.key ?? rows[0]!.key);
+  const [asking, setAsking] = useState<{ key: string; text: string } | null>(null);
+  const change = (key: string, patch: Partial<GuestRow>) => setRows((all) => all.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  const mainRow = rows.find((r) => r.key === mainKey) ?? rows[0]!;
   const [checkIn, setCheckIn] = useState(existing?.checkIn ?? start?.day ?? today);
   const [checkOut, setCheckOut] = useState(existing?.checkOut ?? addDays(start?.day ?? today, 1));
   const [roomId, setRoomId] = useState(startRoom ?? start?.roomId ?? "");
@@ -139,22 +144,38 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
   async function save(event: React.FormEvent) {
     event.preventDefault();
     setError("");
-    if (!name.trim()) return setError("Enter the guest's name.");
-    if (!phone.trim()) return setError("Enter the guest's phone number.");
+    for (const [i, r] of rows.entries()) {
+      if (!r.name.trim()) return setError(i === 0 ? "Enter the guest's name." : `Enter the name of guest ${i + 1}.`);
+      if (!r.phone.trim()) return setError(i === 0 ? "Enter the guest's phone number." : `Enter the phone number of guest ${i + 1}.`);
+    }
     if (!validDates) return setError("Checkout must be after check-in.");
     if (!moved && !roomChosen) return setError("Choose a room that is free on those dates.");
     if (charged === null) return setError("Enter the price as rupees, like 1500 or 1500.50.");
     if (!nights) return setError("Choose a room.");
     if (moved && !freeRoomsForMoved(nights)) return setError("A room of this stay is not free on the new dates.");
-    const record = {
-      id: existing?.id ?? newId(), status: existing?.status ?? "booked", guestName: name.trim(), guestPhone: phone.trim(),
-      guestAddress: address.trim(), checkIn, checkOut, nights,
+    const record: Record<string, unknown> = {
+      id: existing?.id ?? newId(), status: existing?.status ?? "booked", guestName: mainRow.name.trim(), guestPhone: mainRow.phone.trim(),
+      guestAddress: mainRow.address.trim(), checkIn, checkOut, nights,
+      ...(existing?.guests && !canGuests ? { guests: existing.guests } : {}), // someone without the guest permission leaves guests alone
     };
-    const problem = checkShape(record);
+    const problem = checkShape(record as never);
     if (problem) return setError(problem);
     setSaving(true);
     try {
-      await new Store(localDb()).save("bookings", record as never);
+      const store = new Store(localDb());
+      if (canGuests) {
+        // Each guest is saved first, so the server knows them before the booking that lists them.
+        const links: { guestId: string; main: boolean }[] = [];
+        for (const r of rows) {
+          const known = r.guestId ? data.guests.find((g) => g.id === r.guestId) : undefined;
+          const same = known && known.name === r.name.trim() && known.phone === r.phone.trim() && known.address === r.address.trim();
+          const id = r.guestId ?? newId();
+          if (!same) await store.save("guests", { ...(known ?? {}), id, name: r.name.trim(), phone: r.phone.trim(), address: r.address.trim() } as never);
+          links.push({ guestId: id, main: r.key === mainRow.key });
+        }
+        record.guests = links;
+      }
+      await store.save("bookings", record as never);
       done();
     } catch {
       setError("This could not be saved on the device. Try again.");
@@ -170,9 +191,52 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
     <form onSubmit={save} aria-label={existing ? "Edit booking" : "New booking"}>
       <h2>{existing ? `Booking of ${existing.guestName}` : "New booking"}</h2>
       {error && <p className="notice error" role="alert">{error}</p>}
-      <div className="field"><label><span>Guest name</span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} /></label></div>
-      <div className="field"><label><span>Phone</span><input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" maxLength={30} /></label></div>
-      <div className="field"><label><span>Address</span><input value={address} onChange={(e) => setAddress(e.target.value)} maxLength={300} /></label></div>
+      {rows.map((r, i) => {
+        const label = (what: string) => (i === 0 ? what : `Guest ${i + 1} ${what.toLowerCase()}`);
+        const matches = asking?.key === r.key ? findGuests(data.guests.filter((g) => !rows.some((o) => o.guestId === g.id)), asking.text) : [];
+        return (
+          <fieldset key={r.key} className="plain guest-row">
+            {i > 0 && <legend>Guest {i + 1}</legend>}
+            {canGuests && (
+              <div className="field">
+                <label>
+                  <span>{i === 0 ? "Find a returning guest" : `Find a returning guest for guest ${i + 1}`}</span>
+                  <input type="search" value={asking?.key === r.key ? asking.text : ""} onChange={(e) => setAsking({ key: r.key, text: e.target.value })} placeholder="Name or phone" />
+                </label>
+                {matches.length > 0 && (
+                  <ul className="list" aria-label="Returning guests">
+                    {matches.map((g) => (
+                      <li key={g.id}>
+                        <div><strong>{g.name}</strong><span>{g.phone}</span></div>
+                        <button type="button" className="secondary" onClick={() => { change(r.key, { guestId: g.id, name: g.name, phone: g.phone, address: g.address }); setAsking(null); }}>
+                          Use {g.name}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+            <div className="field"><label><span>{label("Guest name")}</span><input value={r.name} onChange={(e) => change(r.key, { name: e.target.value })} maxLength={120} /></label></div>
+            <div className="field"><label><span>{label("Phone")}</span><input value={r.phone} onChange={(e) => change(r.key, { phone: e.target.value })} inputMode="tel" maxLength={30} /></label></div>
+            <div className="field"><label><span>{label("Address")}</span><input value={r.address} onChange={(e) => change(r.key, { address: e.target.value })} maxLength={300} /></label></div>
+            {canGuests && rows.length > 1 && (
+              <>
+                <label className="switch">
+                  <span>Main guest (on the bill)</span>
+                  <input type="radio" name="main-guest" aria-label={`Main guest: guest ${i + 1}`} checked={r.key === mainRow.key} onChange={() => setMainKey(r.key)} />
+                </label>
+                <button type="button" className="secondary" onClick={() => { setRows(rows.filter((o) => o.key !== r.key)); if (r.key === mainKey) setMainKey(rows.find((o) => o.key !== r.key)!.key); }}>
+                  Remove guest {i + 1}
+                </button>
+              </>
+            )}
+          </fieldset>
+        );
+      })}
+      {canGuests && rows.length < 20 && (
+        <p><button type="button" className="secondary" onClick={() => setRows([...rows, { key: newId(), name: "", phone: "", address: "" }])}>Add another guest</button></p>
+      )}
       <div className="field"><label><span>Check-in date</span><input type="date" value={checkIn} onChange={(e) => setCheckIn(e.target.value)} /></label></div>
       <div className="field"><label><span>Checkout date</span><input type="date" value={checkOut} min={addDays(checkIn || today, 1)} onChange={(e) => setCheckOut(e.target.value)} /></label></div>
       {moved ? (
@@ -214,3 +278,24 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
   );
 }
 
+
+interface GuestRow {
+  key: string;
+  guestId?: string;
+  name: string;
+  phone: string;
+  address: string;
+  main?: boolean;
+}
+
+/** The guests to start the form with: the booking's own, or one empty row. */
+function initialRows(existing: BookingRecord | undefined, guests: GuestRecord[]): GuestRow[] {
+  if (!existing) return [{ key: newId(), name: "", phone: "", address: "" }];
+  const linked = (existing.guests ?? []).flatMap((link) => {
+    const g = guests.find((x) => x.id === link.guestId);
+    return g ? [{ key: g.id, guestId: g.id, name: g.name, phone: g.phone, address: g.address, main: link.main }] : [];
+  });
+  // Made before guests were kept as records (or its guests are not on this device): the booking's own details.
+  if (!linked.length) return [{ key: newId(), name: existing.guestName, phone: existing.guestPhone, address: existing.guestAddress, main: true }];
+  return linked;
+}

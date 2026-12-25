@@ -123,6 +123,8 @@ The booking form is on the front desk page (`/desk`, then Bookings), so it opens
 
 The calendar (`/desk`, then Calendar) shows rooms as rows and days as columns, built by `buildCalendar` in `src/shared/bookings.ts` from the device's own copy. Booked, checked in and checked out stays are coloured and labelled with text too. A room under repair is shown from the blocks passed to the calendar; the screen to mark a room under repair arrives with #40. Choosing an empty night opens the booking form with the room and date filled in, and choosing a booking opens it.
 
+Guests are records of their own (`hms.guests`), kept in the hotel and on every device, so a returning guest can be found by name or phone and reused, in that hotel only. A booking lists its guests (`hms.booking_guests`) with exactly one main guest, who is on the bill; the database enforces the one-main rule. Guests are never erased, so taking one off a booking only removes the link. Adding, changing or removing guests needs the guest permission.
+
 ## Installing the app
 
 Open the site in Chrome or Edge and choose Install, or on an iPhone open it in Safari and choose Share, then Add to Home Screen. The app saves its own script and style files on the device, so the layout opens without internet. Pages and data are not saved yet: that is [#9](https://github.com/kamaleshdas1997/hms/issues/9). Only files that are the same for everyone are saved, and a test checks that.

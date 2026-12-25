@@ -1,2 +1,3 @@
 // Every module that registers a record type with the sync, loaded for the sync route.
 import "./bookings";
+import "./guests";

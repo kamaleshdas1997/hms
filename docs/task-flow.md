@@ -42,7 +42,7 @@ Complete the tasks from top to bottom. A task can start once every task after "n
 - [x] [#27](https://github.com/kamaleshdas1997/hms/issues/27) Create bookings with double-booking protection (needs #24, #26, #23, #11)
 - [x] [#28](https://github.com/kamaleshdas1997/hms/issues/28) Build the booking form (needs #27, #8)
 - [x] [#29](https://github.com/kamaleshdas1997/hms/issues/29) Build the booking calendar by room number (needs #28)
-- [ ] [#30](https://github.com/kamaleshdas1997/hms/issues/30) Add several guests to a booking (needs #28)
+- [x] [#30](https://github.com/kamaleshdas1997/hms/issues/30) Add several guests to a booking (needs #28)
 - [ ] [#31](https://github.com/kamaleshdas1997/hms/issues/31) Upload ID photos to private storage (needs #30, #12)
 - [ ] [#32](https://github.com/kamaleshdas1997/hms/issues/32) View ID photos through short-lived, logged links (needs #31)
 - [ ] [#33](https://github.com/kamaleshdas1997/hms/issues/33) Delete ID photos automatically after a set period (needs #31)

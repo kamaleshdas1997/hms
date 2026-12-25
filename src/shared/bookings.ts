@@ -40,8 +40,43 @@ export const bookingSchema = z.object({
   checkIn: day,
   checkOut: day,
   nights: z.array(nightSchema).min(1).max(MAX_STAY_NIGHTS),
+  /** The people on the booking. Optional for bookings made before guests were kept as records. */
+  guests: z.array(z.object({ guestId: uuid, main: z.boolean() })).min(1).max(20).optional(),
 });
 export type BookingData = z.infer<typeof bookingSchema>;
+
+/** What is wrong with a booking's guest list, or nothing: one main guest, nobody twice. */
+export function checkGuests(guests: BookingGuestLink[] | undefined): string | null {
+  if (!guests) return null;
+  if (new Set(guests.map((g) => g.guestId)).size !== guests.length) return "A guest is on this booking twice.";
+  if (guests.filter((g) => g.main).length !== 1) return "Choose one main guest. The main guest is on the bill.";
+  return null;
+}
+
+export type BookingGuestLink = { guestId: string; main: boolean };
+
+/** A person who stays. Kept in the hotel, so a returning guest's details can be reused there. */
+export const guestSchema = z.object({
+  id: uuid,
+  name: z.string().trim().min(1, "Enter the guest's name.").max(120),
+  phone: z.string().trim().min(1, "Enter the guest's phone number.").max(30),
+  address: z.string().trim().max(300).default(""),
+});
+export type GuestData = z.infer<typeof guestSchema>;
+export interface GuestRecord extends GuestData {
+  hotelId: string;
+  updatedAt: string;
+}
+
+/** Guests of this hotel matching what was typed: part of the name, or digits of the phone. */
+export function findGuests<G extends Pick<GuestData, "name" | "phone">>(guests: G[], query: string, limit = 8): G[] {
+  const text = query.trim().toLowerCase();
+  if (text.length < 2) return [];
+  const digits = text.replace(/\D/g, "");
+  return guests
+    .filter((g) => g.name.toLowerCase().includes(text) || (digits.length >= 3 && g.phone.replace(/\D/g, "").includes(digits)))
+    .slice(0, limit);
+}
 
 export interface BookingRecord extends BookingData {
   hotelId: string;

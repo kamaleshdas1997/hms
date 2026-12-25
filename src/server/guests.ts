@@ -1,0 +1,67 @@
+import { recordAudit } from "./audit";
+import { assertReady, scopeOf, type Actor } from "./auth";
+import { mergeFields } from "./conflicts";
+import { withDb, type Db } from "./db";
+import { AppError, ForbiddenError } from "./errors";
+import { registerSyncTable } from "./sync";
+import { guestSchema, type GuestData, type GuestRecord } from "@/shared/bookings";
+import type { FieldConflict } from "@/shared/sync";
+
+function viewer(actor: Actor) {
+  assertReady(actor);
+  if (!actor.hotel) throw new AppError("Choose a hotel first.");
+  return actor.hotel;
+}
+
+const toGuest = (g: { id: string; name: string; phone: string; address: string }): GuestData => ({ id: g.id, name: g.name, phone: g.phone, address: g.address });
+
+/** The hotel's guests, newest first. Another hotel's guests are never visible: the database filters them. */
+export async function listGuests(actor: Actor): Promise<GuestRecord[]> {
+  const hotel = viewer(actor);
+  const rows = await withDb(scopeOf(actor), (db) => db.guest.findMany({ orderBy: [{ createdAt: "desc" }, { id: "asc" }] }));
+  return rows.map((g) => ({ ...toGuest(g), hotelId: hotel.id, updatedAt: g.updatedAt.toISOString() }));
+}
+
+/** Adds a guest, or changes one field by field. A guest is never erased: taking one off a booking only removes the link. */
+export async function saveGuest(
+  db: Db, actor: Actor, input: unknown, base?: Record<string, unknown>,
+): Promise<{ conflicts: FieldConflict[] }> {
+  const hotel = viewer(actor);
+  if (!actor.permissions.has("guest.edit")) throw new ForbiddenError();
+  const parsed = guestSchema.safeParse(input);
+  if (!parsed.success) throw new AppError(parsed.error.issues[0]?.message ?? "That guest is not valid.");
+  const mine = parsed.data;
+  const existing = await db.guest.findUnique({ where: { id: mine.id } });
+  if (existing && existing.hotelId !== hotel.id) throw new ForbiddenError();
+  if (!existing) {
+    const made = await db.guest.createMany({
+      skipDuplicates: true, // an id another hotel already holds is skipped, never shown
+      data: { id: mine.id, hotelId: hotel.id, name: mine.name, phone: mine.phone, address: mine.address },
+    });
+    if (made.count !== 1) throw new ForbiddenError();
+    await recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "guest.create", entityType: "guest", entityId: mine.id, after: { name: mine.name } });
+    return { conflicts: [] };
+  }
+  const { apply, conflicts } = mergeFields(base, toGuest(existing), mine);
+  if (Object.keys(apply).length) {
+    const final = { ...toGuest(existing), ...apply } as GuestData;
+    const changed = await db.guest.updateMany({
+      where: { id: mine.id, hotelId: hotel.id },
+      data: { name: final.name, phone: final.phone, address: final.address, updatedAt: new Date() },
+    });
+    if (changed.count !== 1) throw new ForbiddenError();
+    await recordAudit(db, {
+      actorId: actor.userId, hotelId: hotel.id, action: "guest.update", entityType: "guest", entityId: mine.id,
+      before: Object.fromEntries(Object.keys(apply).map((k) => [k, (toGuest(existing) as Record<string, unknown>)[k]])), after: apply,
+    });
+  }
+  return { conflicts };
+}
+
+registerSyncTable("guests", {
+  permission: "guest.edit",
+  async apply(db, actor, change) {
+    if (change.op === "delete") throw new AppError("A guest is never erased. Take the guest off the booking instead.");
+    return saveGuest(db, actor, { ...(change.record ?? {}), id: change.recordId }, change.base);
+  },
+});

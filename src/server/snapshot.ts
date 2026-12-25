@@ -3,6 +3,7 @@ import { AppError } from "./errors";
 import { getProfile } from "./hotel-profile";
 import { listBrackets } from "./gst";
 import { listBookings } from "./bookings";
+import { listGuests } from "./guests";
 import { listRoomTypes, listRooms } from "./rooms";
 import { keepWindow, type Snapshot } from "@/shared/offline";
 
@@ -16,8 +17,8 @@ export async function buildSnapshot(actor: Actor, now = new Date()): Promise<Sna
   if (!hotel) throw new AppError("Choose a hotel first.");
   const profile = await getProfile(actor);
   const gst = await listBrackets(actor);
-  const [roomTypes, rooms, bookings] = await Promise.all([
-    listRoomTypes(actor), listRooms(actor), listBookings(actor, keepWindow(now, hotel.timeZone)),
+  const [roomTypes, rooms, bookings, guests] = await Promise.all([
+    listRoomTypes(actor), listRooms(actor), listBookings(actor, keepWindow(now, hotel.timeZone)), listGuests(actor),
   ]);
   const own = { hotelId: hotel.id, updatedAt: now.toISOString() };
   const takenAt = now.toISOString();
@@ -29,6 +30,7 @@ export async function buildSnapshot(actor: Actor, now = new Date()): Promise<Sna
     roomTypes: roomTypes.map((t) => ({ ...t, ...own })),
     rooms: rooms.map((r) => ({ ...r, ...own })),
     bookings: bookings.map((b) => ({ ...b })),
+    guests: guests.map((g) => ({ ...g })),
     prices: [],
     // Devices keep the brackets with their start dates, so an offline bill uses the rate of its day.
     gstBrackets: gst.brackets.map((b) => ({ ...b, hotelId: hotel.id, updatedAt: takenAt })),

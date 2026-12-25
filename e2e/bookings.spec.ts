@@ -87,10 +87,16 @@ test("a booking is made, found and edited on the front desk without the internet
   // Editing: the room is taken on the booked dates by this very booking, so it is still offered; others' are not.
   const edit = page.getByRole("form", { name: "Edit booking" });
   await edit.getByLabel("Address").fill("MG Road");
+  // A second guest, then make them the main guest (who is on the bill).
+  await edit.getByRole("button", { name: "Add another guest" }).click();
+  await edit.getByLabel("Guest 2 guest name").fill("Meena Kumar");
+  await edit.getByLabel("Guest 2 phone").fill("90000 11111");
+  await edit.getByLabel("Main guest: guest 2").check();
   await edit.getByLabel("Checkout date").fill("2031-05-13");
   await expect(edit.getByRole("row", { name: /Amount to pay/ })).toContainText("₹5,400"); // the agreed 1800 carries to the added night
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(list).toContainText("3 nights");
+  await expect(list.getByText("Meena Kumar", { exact: true })).toBeVisible(); // the main guest is shown on the booking
 
   // A second booking cannot choose the taken room.
   await list.getByRole("button", { name: "New booking" }).click();
@@ -99,6 +105,10 @@ test("a booking is made, found and edited on the front desk without the internet
   await second.getByLabel("Checkout date").fill("2031-05-12");
   await expect(second.getByRole("option", { name: "Room 101" })).toHaveCount(0);
   await expect(second.getByText("No room is free on these dates.")).toBeVisible();
+  // A returning guest of this hotel can be found and reused, offline.
+  await second.getByLabel("Find a returning guest").fill("ravi");
+  await second.getByRole("button", { name: "Use Ravi Kumar" }).click();
+  await expect(second.getByLabel("Guest name")).toHaveValue("Ravi Kumar");
   await second.getByRole("button", { name: "Cancel" }).click();
 
   // The calendar: the booking spans its nights, an empty night opens the form with room and date filled in.
@@ -119,4 +129,5 @@ test("a booking is made, found and edited on the front desk without the internet
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await page.getByRole("button", { name: "Bookings", exact: true }).click();
   await expect(list).not.toContainText("Not confirmed yet", { timeout: 30_000 });
+  await expect(page.getByRole("region", { name: "Needs attention" })).toHaveCount(0); // the guests and bookings were all accepted
 });

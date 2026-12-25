@@ -9,7 +9,7 @@ import { listBrackets } from "./gst";
 import { listRooms } from "./rooms";
 import { registerSyncTable } from "./sync";
 import {
-  bookingSchema, buildNights, checkShape, holdsRoom, nightsBetween,
+  bookingSchema, buildNights, checkGuests, checkShape, holdsRoom, nightsBetween,
   type BookingData, type BookingRecord, type NightRecord,
 } from "@/shared/bookings";
 import type { Day } from "@/shared/offline";
@@ -18,7 +18,7 @@ import type { Choice, FieldConflict, SyncChange } from "@/shared/sync";
 const dateOf = (value: Day) => new Date(`${value}T00:00:00Z`);
 const dayOf = (value: Date): Day => value.toISOString().slice(0, 10);
 
-type BookingRow = Prisma.BookingGetPayload<{ include: { nights: true } }>;
+type BookingRow = Prisma.BookingGetPayload<{ include: { nights: true; guests: true } }>;
 
 export function toBooking(row: BookingRow): BookingData {
   return {
@@ -36,6 +36,10 @@ export function toBooking(row: BookingRow): BookingData {
         deductions: n.deductions as NightRecord["deductions"],
       }))
       .sort((a, b) => a.date.localeCompare(b.date)),
+    // The main guest first, then the others in a steady order.
+    ...(row.guests.length
+      ? { guests: row.guests.map((g) => ({ guestId: g.guestId, main: g.isMain })).sort((a, b) => Number(b.main) - Number(a.main) || a.guestId.localeCompare(b.guestId)) }
+      : {}),
   };
 }
 
@@ -51,7 +55,7 @@ export async function listBookings(actor: Actor, window?: { from: Day; to: Day }
   const rows = await withDb(scopeOf(actor), (db) =>
     db.booking.findMany({
       where: window ? { checkOut: { gte: dateOf(window.from) }, checkIn: { lte: dateOf(window.to) } } : {},
-      include: { nights: true },
+      include: { nights: true, guests: true },
       orderBy: [{ checkIn: "asc" }, { id: "asc" }],
     }),
   );
@@ -102,8 +106,15 @@ async function assertRoomsExist(db: Db, data: BookingData): Promise<void> {
   if (found !== ids.length) throw new AppError("One of the rooms does not exist in this hotel.");
 }
 
-const FIELDS = ["status", "guestName", "guestPhone", "guestAddress", "checkIn", "checkOut", "nights"] as const;
-const pick = (data: Record<string, unknown>) => Object.fromEntries(FIELDS.filter((f) => f in data).map((f) => [f, data[f]]));
+const FIELDS = ["status", "guestName", "guestPhone", "guestAddress", "checkIn", "checkOut", "nights", "guests"] as const;
+/** The fields people edit, with the guest list in a fixed order so that the same people compare equal. */
+const pick = (data: Record<string, unknown>) =>
+  Object.fromEntries(
+    FIELDS.filter((f) => f in data && data[f] !== undefined).map((f) => [
+      f,
+      f === "guests" && Array.isArray(data[f]) ? [...(data[f] as { guestId: string }[])].sort((a, b) => a.guestId.localeCompare(b.guestId)) : data[f],
+    ]),
+  );
 
 async function insertNights(db: Db, data: BookingData, hotelId: string): Promise<void> {
   try {
@@ -118,6 +129,18 @@ async function insertNights(db: Db, data: BookingData, hotelId: string): Promise
     if (isClash(error)) throw new NeedsAttention("The room was taken by another booking at the same moment.", [{ label: "Dismiss" }]);
     throw error;
   }
+}
+
+/** Replaces who is on the booking. Needs the guest permission, and every guest must belong to this hotel. */
+async function writeGuests(db: Db, actor: Actor, bookingId: string, hotelId: string, guests: NonNullable<BookingData["guests"]>): Promise<void> {
+  if (!actor.permissions.has("guest.edit")) throw new ForbiddenError("You need the guest permission to change who is on a booking.");
+  const found = await db.guest.count({ where: { id: { in: guests.map((g) => g.guestId) } } });
+  if (found !== guests.length) throw new AppError("One of the guests is not in this hotel.");
+  await db.bookingGuest.deleteMany({ where: { bookingId } });
+  // The main guest goes in first, so the one-main rule is never broken part way.
+  await db.bookingGuest.createMany({
+    data: [...guests].sort((a, b) => Number(b.main) - Number(a.main)).map((g) => ({ bookingId, guestId: g.guestId, hotelId, isMain: g.main })),
+  });
 }
 
 /**
@@ -136,9 +159,11 @@ export async function saveBooking(
   const shape = checkShape(mine);
   if (shape) throw new AppError(shape);
   await assertRoomsExist(db, mine);
+  const guestProblem = checkGuests(mine.guests);
+  if (guestProblem) throw new AppError(guestProblem);
   const cancelling = (s: string) => s === "cancelled" || s === "no_show";
 
-  const existing = await db.booking.findUnique({ where: { id: mine.id }, include: { nights: true } });
+  const existing = await db.booking.findUnique({ where: { id: mine.id }, include: { nights: true, guests: true } });
   if (existing && existing.hotelId !== hotel.id) throw new ForbiddenError();
 
   if (!existing) {
@@ -153,14 +178,19 @@ export async function saveBooking(
     });
     if (made.count !== 1) throw new ForbiddenError();
     await insertNights(db, mine, hotel.id);
+    if (mine.guests) await writeGuests(db, actor, mine.id, hotel.id, mine.guests);
     await recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "booking.create", entityType: "booking", entityId: mine.id, after: pick(mine) });
     return { conflicts: [], created: true };
   }
 
   const server = toBooking(existing);
-  const { apply, conflicts } = mergeFields(base, pick(server), pick(mine));
+  const { apply, conflicts } = mergeFields(base && pick(base), pick(server), pick(mine));
   const final: BookingData = { ...server, ...(apply as Partial<BookingData>) };
   if (!Object.keys(apply).length) return { conflicts, created: false };
+  if ("guests" in apply) {
+    const problem = checkGuests(final.guests);
+    if (problem) throw new AppError(problem);
+  }
 
   const problem = checkShape(final);
   if (problem) throw new NeedsAttention(`These dates were changed on another device first. ${problem}`, [{ label: "Dismiss" }]);
@@ -169,7 +199,7 @@ export async function saveBooking(
   const nightsChanged = "nights" in apply || "checkIn" in apply || "checkOut" in apply;
   if (nightsChanged || ("status" in apply && holdsRoom(final.status) && !holdsRoom(server.status))) await assertRoomsFree(db, final);
 
-  const scalars = Object.keys(apply).filter((k) => k !== "nights");
+  const scalars = Object.keys(apply).filter((k) => k !== "nights" && k !== "guests");
   try {
     const changed = await db.booking.updateMany({
       where: { id: mine.id, hotelId: hotel.id },
@@ -193,6 +223,7 @@ export async function saveBooking(
     await db.bookingNight.deleteMany({ where: { bookingId: mine.id } });
     await insertNights(db, final, hotel.id);
   }
+  if ("guests" in apply && final.guests) await writeGuests(db, actor, mine.id, hotel.id, final.guests);
   await recordAudit(db, {
     actorId: actor.userId, hotelId: hotel.id, action: "booking.update", entityType: "booking", entityId: mine.id,
     before: Object.fromEntries(Object.keys(apply).map((k) => [k, (server as Record<string, unknown>)[k]])),

@@ -54,6 +54,7 @@ export class LocalDb extends Dexie {
   roomTypes!: EntityTable<Room, "id">;
   rooms!: EntityTable<Room, "id">;
   bookings!: EntityTable<Booking, "id">;
+  guests!: EntityTable<Room, "id">;
   prices!: EntityTable<Room, "id">;
   gstBrackets!: EntityTable<Room, "id">;
   outbox!: EntityTable<OutboxEntry, "seq">;
@@ -82,5 +83,7 @@ export class LocalDb extends Dexie {
       );
     // 3: room types, for the rooms setup (#22).
     this.version(3).stores({ roomTypes: "id" });
+    // 4: guests, kept on the device so a returning guest can be found offline (#30).
+    this.version(4).stores({ guests: "id, name" });
   }
 }

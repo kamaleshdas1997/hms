@@ -13,7 +13,7 @@ const NOW = new Date("2027-03-10T06:00:00Z");
 const room = { id: "r1", hotelId: "h1", updatedAt: "x", name: "Deluxe", price: 1000 };
 const snapshot = (): Snapshot => ({
   takenAt: NOW.toISOString(), hotel: { id: "h1", name: "T", timeZone: "Asia/Kolkata" },
-  user: { id: "u", name: "A", role: "owner" }, permissions: [], roomTypes: [], rooms: [room], bookings: [], prices: [], gstBrackets: [], settings: [],
+  user: { id: "u", name: "A", role: "owner" }, permissions: [], roomTypes: [], rooms: [room], bookings: [], guests: [], prices: [], gstBrackets: [], settings: [],
 });
 let sent: SyncBatch[] = [];
 let answer: (b: SyncBatch) => SyncResult[] = () => [];

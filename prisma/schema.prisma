@@ -226,6 +226,7 @@ model Hotel {
   rooms            Room[]
   roomDeductions   RoomDeduction[]
   bookings         Booking[]
+  guests           Guest[]
 
   @@map("hotels")
   @@schema("hms")
@@ -413,6 +414,7 @@ model Booking {
   updatedAt    DateTime       @default(now()) @map("updated_at") @db.Timestamptz(6)
   hotel        Hotel          @relation(fields: [hotelId], references: [id])
   nights       BookingNight[]
+  guests       BookingGuest[]
 
   @@unique([id, hotelId])
   @@index([hotelId, checkIn])
@@ -443,5 +445,37 @@ model BookingNight {
   @@id([bookingId, night])
   @@index([roomId, night])
   @@map("booking_nights")
+  @@schema("hms")
+}
+
+/// A person who stays at the hotel. Kept across stays, so a returning guest's details can be reused in this hotel only.
+model Guest {
+  id        String         @id @db.Uuid
+  hotelId   String         @map("hotel_id") @db.Uuid
+  name      String
+  phone     String
+  address   String         @default("")
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime       @default(now()) @map("updated_at") @db.Timestamptz(6)
+  hotel     Hotel          @relation(fields: [hotelId], references: [id])
+  bookings  BookingGuest[]
+
+  @@unique([id, hotelId])
+  @@index([hotelId, name])
+  @@map("guests")
+  @@schema("hms")
+}
+
+/// Who is on a booking. Exactly one guest of a booking is the main guest, who appears on the bill.
+model BookingGuest {
+  bookingId String  @map("booking_id") @db.Uuid
+  guestId   String  @map("guest_id") @db.Uuid
+  hotelId   String  @map("hotel_id") @db.Uuid
+  isMain    Boolean @default(false) @map("is_main")
+  booking   Booking @relation(fields: [bookingId, hotelId], references: [id, hotelId])
+  guest     Guest   @relation(fields: [guestId, hotelId], references: [id, hotelId])
+
+  @@id([bookingId, guestId])
+  @@map("booking_guests")
   @@schema("hms")
 }

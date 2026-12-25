@@ -4,14 +4,16 @@ import type { Actor } from "@/server/auth";
 import { applyChanges, registerSyncTable } from "@/server/sync";
 import { listBrackets } from "@/server/gst";
 import { addDeduction, createRooms, createRoomType } from "@/server/rooms";
-import { createBooking } from "@/server/bookings";
+import { createBooking, saveBooking } from "@/server/bookings";
+import { saveGuest } from "@/server/guests";
+import { buildNights } from "@/shared/bookings";
 import { closeDb, withDb } from "@/server/db";
 import { admin, createHotel, createSuperUser, newDevice, type TestHotel } from "./helpers";
 
 // These tests write SQL with no hotel filter on purpose. The database alone must
 // keep hotels apart when application code forgets to.
 
-const TENANT_TABLES = ["hotel_members", "role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights"];
+const TENANT_TABLES = ["hotel_members", "role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests"];
 
 let superUser: Actor;
 let a: TestHotel;
@@ -27,6 +29,15 @@ beforeAll(async () => {
     const [roomId] = await createRooms(owner, [{ number: "1", roomTypeId: typeId, pricePaise: 100_000, gstBracketId: rule.belowBracketId }]);
     await addDeduction(owner, roomId!, { name: "Commission", kind: "percent", value: 1000 });
     await createBooking(owner, { id: randomUUID(), roomId: roomId!, checkIn: "2027-01-01", checkOut: "2027-01-03", guestName: "G", guestPhone: "1" });
+    const guestId = randomUUID();
+    await withDb({ userId: owner.userId, hotelId: hotel.id }, async (db) => {
+      await saveGuest(db, owner, { id: guestId, name: "Isolation Guest", phone: "1" });
+      await saveBooking(db, owner, {
+        id: randomUUID(), status: "booked", guestName: "G", guestPhone: "1", guestAddress: "", checkIn: "2027-01-10", checkOut: "2027-01-11",
+        guests: [{ guestId, main: true }],
+        nights: buildNights({ room: { id: roomId!, pricePaise: 100_000, deductions: [] }, bracket: { rates: [{ effectiveFrom: "2017-07-01", rateBp: 500 }] }, settings: { gstRegistered: false, pricesIncludeGst: false }, checkIn: "2027-01-10", checkOut: "2027-01-11" }),
+      });
+    });
     await newDevice(await hotel.manager());
     const device = await newDevice(await hotel.owner());
     await applyChanges(await hotel.owner(), {
@@ -62,7 +73,7 @@ describe("isolation between hotels", () => {
     }
   });
 
-  it.each(["role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights"])(
+  it.each(["role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests"])(
     "shows nothing of %s when someone from hotel A claims to be in hotel B",
     async (table) => {
       const rows = await read(await a.owner(), b.id, `select ${columns(table)} from hms.${table}`);
@@ -141,6 +152,21 @@ describe("isolation between hotels", () => {
     await expect(write(owner, a.id, "delete from hms.bookings")).rejects.toThrow(/permission denied/);
     expect(await write(owner, a.id, "update hms.bookings set guest_name = 'Changed' where hotel_id = $1::uuid", [b.id])).toBe(0);
     expect(await write(owner, a.id, "delete from hms.booking_nights where hotel_id = $1::uuid", [b.id])).toBe(0);
+  });
+
+  it("refuses guests in hotel B, and a booking of hotel A listing a guest of hotel B", async () => {
+    const owner = await a.owner();
+    const denied = /row-level security/;
+    const [guestB] = (await read(await b.owner(), b.id, "select id from hms.guests")).map((r) => String(r.id));
+    const [bookingA] = (await read(owner, a.id, "select id from hms.bookings")).map((r) => String(r.id));
+    for (const claimed of [a.id, b.id]) {
+      await expect(write(owner, claimed, "insert into hms.guests (id, hotel_id, name, phone) values ($1::uuid, $2::uuid, 'x', '1')", [randomUUID(), b.id])).rejects.toThrow(denied);
+      await expect(write(owner, claimed, "insert into hms.booking_guests (booking_id, guest_id, hotel_id) values ($1::uuid, $2::uuid, $3::uuid)", [bookingA!, guestB!, b.id])).rejects.toThrow(denied);
+    }
+    await expect(write(owner, a.id, "insert into hms.booking_guests (booking_id, guest_id, hotel_id) values ($1::uuid, $2::uuid, $3::uuid)", [bookingA!, guestB!, a.id])).rejects.toThrow(/foreign key|violates/);
+    await expect(write(owner, a.id, "delete from hms.guests")).rejects.toThrow(/permission denied/);
+    expect(await write(owner, a.id, "update hms.guests set name = 'Changed' where hotel_id = $1::uuid", [b.id])).toBe(0);
+    expect(await write(owner, a.id, "delete from hms.booking_guests where hotel_id = $1::uuid", [b.id])).toBe(0);
   });
 
   it("does not update or delete rows of hotel B", async () => {
