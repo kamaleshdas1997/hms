@@ -17,6 +17,15 @@ export default defineConfig({
         },
       },
       {
+        // The device's own database, run on an in-memory IndexedDB. No server needed.
+        extends: true,
+        test: {
+          name: "local",
+          include: ["tests/local/*.test.ts"],
+          setupFiles: ["fake-indexeddb/auto"],
+        },
+      },
+      {
         // Tests that change settings every hotel reads, such as the default permissions.
         // They get a database of their own, so they cannot disturb the tests above.
         extends: true,

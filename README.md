@@ -93,6 +93,14 @@ On the Hotels page, **Manage** lets the super user suspend a hotel or open it fo
 
 **Default permissions** (super user menu) sets what new hotels start with. Existing hotels keep their own.
 
+## Working offline
+
+After one online login, the device keeps the selected hotel's working data in its own database (IndexedDB, via Dexie, in `src/local`). Screens read and save only through `Store` in `src/local/store.ts`. A save writes the record and a line in the `outbox` together; sending the outbox is #10. New records get a UUID version 7, so ids never clash between devices. The device keeps bookings from 30 days back to 365 days ahead (`src/shared/offline.ts`), plus rooms, prices, GST brackets and settings. `/api/offline/snapshot` sends this data; each later task adds its table to `src/server/snapshot.ts`.
+
+The front desk page (`/desk`) opens with no internet, also after a restart. It holds no personal data, so the service worker may keep it. Changing the local database: add a new Dexie version in `src/local/db.ts`, never edit a shipped one, and keep the outbox through the upgrade (tested in `tests/local`).
+
+Needs the internet: first login, password reset, hotel onboarding, staff, permissions, plans, credit notes and exports.
+
 ## Installing the app
 
 Open the site in Chrome or Edge and choose Install, or on an iPhone open it in Safari and choose Share, then Add to Home Screen. The app saves its own script and style files on the device, so the layout opens without internet. Pages and data are not saved yet: that is [#9](https://github.com/kamaleshdas1997/hms/issues/9). Only files that are the same for everyone are saved, and a test checks that.

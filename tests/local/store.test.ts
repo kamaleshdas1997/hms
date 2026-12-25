@@ -1,0 +1,169 @@
+import Dexie from "dexie";
+import { beforeEach, describe, expect, it } from "vitest";
+import { LocalDb } from "@/local/db";
+import { newId } from "@/local/ids";
+import { Store } from "@/local/store";
+import { checkStorage, storageMessage, LOW_BYTES } from "@/local/storage";
+import { dayOf, inWindow, keepWindow, type Snapshot } from "@/shared/offline";
+
+const NOW = new Date("2027-03-10T06:00:00Z");
+let n = 0;
+let db: LocalDb;
+let store: Store;
+
+function snapshot(over: Partial<Snapshot> = {}, hotelId = "h1"): Snapshot {
+  return {
+    takenAt: NOW.toISOString(),
+    hotel: { id: hotelId, name: "Test", timeZone: "Asia/Kolkata" },
+    user: { id: "u1", name: "Asha", role: "owner" },
+    permissions: ["booking.edit"],
+    rooms: [], bookings: [], prices: [], gstBrackets: [], settings: [],
+    ...over,
+  };
+}
+const booking = (id: string, checkIn: string, checkOut: string) => ({ id, hotelId: "h1", updatedAt: "x", checkIn, checkOut });
+
+beforeEach(() => {
+  db = new LocalDb(`test-${++n}`);
+  store = new Store(db, () => NOW);
+});
+
+describe("ids", () => {
+  it("are unique, time ordered UUIDs", () => {
+    const ids = Array.from({ length: 2000 }, (_, i) => newId(1_800_000_000_000 + i));
+    expect(new Set(ids).size).toBe(2000);
+    expect(ids[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect([...ids].sort()).toEqual(ids);
+  });
+});
+
+describe("keep window", () => {
+  it("is 30 days back to 365 ahead in the hotel's own day", () => {
+    expect(keepWindow(NOW, "Asia/Kolkata")).toEqual({ from: "2027-02-08", to: "2028-03-09" });
+    expect(dayOf(new Date("2027-03-10T20:00:00Z"), "Asia/Kolkata")).toBe("2027-03-11"); // already tomorrow there
+    const w = { from: "2027-02-08", to: "2028-03-09" };
+    expect(inWindow({ checkIn: "2027-01-01", checkOut: "2027-02-08" }, w)).toBe(true); // still staying that day
+    expect(inWindow({ checkIn: "2027-01-01", checkOut: "2027-02-07" }, w)).toBe(false);
+    expect(inWindow({ checkIn: "2028-03-09", checkOut: "2028-03-12" }, w)).toBe(true);
+    expect(inWindow({ checkIn: "2028-03-10", checkOut: "2028-03-12" }, w)).toBe(false);
+  });
+});
+
+describe("the shared data layer", () => {
+  it("needs one online load first, then reads and saves with no server", async () => {
+    await expect(store.save("rooms", { number: "101" })).rejects.toThrow("Log in online once");
+    await store.applySnapshot(snapshot({ rooms: [{ id: "r1", hotelId: "h1", updatedAt: "x", number: "101" }] }));
+    expect((await store.list("rooms")).map((r) => r.number)).toEqual(["101"]);
+    const saved = await store.save("rooms", { number: "102" });
+    expect(saved).toMatchObject({ hotelId: "h1", number: "102", updatedAt: NOW.toISOString() });
+    expect(await store.get("rooms", saved.id)).toEqual(saved);
+    expect(await store.pendingCount()).toBe(1);
+    await store.remove("rooms", "r1");
+    expect(await store.list("rooms")).toHaveLength(1);
+    expect(await db.outbox.toArray()).toMatchObject([
+      { table: "rooms", recordId: saved.id, op: "put" },
+      { table: "rooms", recordId: "r1", op: "delete" },
+    ]);
+  });
+
+  it("survives a restart: a new connection sees the same data", async () => {
+    await store.applySnapshot(snapshot());
+    await store.save("rooms", { number: "7" });
+    db.close();
+    const again = new Store(new LocalDb(db.name), () => NOW);
+    expect((await again.list("rooms")).map((r) => r.number)).toEqual(["7"]);
+    expect(await again.pendingCount()).toBe(1);
+  });
+
+  it("saves a record and its queue line together or not at all", async () => {
+    await store.applySnapshot(snapshot());
+    await db.outbox.hook("creating", () => { throw new Error("disk full"); });
+    await expect(store.save("rooms", { number: "9" })).rejects.toThrow();
+    expect(await db.rooms.count()).toBe(0);
+  });
+
+  it("keeps bookings in the window only, and holds the hotel's settings", async () => {
+    await store.applySnapshot(snapshot({
+      bookings: [
+        booking("old", "2026-01-01", "2026-01-05"),
+        booking("recent", "2027-02-07", "2027-02-09"),
+        booking("far", "2029-01-01", "2029-01-05"),
+      ],
+      prices: [{ id: "p", hotelId: "h1", updatedAt: "x" }],
+      gstBrackets: [{ id: "g", hotelId: "h1", updatedAt: "x" }],
+      settings: [{ key: "timeZone", value: "Asia/Kolkata" }],
+    }));
+    expect((await store.list("bookings")).map((b) => b.id)).toEqual(["recent"]);
+    expect(await db.prices.count()).toBe(1);
+    expect(await db.gstBrackets.count()).toBe(1);
+    expect(await store.meta("settings")).toEqual([{ key: "timeZone", value: "Asia/Kolkata" }]);
+  });
+
+  it("a refresh never drops or overwrites a change that is waiting", async () => {
+    await store.applySnapshot(snapshot({ rooms: [{ id: "r1", hotelId: "h1", updatedAt: "x", number: "old" }] }));
+    await store.save("rooms", { id: "r1", number: "mine" });
+    const mine = await store.save("rooms", { number: "new" });
+    await store.applySnapshot(snapshot({ rooms: [{ id: "r1", hotelId: "h1", updatedAt: "y", number: "server" }] }));
+    expect((await store.get("rooms", "r1"))?.number).toBe("mine");
+    expect(await store.get("rooms", mine.id)).toBeDefined();
+    expect(await store.pendingCount()).toBe(2);
+  });
+
+  it("holds only one hotel, and will not drop another hotel's waiting changes", async () => {
+    await store.applySnapshot(snapshot({ rooms: [{ id: "r1", hotelId: "h1", updatedAt: "x" }] }));
+    await store.save("rooms", { number: "1" });
+    await expect(store.applySnapshot(snapshot({}, "h2"))).rejects.toThrow("changes to send");
+    await db.outbox.clear();
+    await store.applySnapshot(snapshot({}, "h2"));
+    expect(await db.rooms.count()).toBe(0);
+    expect((await store.meta<{ id: string }>("hotel"))?.id).toBe("h2");
+  });
+});
+
+describe("updating the local database", () => {
+  it("keeps waiting changes and data when a new version adds an index", async () => {
+    const name = `upgrade-${++n}`;
+    const v1 = new LocalDb(name);
+    const old = new Store(v1, () => NOW);
+    await old.applySnapshot(snapshot());
+    const saved = await old.save("rooms", { number: "5" });
+    v1.close();
+
+    // What a later release does: the same stores plus a change, as a higher version.
+    class Next extends LocalDb {
+      constructor() {
+        super(name);
+        this.version(2).stores({ rooms: "id, number" }).upgrade((tx) => tx.table("rooms").toCollection().modify({ upgraded: true }));
+      }
+    }
+    const v2 = new Next();
+    expect(await v2.outbox.toArray()).toMatchObject([{ recordId: saved.id, op: "put" }]);
+    expect(await v2.rooms.get(saved.id)).toMatchObject({ number: "5", upgraded: true });
+    expect(await v2.rooms.where("number").equals("5").count()).toBe(1);
+    expect(await Dexie.exists(name)).toBe(true);
+  });
+});
+
+describe("storage", () => {
+  const storage = (persisted: boolean, allow: boolean, usage: number, quota: number) => ({
+    persisted: async () => persisted,
+    persist: async () => allow,
+    estimate: async () => ({ usage, quota }),
+  });
+  const GB = 1024 ** 3;
+
+  it("asks the browser to keep the data, and says when it will not", async () => {
+    expect((await checkStorage(storage(false, true, 1, 10 * GB))).kind).toBe("ok");
+    const refused = await checkStorage(storage(false, false, 1, 10 * GB));
+    expect(refused).toMatchObject({ kind: "warning", reason: "not-protected" });
+    expect(storageMessage(refused)).toContain("not agreed");
+  });
+
+  it("warns when space is low", async () => {
+    const low = await checkStorage(storage(true, true, 9.5 * GB, 10 * GB));
+    expect(low).toMatchObject({ kind: "warning", reason: "low" });
+    expect(await checkStorage(storage(true, true, 300, LOW_BYTES + 200))).toMatchObject({ reason: "low" });
+    expect(storageMessage(await checkStorage(storage(true, true, 1, 10 * GB)))).toBeNull();
+    expect((await checkStorage(undefined as never)).kind).toBe("unknown");
+  });
+});

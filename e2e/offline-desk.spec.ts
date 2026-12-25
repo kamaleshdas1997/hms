@@ -1,0 +1,66 @@
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { expect, test, type Page } from "@playwright/test";
+
+const PASSWORD = "my-own-password-1";
+const newEmail = () => `${randomUUID()}@example.com`;
+
+async function logInAndChoosePassword(page: Page, email: string, temporary: string) {
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(temporary);
+  await page.getByRole("button", { name: "Log in" }).click();
+  await page.getByLabel("Current password").fill(temporary);
+  await page.getByLabel("New password", { exact: true }).fill(PASSWORD);
+  await page.getByLabel("Repeat new password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Save password" }).click();
+  await expect(page).not.toHaveURL("/change-password");
+  await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
+}
+
+test("the front desk opens without the internet, also after a restart", async ({ page, browser, context }) => {
+  test.setTimeout(150_000);
+  const hotelName = `Offline ${randomUUID().slice(0, 6)}`;
+  const ownerEmail = newEmail();
+  const superEmail = newEmail();
+  const output = execFileSync("npm", ["run", "--silent", "user:create-super", "--", superEmail, "App Owner"], { encoding: "utf8" });
+  const admin = await (await browser.newContext()).newPage();
+  await logInAndChoosePassword(admin, superEmail, output.match(/shown once\): (\S+)/)![1]!);
+  await admin.goto("/admin/hotels/new");
+  await admin.getByLabel("Hotel name").fill(hotelName);
+  await admin.getByLabel("Subscription plan").selectOption({ label: "Starter: ₹999 per month" });
+  await admin.getByLabel("Owner name").fill("Asha");
+  await admin.getByLabel("Owner email").fill(ownerEmail);
+  await admin.getByRole("button", { name: "Create hotel" }).click();
+  const temporary = await admin.getByTestId("temporary-password").innerText();
+
+  // One online login. The app then keeps the hotel's data and the front desk page.
+  await logInAndChoosePassword(page, ownerEmail, temporary);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await page.getByRole("navigation").getByRole("link", { name: "Front desk" }).click();
+  await expect(page.getByRole("heading", { name: `Front desk: ${hotelName}` })).toBeVisible();
+  await expect(page.getByTestId("connection")).toContainText("Online");
+  await page.waitForFunction(async () => (await caches.keys()).length > 0 && Boolean(await caches.match("/desk")));
+
+  await context.setOffline(true);
+  // A restart: a new tab, nothing loaded, no internet.
+  const restarted = await context.newPage();
+  await restarted.goto("/desk");
+  await expect(restarted.getByRole("heading", { name: `Front desk: ${hotelName}` })).toBeVisible();
+  await expect(restarted.getByTestId("connection")).toContainText("Offline");
+  await expect(restarted.getByTestId("waiting")).toContainText("0 changes waiting");
+  await expect(restarted.getByText("Needs the internet")).toBeVisible();
+  // The app's start page opens it too.
+  await restarted.goto("/");
+  await expect(restarted.getByRole("heading", { name: `Front desk: ${hotelName}` })).toBeVisible();
+  // Pages that need the server say so instead of failing.
+  await restarted.goto("/hotel/managers");
+  await expect(restarted.getByRole("heading", { name: "You are offline" })).toBeVisible();
+
+  // Nobody else's copy: the page holds no names, and the data is in the device's own database.
+  const cachedText = await page.evaluate(async () => (await (await caches.match("/desk"))!.text()));
+  expect(cachedText).not.toContain(hotelName);
+  expect(await page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name))).toContain("hms-local");
+  await context.setOffline(false);
+});
