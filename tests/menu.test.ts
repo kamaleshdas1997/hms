@@ -14,6 +14,7 @@ describe("main menu", () => {
       "Hotels",
       "Add a hotel",
       "Default permissions",
+      "GST brackets",
     ]);
   });
 
@@ -22,8 +23,10 @@ describe("main menu", () => {
       "Hotels",
       "Add a hotel",
       "Default permissions",
+      "GST brackets",
       "Home",
       "Front desk",
+      "Hotel details",
       "Devices",
       "Held changes",
       "Managers",
@@ -35,6 +38,7 @@ describe("main menu", () => {
     expect(labels({ isSuperUser: false, role: "owner", permissions: all })).toEqual([
       "Home",
       "Front desk",
+      "Hotel details",
       "Devices",
       "Held changes",
       "Managers",

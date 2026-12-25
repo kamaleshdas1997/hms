@@ -85,20 +85,76 @@ model User {
   @@schema("hms")
 }
 
+/// Platform data, kept by the super user: GST rates are data, so a rate change needs no code.
+model GstBracket {
+  id         String    @id @db.Uuid
+  name       String    @unique
+  /// A bracket in use can be retired but never erased.
+  retiredAt  DateTime? @map("retired_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  rates      GstRate[]
+  belowRules GstRule[] @relation("RuleBelow")
+  aboveRules GstRule[] @relation("RuleAbove")
+
+  @@map("gst_brackets")
+  @@schema("hms")
+}
+
+/// A rate and the day it starts. Rates are only added, so an old bill's rate is never changed.
+model GstRate {
+  id            String     @id @db.Uuid
+  bracketId     String     @map("bracket_id") @db.Uuid
+  rateBp        Int        @map("rate_bp")
+  effectiveFrom DateTime   @map("effective_from") @db.Date
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  bracket       GstBracket @relation(fields: [bracketId], references: [id])
+
+  @@unique([bracketId, effectiveFrom])
+  @@map("gst_rates")
+  @@schema("hms")
+}
+
+/// One row: which bracket to suggest for a room's price per night.
+model GstRule {
+  id             Boolean    @id @default(true)
+  thresholdPaise BigInt     @map("threshold_paise")
+  belowBracketId String     @map("below_bracket_id") @db.Uuid
+  aboveBracketId String     @map("above_bracket_id") @db.Uuid
+  updatedAt      DateTime   @default(now()) @map("updated_at") @db.Timestamptz(6)
+  below          GstBracket @relation("RuleBelow", fields: [belowBracketId], references: [id])
+  above          GstBracket @relation("RuleAbove", fields: [aboveBracketId], references: [id])
+
+  @@map("gst_rule")
+  @@schema("hms")
+}
+
 model Hotel {
-  id              String           @id @db.Uuid
-  name            String
-  timeZone        String           @default("Asia/Kolkata") @map("time_zone")
-  status          HotelStatus      @default(active)
-  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  deletedAt       DateTime?        @map("deleted_at") @db.Timestamptz(6)
-  members         HotelMember[]
-  rolePermissions RolePermission[]
-  subscription    Subscription?
-  sessions        Session[]
-  auditEntries    AuditEntry[]
-  syncChanges     SyncChange[]
-  devices         Device[]
+  id               String           @id @db.Uuid
+  name             String
+  timeZone         String           @default("Asia/Kolkata") @map("time_zone")
+  status           HotelStatus      @default(active)
+  address          String?
+  state            String?
+  gstin            String?
+  website          String?
+  contactEmail     String?          @map("contact_email")
+  currency         String           @default("INR")
+  /// Local times as "HH:MM" in the hotel's time zone.
+  checkInTime      String           @default("14:00") @map("check_in_time")
+  checkOutTime     String           @default("11:00") @map("check_out_time")
+  /// A hotel that is not GST registered always charges zero GST.
+  gstRegistered    Boolean          @default(false) @map("gst_registered")
+  /// Whether the prices of rooms already include GST. Before GST is the default.
+  pricesIncludeGst Boolean          @default(false) @map("prices_include_gst")
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt        DateTime?        @map("deleted_at") @db.Timestamptz(6)
+  members          HotelMember[]
+  rolePermissions  RolePermission[]
+  subscription     Subscription?
+  sessions         Session[]
+  auditEntries     AuditEntry[]
+  syncChanges      SyncChange[]
+  devices          Device[]
 
   @@map("hotels")
   @@schema("hms")

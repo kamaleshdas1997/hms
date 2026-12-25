@@ -29,10 +29,10 @@ Complete the tasks from top to bottom. A task can start once every task after "n
 
 ## Phase 2: Setup
 
-- [ ] [#20](https://github.com/kamaleshdas1997/hms/issues/20) Build the hotel details and settings page (needs #7, #8, #13, #10)
+- [x] [#20](https://github.com/kamaleshdas1997/hms/issues/20) Build the hotel details and settings page (needs #7, #8, #13, #10)
 - [ ] [#21](https://github.com/kamaleshdas1997/hms/issues/21) Let the super user manage GST brackets (needs #13)
 - [ ] [#22](https://github.com/kamaleshdas1997/hms/issues/22) Build room types (needs #20)
-- [ ] [#23](https://github.com/kamaleshdas1997/hms/issues/23) Build the shared price and GST calculation (needs #20, #21)
+- [x] [#23](https://github.com/kamaleshdas1997/hms/issues/23) Build the shared price and GST calculation (needs #20, #21)
 - [ ] [#24](https://github.com/kamaleshdas1997/hms/issues/24) Build rooms with price and GST bracket (needs #22, #23, #11)
 - [ ] [#25](https://github.com/kamaleshdas1997/hms/issues/25) Add several rooms at once by type and count (needs #24)
 - [ ] [#26](https://github.com/kamaleshdas1997/hms/issues/26) Build room deductions and net income per room (needs #24, #23)

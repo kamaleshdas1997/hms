@@ -1,5 +1,7 @@
 import { assertReady, type Actor } from "./auth";
 import { AppError } from "./errors";
+import { getProfile } from "./hotel-profile";
+import { listBrackets } from "./gst";
 import type { Snapshot } from "@/shared/offline";
 
 /**
@@ -11,15 +13,23 @@ export async function buildSnapshot(actor: Actor, now = new Date()): Promise<Sna
   const hotel = actor.hotel;
   if (!hotel) throw new AppError("Choose a hotel first.");
   // Bookings will be limited to keepWindow(now, hotel.timeZone) when they exist.
+  const profile = await getProfile(actor);
+  const gst = await listBrackets(actor);
+  const takenAt = now.toISOString();
   return {
-    takenAt: now.toISOString(),
+    takenAt,
     hotel: { id: hotel.id, name: hotel.name, timeZone: hotel.timeZone },
     user: { id: actor.userId, name: actor.name, role: actor.isSuperUser ? "super" : hotel.role },
     permissions: [...actor.permissions].sort(),
     rooms: [],
     bookings: [],
     prices: [],
-    gstBrackets: [],
-    settings: [{ key: "timeZone", value: hotel.timeZone }],
+    // Devices keep the brackets with their start dates, so an offline bill uses the rate of its day.
+    gstBrackets: gst.brackets.map((b) => ({ ...b, hotelId: hotel.id, updatedAt: takenAt })),
+    settings: [
+      { key: "timeZone", value: hotel.timeZone },
+      { key: "profile", value: profile },
+      { key: "gstRule", value: gst.rule },
+    ],
   };
 }

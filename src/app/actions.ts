@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { changePassword, logIn, logOut, selectHotel } from "@/server/auth";
 import { setDefaults } from "@/server/default-permissions";
+import { addBracket, addRate, setRetired, setRule } from "@/server/gst";
+import { updateProfile } from "@/server/hotel-profile";
 import { removeDevice } from "@/server/devices";
 import { reviewHeld } from "@/server/review";
 import { requestPasswordReset, resetPassword } from "@/server/password-reset";
@@ -178,4 +180,49 @@ export async function reviewHeldAction(_: FormState, form: FormData): Promise<Fo
   const { error } = await formResult(() => reviewHeld(actor, text(form, "changeId"), decision));
   revalidatePath("/hotel/review");
   return { error };
+}
+
+export async function saveProfileAction(_: FormState<number>, form: FormData): Promise<FormState<number>> {
+  const actor = await requireActor();
+  const result = await formResult(async () => {
+    await updateProfile(actor, {
+      name: text(form, "name"), address: text(form, "address"), state: text(form, "state"),
+      gstRegistered: form.get("gstRegistered") === "on", gstin: text(form, "gstin"), website: text(form, "website"),
+      contactEmail: text(form, "contactEmail"), currency: text(form, "currency"), timeZone: text(form, "timeZone"),
+      checkInTime: text(form, "checkInTime"), checkOutTime: text(form, "checkOutTime"),
+      pricesIncludeGst: text(form, "pricesIncludeGst") === "yes",
+    });
+    return Date.now();
+  });
+  revalidatePath("/hotel/settings");
+  return result;
+}
+
+const percentToBp = (value: string) => Math.round(Number(value) * 100);
+const rupeesToPaise = (value: string) => Math.round(Number(value) * 100);
+
+export async function gstAction(_: FormState<number>, form: FormData): Promise<FormState<number>> {
+  const actor = await requireActor();
+  const result = await formResult(async () => {
+    switch (text(form, "do")) {
+      case "add-bracket":
+        await addBracket(actor, { name: text(form, "name"), rateBp: percentToBp(text(form, "rate")), effectiveFrom: text(form, "from") });
+        break;
+      case "add-rate":
+        await addRate(actor, { bracketId: text(form, "bracketId"), rateBp: percentToBp(text(form, "rate")), effectiveFrom: text(form, "from") });
+        break;
+      case "retire":
+        await setRetired(actor, text(form, "bracketId"), true);
+        break;
+      case "restore":
+        await setRetired(actor, text(form, "bracketId"), false);
+        break;
+      case "rule":
+        await setRule(actor, { thresholdPaise: rupeesToPaise(text(form, "threshold")), belowBracketId: text(form, "below"), aboveBracketId: text(form, "above") });
+        break;
+    }
+    return Date.now();
+  });
+  revalidatePath("/admin/gst");
+  return result;
 }

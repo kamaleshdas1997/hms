@@ -22,6 +22,7 @@ export function menuItems({ isSuperUser, role, permissions }: MenuFor): MenuItem
         { href: "/admin/hotels", label: "Hotels" },
         { href: "/admin/hotels/new", label: "Add a hotel" },
         { href: "/admin/permissions", label: "Default permissions" },
+        { href: "/admin/gst", label: "GST brackets" },
       ]
     : [];
   // A super user has a hotel role only while a hotel is open for support.
@@ -29,6 +30,7 @@ export function menuItems({ isSuperUser, role, permissions }: MenuFor): MenuItem
   const hotel: (MenuItem & { show: boolean })[] = [
     { href: "/hotel", label: "Home", show: true },
     { href: "/desk", label: "Front desk", show: role !== null },
+    { href: "/hotel/settings", label: "Hotel details", show: permissions.has("hotel.edit") },
     { href: "/hotel/devices", label: "Devices", show: role !== null },
     { href: "/hotel/review", label: "Held changes", show: canEditManagerPermissions(role) },
     { href: "/hotel/managers", label: "Managers", show: permissions.has("staff.manage") },
