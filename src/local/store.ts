@@ -49,6 +49,11 @@ export class Store {
     });
   }
 
+  /** False while a change to this record is still waiting for the server: show "not confirmed yet". */
+  async isConfirmed(id: string): Promise<boolean> {
+    return (await this.db.outbox.where("recordId").equals(id).count()) === 0;
+  }
+
   pendingCount(): Promise<number> {
     return this.db.outbox.count();
   }

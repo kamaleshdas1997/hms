@@ -170,6 +170,7 @@ model Room {
   roomType     RoomType        @relation(fields: [roomTypeId, hotelId], references: [id, hotelId])
   gstBracket   GstBracket      @relation(fields: [gstBracketId], references: [id])
   deductions   RoomDeduction[]
+  nights       BookingNight[]
 
   @@unique([hotelId, numberKey])
   @@unique([id, hotelId])
@@ -224,6 +225,7 @@ model Hotel {
   roomTypes        RoomType[]
   rooms            Room[]
   roomDeductions   RoomDeduction[]
+  bookings         Booking[]
 
   @@map("hotels")
   @@schema("hms")
@@ -393,5 +395,53 @@ model LoginAttempt {
   lockedPasswordHash String?   @map("locked_password_hash")
 
   @@map("login_attempts")
+  @@schema("hms")
+}
+
+/// A stay. The nights hold the room, the prices and the GST, so the booking keeps what was agreed.
+model Booking {
+  id           String         @id @db.Uuid
+  hotelId      String         @map("hotel_id") @db.Uuid
+  /// booked, checked_in, checked_out, cancelled or no_show. The last two free the room.
+  status       String         @default("booked")
+  guestName    String         @map("guest_name")
+  guestPhone   String         @map("guest_phone")
+  guestAddress String         @default("") @map("guest_address")
+  checkIn      DateTime       @map("check_in") @db.Date
+  checkOut     DateTime       @map("check_out") @db.Date
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime       @default(now()) @map("updated_at") @db.Timestamptz(6)
+  hotel        Hotel          @relation(fields: [hotelId], references: [id])
+  nights       BookingNight[]
+
+  @@unique([id, hotelId])
+  @@index([hotelId, checkIn])
+  @@map("bookings")
+  @@schema("hms")
+}
+
+/// One night of a stay in one room. The database allows one active booking per room and night.
+model BookingNight {
+  bookingId        String   @map("booking_id") @db.Uuid
+  night            DateTime @db.Date
+  hotelId          String   @map("hotel_id") @db.Uuid
+  roomId           String   @map("room_id") @db.Uuid
+  /// True while the booking holds the room. Kept in step with the booking's status by the database.
+  active           Boolean  @default(true)
+  /// The price charged for this night, as entered: before GST or including it, as `pricesIncludeGst` says.
+  pricePaise       Int      @map("price_paise")
+  /// The room's listed price on the day it was booked.
+  listedPricePaise Int      @map("listed_price_paise")
+  pricesIncludeGst Boolean  @map("prices_include_gst")
+  gstRegistered    Boolean  @map("gst_registered")
+  gstRateBp        Int      @map("gst_rate_bp")
+  /// Each deduction as it was: name, kind, value and the paise it came to.
+  deductions       Json     @default("[]")
+  booking          Booking  @relation(fields: [bookingId, hotelId], references: [id, hotelId])
+  room             Room     @relation(fields: [roomId, hotelId], references: [id, hotelId])
+
+  @@id([bookingId, night])
+  @@index([roomId, night])
+  @@map("booking_nights")
   @@schema("hms")
 }

@@ -4,8 +4,17 @@ import type { Choice, FieldConflict } from "@/shared/sync";
 /** Fields the system sets: a device never decides them. */
 const SYSTEM_FIELDS = new Set(["id", "hotelId", "updatedAt"]);
 
+/** JSON with keys in a fixed order, so the same value always reads the same (the database reorders keys). */
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, canonical(v)]));
+  }
+  return value;
+}
+
 export function sameValue(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+  return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
 }
 
 /**

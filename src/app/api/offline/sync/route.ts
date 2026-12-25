@@ -1,3 +1,4 @@
+import "@/server/sync-handlers";
 import { DeviceError } from "@/server/devices";
 import { AppError, ForbiddenError } from "@/server/errors";
 import { getActor } from "@/server/request";

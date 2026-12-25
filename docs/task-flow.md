@@ -39,7 +39,7 @@ Complete the tasks from top to bottom. A task can start once every task after "n
 
 ## Phase 3: Daily work
 
-- [ ] [#27](https://github.com/kamaleshdas1997/hms/issues/27) Create bookings with double-booking protection (needs #24, #26, #23, #11)
+- [x] [#27](https://github.com/kamaleshdas1997/hms/issues/27) Create bookings with double-booking protection (needs #24, #26, #23, #11)
 - [ ] [#28](https://github.com/kamaleshdas1997/hms/issues/28) Build the booking form (needs #27, #8)
 - [ ] [#29](https://github.com/kamaleshdas1997/hms/issues/29) Build the booking calendar by room number (needs #28)
 - [ ] [#30](https://github.com/kamaleshdas1997/hms/issues/30) Add several guests to a booking (needs #28)

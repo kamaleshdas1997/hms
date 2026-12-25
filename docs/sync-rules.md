@@ -21,7 +21,8 @@ with its permission and rule (`src/server/sync.ts`).
 
 | Record | Rule | Notes |
 | --- | --- | --- |
-| _(none yet: rooms, bookings and payments arrive in #24, #27 and #35)_ | | |
+| `bookings` | Merge by field, plus **rule check** for the room | A booking carries its nights (room, saved price, GST rate and deductions of each night). If the room is already held on a night, the change is refused with "Move to room N" choices for the free rooms. Two edits to different fields combine. Bookings are never deleted: cancelling frees the room. Handler: `src/server/bookings.ts`. |
+| _(payments arrive in #35)_ | | |
 
 ## How a person settles a conflict
 

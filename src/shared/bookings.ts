@@ -1,0 +1,157 @@
+import { z } from "zod";
+import { breakdown, rateOn, type GstBracket, type Paise } from "./money";
+import { deductionPaise, type RoomRecord } from "./rooms";
+import type { Day } from "./offline";
+
+export const BOOKING_STATUSES = ["booked", "checked_in", "checked_out", "cancelled", "no_show"] as const;
+export type BookingStatus = (typeof BOOKING_STATUSES)[number];
+
+/** Cancelled and no-show bookings free the room. The others hold it. */
+export const holdsRoom = (status: BookingStatus): boolean => status !== "cancelled" && status !== "no_show";
+
+export const MAX_STAY_NIGHTS = 366;
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const paise = z.number().int().min(0).max(1_000_000_000);
+const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+
+export const nightSchema = z.object({
+  date: day,
+  roomId: uuid,
+  /** What was charged for this night, as entered: before GST or including it, as `pricesIncludeGst` says. */
+  pricePaise: paise,
+  /** The room's listed price on the day it was booked, so a changed charge still shows the list price. */
+  listedPricePaise: paise,
+  pricesIncludeGst: z.boolean(),
+  gstRegistered: z.boolean(),
+  gstRateBp: z.number().int().min(0).max(10_000),
+  deductions: z
+    .array(z.object({ name: z.string().min(1).max(60), kind: z.enum(["percent", "fixed"]), value: paise, paise }))
+    .max(20),
+});
+export type NightRecord = z.infer<typeof nightSchema>;
+
+/** What a booking is, on a device and on the wire. The nights carry the room and the saved prices. */
+export const bookingSchema = z.object({
+  id: uuid,
+  status: z.enum(BOOKING_STATUSES),
+  guestName: z.string().trim().min(1, "Enter the guest's name.").max(120),
+  guestPhone: z.string().trim().min(1, "Enter the guest's phone number.").max(30),
+  guestAddress: z.string().trim().max(300).default(""),
+  checkIn: day,
+  checkOut: day,
+  nights: z.array(nightSchema).min(1).max(MAX_STAY_NIGHTS),
+});
+export type BookingData = z.infer<typeof bookingSchema>;
+
+export interface BookingRecord extends BookingData {
+  hotelId: string;
+  updatedAt: string;
+}
+
+export function addDays(value: Day, days: number): Day {
+  const [y, m, d] = value.split("-").map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+/** The nights of a stay: check-in day up to, but not including, checkout day. */
+export function nightsBetween(checkIn: Day, checkOut: Day): Day[] {
+  const out: Day[] = [];
+  for (let d = checkIn; d < checkOut && out.length <= MAX_STAY_NIGHTS; d = addDays(d, 1)) out.push(d);
+  return out;
+}
+
+/** A valid real calendar date, such as 2027-02-28 but not 2027-02-30. */
+export const isRealDay = (value: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(value) && addDays(value, 0) === value;
+
+/** Says what is wrong with a booking's dates and nights, or nothing. */
+export function checkShape(b: Pick<BookingData, "checkIn" | "checkOut" | "nights">): string | null {
+  if (!isRealDay(b.checkIn) || !isRealDay(b.checkOut)) return "Enter real check-in and checkout dates.";
+  if (b.checkOut <= b.checkIn) return "Checkout must be after check-in.";
+  const wanted = nightsBetween(b.checkIn, b.checkOut);
+  if (wanted.length > MAX_STAY_NIGHTS) return `A stay can be at most ${MAX_STAY_NIGHTS} nights.`;
+  const have = b.nights.map((n) => n.date).sort();
+  if (have.length !== wanted.length || have.some((d, i) => d !== wanted[i])) return "The nights do not match the check-in and checkout dates.";
+  return null;
+}
+
+export interface PricingSettings {
+  gstRegistered: boolean;
+  pricesIncludeGst: boolean;
+}
+
+/**
+ * The nights of a new stay in one room, with the room's price, GST rate and deductions of each night
+ * saved. `chargedPaise` is a price agreed for this booking only; the listed price is kept beside it.
+ * Later changes to the room never touch a booking made from this.
+ */
+export function buildNights(args: {
+  room: Pick<RoomRecord, "id" | "pricePaise" | "deductions">;
+  bracket: Pick<GstBracket, "rates">;
+  settings: PricingSettings;
+  checkIn: Day;
+  checkOut: Day;
+  chargedPaise?: Paise;
+}): NightRecord[] {
+  const { room, bracket, settings } = args;
+  const charged = args.chargedPaise ?? room.pricePaise;
+  return nightsBetween(args.checkIn, args.checkOut).map((date) => {
+    const gstRateBp = rateOn(bracket, date);
+    const base = breakdown({ pricePaise: charged, gstRegistered: settings.gstRegistered, pricesIncludeGst: settings.pricesIncludeGst, gstRateBp }).basePaise;
+    return {
+      date,
+      roomId: room.id,
+      pricePaise: charged,
+      listedPricePaise: room.pricePaise,
+      pricesIncludeGst: settings.pricesIncludeGst,
+      gstRegistered: settings.gstRegistered,
+      gstRateBp,
+      deductions: room.deductions.map((d) => ({ name: d.name, kind: d.kind, value: d.value, paise: Math.min(deductionPaise(base, d), base) })),
+    };
+  });
+}
+
+export interface NightTotals {
+  basePaise: Paise;
+  gstPaise: Paise;
+  cgstPaise: Paise;
+  sgstPaise: Paise;
+  totalPaise: Paise;
+  deductionsPaise: Paise;
+  netIncomePaise: Paise;
+}
+
+export function nightTotals(n: NightRecord): NightTotals {
+  const b = breakdown({ pricePaise: n.pricePaise, gstRegistered: n.gstRegistered, pricesIncludeGst: n.pricesIncludeGst, gstRateBp: n.gstRateBp });
+  const deductionsPaise = n.deductions.reduce((sum, d) => sum + d.paise, 0);
+  return { basePaise: b.basePaise, gstPaise: b.gstPaise, cgstPaise: b.cgstPaise, sgstPaise: b.sgstPaise, totalPaise: b.totalPaise, deductionsPaise, netIncomePaise: b.basePaise - deductionsPaise };
+}
+
+/** The whole stay: the sum of its nights, each priced as it was saved. */
+export function bookingTotals(nights: NightRecord[]): NightTotals {
+  const sum: NightTotals = { basePaise: 0, gstPaise: 0, cgstPaise: 0, sgstPaise: 0, totalPaise: 0, deductionsPaise: 0, netIncomePaise: 0 };
+  for (const n of nights) {
+    const t = nightTotals(n);
+    for (const k of Object.keys(sum) as (keyof NightTotals)[]) sum[k] += t[k];
+  }
+  return sum;
+}
+
+/** The room of the first night, which is where the guest starts. */
+export const firstRoomId = (b: Pick<BookingData, "nights">): string =>
+  [...b.nights].sort((a, c) => a.date.localeCompare(c.date))[0]!.roomId;
+
+/**
+ * Rooms that nobody holds on every night of the stay. Works on the device's own copy, so it also
+ * works offline. The booking being edited does not block itself.
+ */
+export function freeRooms<R extends Pick<RoomRecord, "id" | "hidden">>(
+  rooms: R[], bookings: Pick<BookingData, "id" | "status" | "nights">[], checkIn: Day, checkOut: Day, ignoreBookingId?: string,
+): R[] {
+  const wanted = new Set(nightsBetween(checkIn, checkOut));
+  const taken = new Set<string>();
+  for (const b of bookings) {
+    if (b.id === ignoreBookingId || !holdsRoom(b.status)) continue;
+    for (const n of b.nights) if (wanted.has(n.date)) taken.add(n.roomId);
+  }
+  return rooms.filter((r) => !r.hidden && !taken.has(r.id));
+}
