@@ -241,4 +241,14 @@ test("a GST bill starts with GST on, and taking it off needs a reason and leaves
   const use = page.getByRole("table", { name: "Use against the plan" });
   await expect(use.getByRole("row", { name: /^Rooms/ })).toContainText(/\d+ of 100/);
   await expect(use.getByRole("row", { name: /^Export to CSV/ })).toContainText("Included");
+
+  // The owner's history of changes: plain sentences, with filters, for this hotel only.
+  await page.goto("/hotel/history");
+  const log = page.getByRole("list", { name: "Changes" });
+  await expect(log).toContainText("issued a bill");
+  await expect(log).toContainText("issued a credit note");
+  await page.getByLabel("What was done").selectOption({ label: "issued a credit note" });
+  await page.getByRole("button", { name: "Show" }).click();
+  await expect(page.getByRole("list", { name: "Changes" })).not.toContainText("issued a bill");
+  await expect(page.getByRole("list", { name: "Changes" })).toContainText("issued a credit note");
 });

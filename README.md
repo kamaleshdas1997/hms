@@ -269,3 +269,7 @@ A plan (or trial) covers its last day in full. After it there is a **grace perio
 - A guest already checked in can still be checked out and billed; payments, bills and room status still sync. Any other change a device sends is **held for the owner**, not lost (the held-changes page), and can be reviewed after renewing.
 - Renewing (a new end date or no end date, set by the super user) restores full use at once. The super user is never held back.
 - Not covered by a browser test: the desk's own read-only screens on a device (the rules are tested as functions and through sync).
+
+### History of changes
+
+The owner sees **History of changes** (`/hotel/history`) on plans with the `audit_history` feature (Pro and Enterprise by default). It reads the audit log of their own hotel as plain sentences ("Asha issued a bill") with before and after values, newest first, and can be filtered by person, action and date. A change the app owner's support staff made while the hotel was open for support is marked as such, without naming the support person (the database does not show other hotels' people to a hotel). Dates in the filter use India time (+05:30).

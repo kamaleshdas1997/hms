@@ -2,7 +2,10 @@ import { z } from "zod";
 import type { Paise } from "./money";
 
 /** What a plan can switch on besides its limits. The codes are checked by the database too. */
-export const PLAN_FEATURES = [{ code: "csv_export", label: "Export reports to CSV" }] as const;
+export const PLAN_FEATURES = [
+  { code: "csv_export", label: "Export reports to CSV" },
+  { code: "audit_history", label: "History of changes for the owner" },
+] as const;
 export type PlanFeature = (typeof PLAN_FEATURES)[number]["code"];
 
 export interface PlanRecord {

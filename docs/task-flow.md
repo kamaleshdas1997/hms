@@ -71,6 +71,6 @@ Complete the tasks from top to bottom. A task can start once every task after "n
 - [x] [#50](https://github.com/kamaleshdas1997/hms/issues/50) Manage subscription plans and invoices (needs #13)
 - [x] [#51](https://github.com/kamaleshdas1997/hms/issues/51) Enforce plan limits (needs #50, #25, #16, #46, #49)
 - [x] [#52](https://github.com/kamaleshdas1997/hms/issues/52) Handle trial end, grace period and read-only mode (needs #50, #12)
-- [ ] [#53](https://github.com/kamaleshdas1997/hms/issues/53) Build the audit log screen (needs #6, #50, #8)
+- [x] [#53](https://github.com/kamaleshdas1997/hms/issues/53) Build the audit log screen (needs #6, #50, #8)
 - [ ] [#54](https://github.com/kamaleshdas1997/hms/issues/54) Add optional two-step login (needs #5)
 - [ ] [#55](https://github.com/kamaleshdas1997/hms/issues/55) Harden security and check launch readiness (needs #32, #33, #49, #34, #40, #18, #14, #15, #17, #19, #51, #52, #53, #54)

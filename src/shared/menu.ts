@@ -36,6 +36,7 @@ export function menuItems({ isSuperUser, role, permissions }: MenuFor): MenuItem
     { href: "/hotel/room-types", label: "Room types", show: permissions.has("room.edit") },
     { href: "/hotel/devices", label: "Devices", show: role !== null },
     { href: "/hotel/review", label: "Held changes", show: canEditManagerPermissions(role) },
+    { href: "/hotel/history", label: "History of changes", show: permissions.has("report.view") },
     { href: "/hotel/plan", label: "Plan and use", show: permissions.has("report.view") },
     { href: "/hotel/managers", label: "Managers", show: permissions.has("staff.manage") },
     {
