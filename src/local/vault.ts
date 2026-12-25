@@ -119,7 +119,17 @@ async function register(
 ): Promise<{ user: VaultUser } | { error: "offline" | "removed" | "refused"; message: string }> {
   const known = await getUser(who.userId);
   if (known && known.hotelId === who.hotelId) return { user: known };
-  if (known) await wipeUser(who.userId); // another hotel's data on this login: start clean
+  if (known) {
+    // The login now works in another hotel. This device holds one hotel at a time, and never
+    // drops changes that are still waiting for the hotel it has.
+    if (known.pending > 0) {
+      return {
+        error: "refused",
+        message: `${known.pending} ${known.pending === 1 ? "change" : "changes"} for the other hotel have not synced yet. Switch back to that hotel and wait until nothing is waiting, then switch.`,
+      };
+    }
+    await wipeUser(who.userId);
+  }
   const deviceId = newId();
   const deviceSecret = toBase64(randomBytes(24));
   let reply: Response;

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { Store } from "@/local/store";
 import {
   AccessExpiredError, LOCK_MINUTES, LockedOutError, MAX_WRONG_TRIES, WrongPinError, dataDbName, getUser, localDb, lock,
-  markOnline, registerThisDevice, setPin, unlock, unlocked, useRegistryNamed, wipeUser,
+  markOnline, registerThisDevice, setPending, setPin, unlock, unlocked, useRegistryNamed, wipeUser,
 } from "@/local/vault";
 import type { Snapshot } from "@/shared/offline";
 
@@ -57,6 +57,21 @@ describe("setting up a device", () => {
     expect(unlocked()?.userId).toBe(who().userId);
     lock();
     expect(() => localDb()).toThrow("locked");
+  });
+});
+
+describe("switching hotels", () => {
+  it("holds one hotel at a time, and refuses to drop changes still waiting for the other", async () => {
+    await setUp();
+    await setPending(who().userId, 2);
+    const other = { ...who(), hotelId: "h2" };
+    const refused = await registerThisDevice(other, okFetch);
+    expect(refused).toMatchObject({ error: "refused", message: expect.stringContaining("2 changes for the other hotel") });
+    expect((await getUser(who().userId))?.hotelId).toBe("h1"); // still the first hotel's data
+    await setPending(who().userId, 0);
+    const moved = await registerThisDevice(other, okFetch); // needs the internet: it registers anew
+    expect("user" in moved && moved.user.hotelId).toBe("h2");
+    expect(await Dexie.exists(dataDbName(who().userId))).toBe(false); // the first hotel's data is gone
   });
 });
 

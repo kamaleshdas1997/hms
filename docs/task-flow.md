@@ -22,9 +22,9 @@ Complete the tasks from top to bottom. A task can start once every task after "n
 - [x] [#13](https://github.com/kamaleshdas1997/hms/issues/13) Let the super user onboard a hotel (needs #4, #7, #8)
 - [x] [#14](https://github.com/kamaleshdas1997/hms/issues/14) Let the super user suspend and open a hotel (needs #13)
 - [x] [#15](https://github.com/kamaleshdas1997/hms/issues/15) Let the super user manage default permissions (needs #7, #8)
-- [ ] [#16](https://github.com/kamaleshdas1997/hms/issues/16) Let the owner add and remove managers (needs #4, #7, #8)
-- [ ] [#17](https://github.com/kamaleshdas1997/hms/issues/17) Build the Manager permissions page for owners (needs #7, #8)
-- [ ] [#18](https://github.com/kamaleshdas1997/hms/issues/18) Let owners switch between their hotels (needs #13, #10)
+- [x] [#16](https://github.com/kamaleshdas1997/hms/issues/16) Let the owner add and remove managers (needs #4, #7, #8)
+- [x] [#17](https://github.com/kamaleshdas1997/hms/issues/17) Build the Manager permissions page for owners (needs #7, #8)
+- [x] [#18](https://github.com/kamaleshdas1997/hms/issues/18) Let owners switch between their hotels (needs #13, #10)
 - [ ] [#19](https://github.com/kamaleshdas1997/hms/issues/19) Set up daily backups with a restore test (needs #2)
 
 ## Phase 2: Setup

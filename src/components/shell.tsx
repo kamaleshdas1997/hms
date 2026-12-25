@@ -1,9 +1,10 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { endSupportAction, logOutAction, selectHotelAction } from "@/app/actions";
+import { endSupportAction, logOutAction } from "@/app/actions";
 import { menuItems } from "@/shared/menu";
 import { SUSPENDED_MESSAGE, type Actor } from "@/server/auth";
 import { OfflineAccess } from "@/local/offline-access";
+import { HotelSwitcher } from "./hotel-switcher";
 import { LogoutButton } from "./logout-button";
 import { SubmitButton } from "./form";
 
@@ -15,18 +16,7 @@ export function Shell({ actor, children }: { actor: Actor; children: ReactNode }
       )}
       <header>
         <strong>{actor.isSuperUser ? "Super user" : (actor.hotel?.name ?? "Hotel management")}</strong>
-        {actor.hotels.length > 1 && (
-          <form action={selectHotelAction} className="switcher">
-            <select name="hotelId" aria-label="Switch hotel" defaultValue={actor.hotel?.id} key={actor.hotel?.id}>
-              {actor.hotels.map((h) => (
-                <option key={h.id} value={h.id}>
-                  {h.name}
-                </option>
-              ))}
-            </select>
-            <SubmitButton className="secondary">Switch</SubmitButton>
-          </form>
-        )}
+        {actor.hotels.length > 1 && <HotelSwitcher hotels={actor.hotels} current={actor.hotel?.id} />}
         <nav aria-label="Main">
           {menuItems({
             isSuperUser: actor.isSuperUser,
