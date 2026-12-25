@@ -6,6 +6,7 @@ import { visitorClient } from "./accounts";
 import { recordAudit } from "./audit";
 import { withDb, type Db } from "./db";
 import { AppError, ForbiddenError } from "./errors";
+import { peopleWithMfa } from "./mfa";
 import { loadPlanAccess } from "./plan-state";
 import { READ_ONLY_MESSAGE, type PlanAccess } from "@/shared/access";
 
@@ -47,7 +48,7 @@ function idleMinutes(): number {
 /** Who the Supabase token says is asking. This alone gives no access. */
 async function readToken(supabase: SupabaseClient) {
   const { data } = await supabase.auth.getClaims();
-  return data ? { userId: data.claims.sub, sessionId: data.claims.session_id } : null;
+  return data ? { userId: data.claims.sub, sessionId: data.claims.session_id, aal: data.claims.aal } : null;
 }
 
 /** Logs `supabase` in, which also saves the login in its cookies. */
@@ -55,7 +56,7 @@ export async function logIn(
   supabase: SupabaseClient,
   typedEmail: string,
   password: string,
-): Promise<void> {
+): Promise<"done" | "code_needed"> {
   const wrong = new AppError("The email or password is not correct.");
   const email = emailSchema.safeParse(typedEmail).data;
   if (!email || !password) throw wrong;
@@ -83,6 +84,17 @@ export async function logIn(
     throw locked ? new AppError(error.message) : wrong;
   }
 
+  const token = await readToken(supabase);
+  if (!token) throw new Error("Supabase returned a login without a valid token.");
+  // With two-step login on, the password alone gives no access: the app session starts once the code is checked.
+  if (token.aal !== "aal2" && (await peopleWithMfa([token.userId])).has(token.userId)) return "code_needed";
+  await finishLogin(supabase);
+  return "done";
+}
+
+/** Starts the app session for a login that is complete: the password, and the code if the person uses one. */
+export async function finishLogin(supabase: SupabaseClient): Promise<void> {
+  const wrong = new AppError("The email or password is not correct.");
   const token = await readToken(supabase);
   if (!token) throw new Error("Supabase returned a login without a valid token.");
   const { userId, sessionId } = token;

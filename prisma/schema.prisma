@@ -73,19 +73,20 @@ model DefaultRolePermission {
 
 /// The id is the Supabase Auth user id. Passwords are kept only by Supabase.
 model User {
-  id                 String        @id @db.Uuid
-  email              String        @unique
+  mfaRecoveryCodes   MfaRecoveryCode[]
+  id                 String            @id @db.Uuid
+  email              String            @unique
   name               String
-  isSuperUser        Boolean       @default(false) @map("is_super_user")
-  mustChangePassword Boolean       @default(true) @map("must_change_password")
-  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  isSuperUser        Boolean           @default(false) @map("is_super_user")
+  mustChangePassword Boolean           @default(true) @map("must_change_password")
+  createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   memberships        HotelMember[]
   sessions           Session[]
   auditEntries       AuditEntry[]
-  syncChanges        SyncChange[]  @relation("SyncChangeUser")
-  reviewedChanges    SyncChange[]  @relation("SyncChangeReviewer")
-  devices            Device[]      @relation("DeviceUser")
-  removedDevices     Device[]      @relation("DeviceRemover")
+  syncChanges        SyncChange[]      @relation("SyncChangeUser")
+  reviewedChanges    SyncChange[]      @relation("SyncChangeReviewer")
+  devices            Device[]          @relation("DeviceUser")
+  removedDevices     Device[]          @relation("DeviceRemover")
 
   @@map("users")
   @@schema("hms")
@@ -752,5 +753,19 @@ model Invoice {
 
   @@index([hotelId, periodStart])
   @@map("invoices")
+  @@schema("hms")
+}
+
+/// One-time codes for a person who lost their authenticator app. Only a hash is kept, and a code works once.
+model MfaRecoveryCode {
+  id        String    @id @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  codeHash  String    @map("code_hash")
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@map("mfa_recovery_codes")
   @@schema("hms")
 }

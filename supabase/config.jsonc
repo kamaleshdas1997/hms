@@ -18,6 +18,8 @@
         "uri": "pg-functions://postgres/hms/auth_password_attempt"
       }
     },
+    // Two-step login with an authenticator app (#54). Hosted projects: switch on TOTP under Authentication, see README.md.
+    "mfa": { "totp": { "enroll_enabled": true, "verify_enabled": true } },
     "email": {
       // A reset link works once and ends after this many seconds.
       "otp_expiry": 3600,

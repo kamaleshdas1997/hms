@@ -87,6 +87,10 @@ New projects should use the publishable and secret keys. Supabase is [retiring t
 
 **Two database users are needed.** Supabase's Prisma guide creates a `prisma` user with `bypassrls`, which ignores row-level security. Use a user like that only in `DIRECT_URL`. The user in `DATABASE_URL` must not have `bypassrls`, or one hotel could see another hotel's data. `npm run db:app-login` creates it from `DATABASE_URL`, and the app refuses to start its database connection with an unsafe user.
 
+## Two-step login
+
+Anyone can switch it on at **Two-step login** in the account menu: scan the picture with an authenticator app and type one code. Ten recovery codes are shown once and stored hashed. Switching it off needs the password and a current code. Wrong codes count towards the same lockout as wrong passwords (`hms.security_settings`). Using a recovery code switches two-step login off, so set it up again. A lost phone is reset by the super user for owners and by the owner for managers on the Managers page; each reset is in the history of changes. The offline front desk PIN is not affected: it unlocks the device, and the code is asked only when logging in online.
+
 ## Suspending a hotel and support access
 
 On the Hotels page, **Manage** lets the super user suspend a hotel or open it for support. A suspended hotel shows its owner and managers a message, and the database shows them nothing from it. Support access needs a written reason and shows a banner. The super user then acts as the hotel's owner, and the start, the end and every change in between are in the audit log under their name, marked as support. A support session ends when the super user ends it, logs out, or is idle too long.
@@ -182,6 +186,8 @@ Open the site in Chrome or Edge and choose Install, or on an iPhone open it in S
 - Raise the rate limit for sign-ins. Logins reach Supabase from our server, so all hotels share one address and one limit.
 - **Lock logins after wrong passwords.** After `npx prisma migrate deploy`, open Authentication, then Hooks, add the **Password verification attempt** hook, choose Postgres function and pick `hms.auth_password_attempt`. Without it nothing locks a login that calls Supabase directly. I have not checked which Supabase plans include this hook, so confirm yours does. The numbers are 5 wrong passwords and 15 minutes, and you change them with `update hms.security_settings set max_failed_logins = 5, lockout_minutes = 15;`.
 - **Password reset emails.** Set the Site URL to the app's address. Set the email link lifetime to 3600 seconds. In the Recovery email template, use the link from `supabase/templates/recovery.html`. Before launch, add the project's own email sender under SMTP settings, because Supabase's built-in sender is only for testing and allows very few emails.
+
+- **Two-step login.** Under Authentication, then Multi-Factor, switch on **TOTP** (enroll and verify). Locally this is in `supabase/config.jsonc`.
 
 Locally, reset emails go to the mail catcher at http://127.0.0.1:54324.
 

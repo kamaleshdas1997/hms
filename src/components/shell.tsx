@@ -31,6 +31,7 @@ export function Shell({ actor, children }: { actor: Actor; children: ReactNode }
         </nav>
         <div className="account">
           <Link href="/change-password">Change password</Link>
+          <Link href="/account/security">Two-step login</Link>
           <LogoutButton action={logOutAction} />
         </div>
       </header>

@@ -1,5 +1,5 @@
 import { registerDevice } from "@/server/devices";
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Pool } from "pg";
 import { afterAll } from "vitest";
@@ -90,4 +90,17 @@ export async function newDevice(actor: Actor) {
   const secret = `secret-${randomUUID()}`;
   await registerDevice(actor, { deviceId, name: "Test phone", secret });
   return { deviceId, deviceSecret: secret };
+}
+
+/** The 6-digit code an authenticator app shows for a secret at a moment (RFC 6238: SHA-1, 30 seconds). */
+export function totp(secret: string, at = Date.now()): string {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const bits = [...secret.replace(/=+$/, "")].map((c) => alphabet.indexOf(c).toString(2).padStart(5, "0")).join("");
+  const key = Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(at / 30_000)));
+  const h = createHmac("sha1", key).update(counter).digest();
+  const o = h[19]! & 15;
+  const n = ((h[o]! & 0x7f) << 24) | (h[o + 1]! << 16) | (h[o + 2]! << 8) | h[o + 3]!;
+  return String(n % 1_000_000).padStart(6, "0");
 }

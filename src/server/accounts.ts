@@ -14,6 +14,9 @@ const NO_COOKIES = { auth: { persistSession: false, autoRefreshToken: false } };
 const adminClient = () =>
   createClient(env("NEXT_PUBLIC_SUPABASE_URL"), env("SUPABASE_SECRET_KEY"), NO_COOKIES);
 
+/** Supabase's admin calls, for removing a person's authenticator when they have lost it. Server only. */
+export const adminAuth = () => adminClient().auth.admin;
+
 /** A client with no saved login, which acts like a visitor's browser. */
 export const visitorClient = (): SupabaseClient =>
   createClient(

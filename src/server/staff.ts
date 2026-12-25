@@ -1,3 +1,4 @@
+import { peopleWithMfa } from "./mfa";
 import { newPersonSchema, type NewPerson } from "@/shared/validation";
 import { insertPerson, withNewAccount } from "./accounts";
 import { recordAudit } from "./audit";
@@ -12,6 +13,7 @@ export interface Manager {
   email: string;
   addedAt: Date;
   waitingForFirstLogin: boolean;
+  hasTwoStep: boolean;
 }
 
 export async function listManagers(actor: Actor): Promise<Manager[]> {
@@ -23,12 +25,14 @@ export async function listManagers(actor: Actor): Promise<Manager[]> {
       orderBy: [{ user: { name: "asc" } }, { userId: "asc" }],
     }),
   );
+  const twoStep = await peopleWithMfa(members.map((m) => m.userId));
   return members.map(({ user, createdAt }) => ({
     id: user.id,
     name: user.name,
     email: user.email,
     addedAt: createdAt,
     waitingForFirstLogin: user.mustChangePassword,
+    hasTwoStep: twoStep.has(user.id),
   }));
 }
 

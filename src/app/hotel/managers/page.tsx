@@ -4,6 +4,7 @@ import { Empty } from "@/components/state";
 import { requireActor } from "@/server/request";
 import { listManagers } from "@/server/staff";
 import { formatDate } from "@/shared/format";
+import { ResetTwoStep } from "@/components/reset-two-step";
 import { AddManagerForm, RemoveManagerForm } from "./manager-forms";
 
 export const metadata: Metadata = { title: "Managers" };
@@ -32,6 +33,7 @@ export default async function ManagersPage() {
                   {m.waitingForFirstLogin && ", has not chosen a password yet"}
                 </span>
               </div>
+              {m.hasTwoStep && <ResetTwoStep people={[{ id: m.id, name: m.name, hasTwoStep: true }]} />}
               {m.id !== actor.userId && <RemoveManagerForm userId={m.id} name={m.name} />}
             </li>
           ))}

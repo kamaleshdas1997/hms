@@ -1,3 +1,4 @@
+import { peopleWithMfa } from "./mfa";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { HotelStatus } from "@/generated/prisma/enums";
@@ -17,6 +18,7 @@ export interface HotelSummary {
   createdAt: Date;
   plan: string;
   owners: string;
+  ownerList: { id: string; name: string; hasTwoStep: boolean }[];
 }
 
 export async function listHotels(actor: Actor): Promise<HotelSummary[]> {
@@ -35,6 +37,7 @@ export async function listHotels(actor: Actor): Promise<HotelSummary[]> {
       orderBy: [{ createdAt: "desc" }, { id: "asc" }],
     }),
   );
+  const twoStep = await peopleWithMfa(hotels.flatMap((x) => x.members.map((m) => m.userId)));
   return hotels.map(({ id, name, status, timeZone, createdAt, subscription, members }) => ({
     id,
     name,
@@ -43,6 +46,7 @@ export async function listHotels(actor: Actor): Promise<HotelSummary[]> {
     createdAt,
     plan: subscription?.plan.name ?? "No",
     owners: members.map(({ user }) => `${user.name} (${user.email})`).join(", "),
+    ownerList: members.map(({ user }) => ({ id: user.id, name: user.name, hasTwoStep: twoStep.has(user.id) })),
   }));
 }
 

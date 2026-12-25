@@ -9,6 +9,7 @@ import { updateProfile } from "@/server/hotel-profile";
 import { parsePercentBp, parseRupees } from "@/shared/money";
 import { addDeduction, copyDeductions, createRooms, createRoomType, removeDeduction, updateRoom, updateRoomType } from "@/server/rooms";
 import { removeDevice } from "@/server/devices";
+import { confirmSetup, disableMfa, resetMfaFor, startSetup, useRecoveryCode, verifyLoginCode } from "@/server/mfa";
 import { createInvoice, markInvoicePaid, setHotelPlan, updatePlan, voidInvoice } from "@/server/plans";
 import { reviewHeld } from "@/server/review";
 import { requestPasswordReset, resetPassword } from "@/server/password-reset";
@@ -32,13 +33,59 @@ import {
 } from "@/server/request";
 import { addManager, removeManager, type AddedManager } from "@/server/staff";
 
-export async function logInAction(_: FormState, form: FormData): Promise<FormState> {
+export async function logInAction(_: FormState<"code_needed">, form: FormData): Promise<FormState<"code_needed">> {
   const supabase = await getSupabase();
   const result = await formResult(() =>
     logIn(supabase, text(form, "email"), text(form, "password")),
   );
   if (result.error) return { error: result.error };
+  if (result.done === "code_needed") return { done: "code_needed" };
   redirect("/");
+}
+
+/** The second step of logging in: the code from the authenticator app, or a recovery code. */
+export async function mfaLoginAction(_: FormState, form: FormData): Promise<FormState> {
+  const supabase = await getSupabase();
+  const recovery = text(form, "kind") === "recovery";
+  const result = await formResult(() => (recovery ? useRecoveryCode(supabase, text(form, "code")) : verifyLoginCode(supabase, text(form, "code"))));
+  if (result.error) return { error: result.error };
+  redirect("/");
+}
+
+export async function startMfaAction(): Promise<FormState<{ factorId: string; qrCode: string; secret: string }>> {
+  const actor = await requireLogin();
+  const supabase = await getSupabase();
+  return formResult(() => startSetup(supabase, actor));
+}
+
+export async function confirmMfaAction(_: FormState<string[]>, form: FormData): Promise<FormState<string[]>> {
+  const actor = await requireLogin();
+  const supabase = await getSupabase();
+  const result = await formResult(async () => (await confirmSetup(supabase, actor, text(form, "factorId"), text(form, "code"))).recoveryCodes);
+  revalidatePath("/account/security");
+  return result;
+}
+
+export async function disableMfaAction(_: FormState<number>, form: FormData): Promise<FormState<number>> {
+  const actor = await requireLogin();
+  const supabase = await getSupabase();
+  const result = await formResult(async () => {
+    await disableMfa(supabase, actor, text(form, "password"), text(form, "code"));
+    return Date.now();
+  });
+  revalidatePath("/account/security");
+  return result;
+}
+
+export async function resetMfaAction(_: FormState<number>, form: FormData): Promise<FormState<number>> {
+  const actor = await requireActor();
+  const result = await formResult(async () => {
+    await resetMfaFor(actor, text(form, "userId"));
+    return Date.now();
+  });
+  revalidatePath("/hotel/managers");
+  revalidatePath("/admin/hotels");
+  return result;
 }
 
 export async function requestPasswordResetAction(

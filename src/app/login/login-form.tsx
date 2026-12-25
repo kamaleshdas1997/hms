@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useActionState, useState } from "react";
-import { logInAction } from "@/app/actions";
+import { logInAction, mfaLoginAction } from "@/app/actions";
 import { Field, FormError, SubmitButton } from "@/components/form";
 
 export function LoginForm() {
   const [state, action] = useActionState(logInAction, {});
   const [email, setEmail] = useState("");
+  if (state.done === "code_needed") return <CodeStep />;
   return (
     <form action={action} className="card">
       <FormError message={state.error} />
@@ -23,6 +24,30 @@ export function LoginForm() {
       <SubmitButton>Log in</SubmitButton>
       <p>
         <Link href="/forgot-password">Forgot your password?</Link>
+      </p>
+    </form>
+  );
+}
+
+/** The second step, for people who switched on two-step login. The password alone has not logged them in. */
+function CodeStep() {
+  const [state, action] = useActionState(mfaLoginAction, {});
+  const [recovery, setRecovery] = useState(false);
+  return (
+    <form action={action} className="card" aria-label="Two-step login">
+      <h2>Enter your code</h2>
+      <FormError message={state.error} />
+      <input type="hidden" name="kind" value={recovery ? "recovery" : "app"} />
+      {recovery ? (
+        <Field label="Recovery code" name="code" autoComplete="off" hint="Each recovery code works once. Using one switches two-step login off, so set it up again afterwards." />
+      ) : (
+        <Field label="6-digit code from your authenticator app" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} />
+      )}
+      <SubmitButton>Log in</SubmitButton>
+      <p>
+        <button type="button" className="secondary" onClick={() => setRecovery(!recovery)}>
+          {recovery ? "Use the app's code instead" : "Use a recovery code"}
+        </button>
       </p>
     </form>
   );
