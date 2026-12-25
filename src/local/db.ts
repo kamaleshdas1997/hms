@@ -58,6 +58,7 @@ export class LocalDb extends Dexie {
   payments!: EntityTable<Room, "id">;
   roomStatus!: EntityTable<Room, "id">;
   bills!: EntityTable<Room, "id">;
+  creditNotes!: EntityTable<Room, "id">;
   prices!: EntityTable<Room, "id">;
   gstBrackets!: EntityTable<Room, "id">;
   outbox!: EntityTable<OutboxEntry, "seq">;
@@ -94,5 +95,7 @@ export class LocalDb extends Dexie {
     this.version(6).stores({ roomStatus: "id" });
     // 7: the bill of each stay, with its GST choice (#41).
     this.version(7).stores({ bills: "id, bookingId" });
+    // 8: credit notes, which only the server makes and the device keeps to show and print (#44).
+    this.version(8).stores({ creditNotes: "id, billId" });
   }
 }

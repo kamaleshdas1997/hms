@@ -56,7 +56,7 @@ Complete the tasks from top to bottom. A task can start once every task after "n
 - [x] [#41](https://github.com/kamaleshdas1997/hms/issues/41) Create bills with the GST tick box (needs #37, #23)
 - [ ] [#42](https://github.com/kamaleshdas1997/hms/issues/42) Number bills safely while offline (needs #41, #12, #11)
 - [ ] [#43](https://github.com/kamaleshdas1997/hms/issues/43) Issue numbered bills and produce a PDF (needs #41, #42)
-- [ ] [#44](https://github.com/kamaleshdas1997/hms/issues/44) Cancel a bill with a credit note (needs #43, #36)
+- [x] [#44](https://github.com/kamaleshdas1997/hms/issues/44) Cancel a bill with a credit note (needs #43, #36)
 
 ## Phase 4: Reports
 

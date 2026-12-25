@@ -74,8 +74,10 @@ test("a GST bill starts with GST on, and taking it off needs a reason and leaves
   const form = page.getByRole("form", { name: "New booking" });
   await form.getByLabel("Guest name").fill("Sunita Rao");
   await form.getByLabel("Phone").fill("98765 00000");
-  await form.getByLabel("Check-in date").fill("2031-06-10");
-  await form.getByLabel("Checkout date").fill("2031-06-12");
+  // Within the days a device keeps, so that the booking stays on the device after it syncs.
+  const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+  await form.getByLabel("Check-in date").fill(inDays(10));
+  await form.getByLabel("Checkout date").fill(inDays(12));
   await form.getByLabel(/Room/).selectOption({ label: "Room 201" });
   await form.getByRole("button", { name: "Save booking" }).click();
   const list = page.getByRole("region", { name: "Bookings" });
@@ -117,9 +119,9 @@ test("a GST bill starts with GST on, and taking it off needs a reason and leaves
   await expect(bill.getByRole("row", { name: /Bill total/ })).toContainText("₹18,880");
 
   // The PDF is made on the device, offline, and is a real PDF to open, print or download.
-  const print = bill.getByRole("link", { name: "Open to print" });
+  const print = bill.getByRole("link", { name: /^Open A-\d{4}-000001 to print$/ });
   await expect(print).toBeVisible({ timeout: 20_000 });
-  await expect(bill.getByRole("link", { name: "Download PDF" })).toHaveAttribute("download", /^bill-A-\d{4}-000001\.pdf$/);
+  await expect(bill.getByRole("link", { name: /^Download A-\d{4}-000001 PDF$/ })).toHaveAttribute("download", /^bill-A-\d{4}-000001\.pdf$/);
   const head = await page.evaluate(async (url) => {
     const bytes = new Uint8Array(await (await fetch(url)).arrayBuffer());
     return { start: String.fromCharCode(...bytes.slice(0, 5)), size: bytes.length };
@@ -133,4 +135,38 @@ test("a GST bill starts with GST on, and taking it off needs a reason and leaves
   await expect(bill.getByText("Not sent to the server yet.")).toHaveCount(0, { timeout: 30_000 });
   await expect(bill.getByRole("alert")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Needs attention" })).toHaveCount(0);
+
+  // A credit note needs the internet, because credit notes share one number series.
+  const credit = bill.getByRole("region", { name: "Credit notes" });
+  const noteForm = credit.getByRole("form", { name: "Issue a credit note" });
+  await context.setOffline(true);
+  await expect(noteForm.getByRole("alert")).toContainText("need the internet");
+  await expect(noteForm.getByRole("button", { name: "Cancel the whole bill" })).toBeDisabled();
+  await context.setOffline(false);
+  await expect(noteForm.getByRole("alert")).toHaveCount(0);
+
+  // Part of the bill first: the reason is needed, and the bill stays issued.
+  await noteForm.getByLabel("Only part of the bill").check();
+  await noteForm.getByLabel(/Amount to credit/).fill("1000");
+  await noteForm.getByRole("button", { name: "Issue credit note" }).click();
+  await expect(noteForm.getByRole("status")).toContainText("Give a reason");
+  await noteForm.getByLabel("Reason for the credit note").fill("Guest left a day early");
+  await noteForm.getByRole("button", { name: "Issue credit note" }).click();
+  await expect(noteForm.getByRole("status")).toContainText(/Credit note CN-\d{4}-000001 issued/);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(credit.getByText(/^CN-\d{4}-000001: ₹1,000/)).toBeVisible({ timeout: 30_000 });
+  await expect(credit.getByRole("link", { name: /^Open CN-\d{4}-000001 to print$/ })).toBeVisible({ timeout: 20_000 });
+  await expect(bill.getByRole("heading", { name: /^Bill A-\d{4}-000001 \(issued\)$/ })).toBeVisible();
+  await expect(noteForm).toContainText("Still to credit: ₹17,880");
+
+  // The rest of the bill: it is now cancelled, and a corrected bill can be prepared.
+  await noteForm.getByLabel("Reason for the credit note").fill("Booking entered with the wrong rate");
+  await noteForm.getByRole("button", { name: "Credit the rest of the bill" }).click();
+  await expect(noteForm.getByRole("status")).toContainText(/Credit note CN-\d{4}-000002 issued/);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  const cancelled = bill.getByRole("region", { name: /^Cancelled bill A-/ });
+  await expect(cancelled).toContainText("Cancelled by credit note", { timeout: 30_000 });
+  await expect(cancelled.getByText(/^CN-\d{4}-000002: ₹17,880/)).toBeVisible();
+  await bill.getByRole("button", { name: "Prepare corrected bill" }).click();
+  await expect(bill.getByRole("heading", { name: "Bill (draft)" })).toBeVisible();
 });

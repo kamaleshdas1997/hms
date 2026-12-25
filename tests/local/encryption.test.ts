@@ -11,7 +11,7 @@ const snapshot = (): Snapshot => ({
   takenAt: NOW.toISOString(), hotel: { id: "h1", name: "Secret Hotel", timeZone: "Asia/Kolkata" },
   user: { id: "u", name: "Asha", role: "owner" }, permissions: [], bookings: [
     { id: "b1", hotelId: "h1", updatedAt: "x", checkIn: "2027-03-10", checkOut: "2027-03-12", guest: "Ravi Kumar", phone: "9876543210" },
-  ], guests: [], payments: [], roomStatus: [], bills: [], roomTypes: [], rooms: [{ id: "r1", hotelId: "h1", updatedAt: "x", number: "101" }], prices: [], gstBrackets: [], settings: [],
+  ], guests: [], payments: [], roomStatus: [], bills: [], creditNotes: [], roomTypes: [], rooms: [{ id: "r1", hotelId: "h1", updatedAt: "x", number: "101" }], prices: [], gstBrackets: [], settings: [],
 });
 
 /** The raw rows as the browser stores them, bypassing the encryption. */

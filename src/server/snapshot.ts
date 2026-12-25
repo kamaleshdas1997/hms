@@ -4,6 +4,7 @@ import { AppError } from "./errors";
 import { getProfile } from "./hotel-profile";
 import { listBrackets } from "./gst";
 import { listBills } from "./bills";
+import { listCreditNotes } from "./credit-notes";
 import { listBookings } from "./bookings";
 import { listGuests } from "./guests";
 import { listPayments } from "./payments";
@@ -21,8 +22,8 @@ export async function buildSnapshot(actor: Actor, now = new Date(), deviceId?: s
   if (!hotel) throw new AppError("Choose a hotel first.");
   const profile = await getProfile(actor);
   const gst = await listBrackets(actor);
-  const [roomTypes, rooms, bookings, guests, payments, roomStatus, bills] = await Promise.all([
-    listRoomTypes(actor), listRooms(actor), listBookings(actor, keepWindow(now, hotel.timeZone)), listGuests(actor), listPayments(actor), listRoomStatuses(actor), listBills(actor),
+  const [roomTypes, rooms, bookings, guests, payments, roomStatus, bills, creditNotes] = await Promise.all([
+    listRoomTypes(actor), listRooms(actor), listBookings(actor, keepWindow(now, hotel.timeZone)), listGuests(actor), listPayments(actor), listRoomStatuses(actor), listBills(actor), listCreditNotes(actor),
   ]);
   // The bill series of the device asking, so it can number bills offline.
   const series = deviceId ? await withDb(scopeOf(actor), (db) => db.device.findUnique({ where: { id: deviceId }, select: { billSeries: true } })) : null;
@@ -40,6 +41,7 @@ export async function buildSnapshot(actor: Actor, now = new Date(), deviceId?: s
     payments: payments.map((p) => ({ ...p })),
     roomStatus: roomStatus.map((r) => ({ ...r })),
     bills: bills.map((b) => ({ ...b })),
+    creditNotes: creditNotes.map((c) => ({ ...c })),
     prices: [],
     // Devices keep the brackets with their start dates, so an offline bill uses the rate of its day.
     gstBrackets: gst.brackets.map((b) => ({ ...b, hotelId: hotel.id, updatedAt: takenAt })),

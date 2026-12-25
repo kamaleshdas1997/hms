@@ -15,6 +15,7 @@ import { repairBlocks, type RoomStatusRecord } from "@/shared/room-status";
 import { PaymentsPanel } from "./payments";
 import { BillPanel } from "./bill-panel";
 import type { BillRecord } from "@/shared/bills";
+import type { CreditNoteRecord } from "@/shared/credit-notes";
 import type { SuggestionRule } from "@/shared/money";
 import { CancelPanel, StayChanges } from "./stay-changes";
 import { balance, STATUS_LABEL, type PaymentRecord } from "@/shared/payments";
@@ -32,7 +33,7 @@ const STATUS: Record<string, string> = { booked: "Booked", checked_in: "Checked 
 export function useDeskData() {
   return useLive(async () => {
     const db = localDb();
-    const [rooms, bookings, brackets, settings, permissions, hotel, waiting, guests, payments, roomStatus, bills] = await Promise.all([
+    const [rooms, bookings, brackets, settings, permissions, hotel, waiting, guests, payments, roomStatus, bills, creditNotes] = await Promise.all([
       db.rooms.toArray() as unknown as Promise<(RoomRecord & { hotelId: string })[]>,
       db.bookings.toArray() as unknown as Promise<BookingRecord[]>,
       db.gstBrackets.toArray() as unknown as Promise<GstBracket[]>,
@@ -44,10 +45,11 @@ export function useDeskData() {
       db.payments.toArray() as unknown as Promise<PaymentRecord[]>,
       db.roomStatus.toArray() as unknown as Promise<RoomStatusRecord[]>,
       db.bills.toArray() as unknown as Promise<BillRecord[]>,
+      db.creditNotes.toArray() as unknown as Promise<CreditNoteRecord[]>,
     ]);
     const profile = settings.find((s) => s.key === "profile")?.value as HotelProfile | undefined;
     const gstRule = settings.find((s) => s.key === "gstRule")?.value as SuggestionRule | undefined;
-    return { rooms, bookings, brackets, profile, permissions, hotel, waiting, guests, payments, roomStatus, bills, gstRule };
+    return { rooms, bookings, brackets, profile, permissions, hotel, waiting, guests, payments, roomStatus, bills, creditNotes, gstRule };
   });
 }
 

@@ -22,7 +22,7 @@ const snapshot = (series: string | null = "B", over: Partial<Snapshot> = {}): Sn
   hotel: { id: "h1", name: "Test Hotel", timeZone: "Asia/Kolkata" },
   user: { id: "u1", name: "Asha", role: "owner" },
   permissions: ["bill.create"],
-  roomTypes: [], rooms: [], bookings: [], guests: [], payments: [], roomStatus: [], bills: [], prices: [], gstBrackets: [],
+  roomTypes: [], rooms: [], bookings: [], guests: [], payments: [], roomStatus: [], bills: [], creditNotes: [], prices: [], gstBrackets: [],
   settings: [
     { key: "profile", value: { name: "Test Hotel", address: "1 Main Road", state: "Karnataka", gstin: "29ABCDE1234F1Z5", gstRegistered: true } },
     { key: "billSeries", value: series },

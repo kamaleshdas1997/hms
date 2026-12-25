@@ -3,7 +3,8 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { billPdf } from "@/shared/bill-pdf";
+import { billPdf, creditNotePdf } from "@/shared/bill-pdf";
+import { buildCreditNoteSnapshot, splitCredit } from "@/shared/credit-notes";
 import { buildBillSnapshot } from "@/shared/bills";
 import { buildNights } from "@/shared/bookings";
 
@@ -77,5 +78,29 @@ describe("the bill PDF", () => {
     big.lines = Array.from({ length: 60 }, (_, i) => ({ ...big.lines[0]!, description: `Room ${i}, night ${i}` }));
     const pdf = await billPdf(big, fonts);
     expect(text(pdf)).toContain("Page 2 of");
+  });
+});
+
+describe("the credit note PDF", () => {
+  const note = (registered: boolean, amount?: number) => {
+    const bill = make(registered);
+    const split = splitCredit({ totalPaise: bill.totals.totalPaise, gstPaise: bill.totals.gstPaise }, [], amount);
+    return buildCreditNoteSnapshot({ number: "CN-2627-000007", issuedAt: "2027-03-16T06:30:00.000Z", bill, reason: "Guest left a day early", amounts: split, coversAll: split.coversAll });
+  };
+  it("has its own number, points to the bill, gives the reason, and shows what is credited with the ₹ sign", async () => {
+    const t = text(await creditNotePdf(note(true), fonts));
+    expect(t).toContain("CREDIT NOTE");
+    expect(t).toContain("Credit note no. CN-2627-000007");
+    expect(t).toContain("Bill no. B-2627-000123");
+    expect(t).toContain("Guest left a day early");
+    expect(t).toContain("GSTIN: 29ABCDE1234F1Z5");
+    for (const word of ["Taxable value credited", "CGST credited", "SGST credited", "Total credited", "₹"]) expect(t).toContain(word);
+    expect(t).toContain("the whole bill is cancelled");
+  });
+  it("says when it is only part of the bill, and has no GST fields for a hotel that is not registered", async () => {
+    expect(text(await creditNotePdf(note(true, 100_000), fonts))).toContain("cancels part of the bill");
+    const t = text(await creditNotePdf(note(false), fonts));
+    for (const word of ["GSTIN", "CGST", "SGST", "Taxable"]) expect(t).not.toContain(word);
+    expect(t).toContain("Total credited");
   });
 });

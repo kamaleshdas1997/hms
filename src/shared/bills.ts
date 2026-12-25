@@ -4,7 +4,7 @@ import { rateOn, type GstBracket, type Paise, type SuggestionRule } from "./mone
 
 const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
 
-export const BILL_STATUSES = ["draft", "issued", "void"] as const;
+export const BILL_STATUSES = ["draft", "issued", "void", "cancelled"] as const;
 export type BillStatus = (typeof BILL_STATUSES)[number];
 
 /** The SAC (service accounting code) for hotel accommodation. */

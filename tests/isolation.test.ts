@@ -5,7 +5,11 @@ import { applyChanges, registerSyncTable } from "@/server/sync";
 import { listBrackets } from "@/server/gst";
 import { addDeduction, createRooms, createRoomType } from "@/server/rooms";
 import { createBooking, saveBooking } from "@/server/bookings";
-import { saveBill } from "@/server/bills";
+import { listBills, saveBill } from "@/server/bills";
+import { issueCreditNote } from "@/server/credit-notes";
+import { listBookings } from "@/server/bookings";
+import { buildBillSnapshot } from "@/shared/bills";
+import { formatBillNumber } from "@/shared/bill-number";
 import { addPaymentEntry } from "@/server/payments";
 import { setRoomStatus } from "@/server/room-status";
 import { saveGuest } from "@/server/guests";
@@ -19,7 +23,7 @@ import { admin, createHotel, createSuperUser, newDevice, type TestHotel } from "
 // These tests write SQL with no hotel filter on purpose. The database alone must
 // keep hotels apart when application code forgets to.
 
-const TENANT_TABLES = ["hotel_members", "role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests", "id_photos", "payments", "room_status", "bills"];
+const TENANT_TABLES = ["hotel_members", "role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests", "id_photos", "payments", "room_status", "bills", "credit_notes"];
 
 let superUser: Actor;
 let a: TestHotel;
@@ -58,6 +62,23 @@ beforeAll(async () => {
       ...device, hotelId: hotel.id, sentAt: new Date().toISOString(),
       changes: [{ id: randomUUID(), table: "isolation_test", recordId: "x", op: "put", deviceTime: new Date().toISOString() }],
     });
+    // An issued bill with a credit note, so that there is something of each hotel to keep apart.
+    const who = await hotel.owner();
+    const draft = (await listBills(who))[0]!; // the draft made above
+    const stay = (await listBookings(who)).find((x) => x.id === draft.bookingId)!;
+    const billId = draft.id;
+    const series = (await admin.query("select bill_series from hms.devices where id = $1", [device.deviceId])).rows[0].bill_series as string;
+    const number = formatBillNumber(series, "2627", 1);
+    const issuedAt = new Date("2027-01-02T06:00:00Z").toISOString();
+    const snapshot = buildBillSnapshot({
+      number, issuedAt, hotel: { name: "Isolation", gstRegistered: false }, booking: stay,
+      bill: { gstApplied: true, gstRemovedReason: "", gstRemovedByName: "", gstRemovedAt: null }, roomNumber: () => "1",
+    });
+    await applyChanges(who, {
+      ...device, hotelId: hotel.id, sentAt: issuedAt,
+      changes: [{ id: randomUUID(), table: "bills", recordId: billId, op: "put", deviceTime: issuedAt, record: { id: billId, bookingId: stay.id, gstApplied: true, issue: { number, series, fy: "2627", seq: 1, issuedAt, snapshot } } }],
+    });
+    await withDb({ userId: who.userId, hotelId: hotel.id }, (db) => issueCreditNote(db, who, { id: randomUUID(), billId, amountPaise: 1_000, reason: "Isolation test" }, new Date("2027-01-03T06:00:00Z")));
   }
 });
 
@@ -87,7 +108,7 @@ describe("isolation between hotels", () => {
     }
   });
 
-  it.each(["role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests", "id_photos", "payments", "room_status", "bills"])(
+  it.each(["role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests", "id_photos", "payments", "room_status", "bills", "credit_notes"])(
     "shows nothing of %s when someone from hotel A claims to be in hotel B",
     async (table) => {
       const rows = await read(await a.owner(), b.id, `select ${columns(table)} from hms.${table}`);
@@ -200,6 +221,15 @@ describe("isolation between hotels", () => {
     await expect(write(owner, a.id, sql, [randomUUID(), a.id, bookingB!, owner.userId])).rejects.toThrow(/foreign key|violates/);
     expect(await write(owner, a.id, "update hms.bills set status = 'void' where hotel_id = $1::uuid", [b.id])).toBe(0);
     await expect(write(owner, a.id, "delete from hms.bills")).rejects.toThrow(/permission denied/);
+  });
+
+  it("refuses credit notes in hotel B, and keeps them from being changed or removed", async () => {
+    const owner = await a.owner();
+    const [billB] = (await read(await b.owner(), b.id, "select id from hms.bills where status = 'issued'")).map((r) => String(r.id));
+    const sql = "insert into hms.credit_notes (id, hotel_id, bill_id, number, fy, seq, reason, base_paise, cgst_paise, sgst_paise, total_paise, covers_all, snapshot, issued_by, issued_by_name) values ($1::uuid, $2::uuid, $3::uuid, 'CN-2627-000009', '2627', 9, 'x', 100, 0, 0, 100, false, '{}', $4::uuid, 'x')";
+    for (const claimed of [a.id, b.id]) await expect(write(owner, claimed, sql, [randomUUID(), b.id, billB!, owner.userId])).rejects.toThrow(/row-level security|needs an issued bill/);
+    await expect(write(owner, a.id, "update hms.credit_notes set reason = 'changed'")).rejects.toThrow(/permission denied/);
+    await expect(write(owner, a.id, "delete from hms.credit_notes")).rejects.toThrow(/permission denied/);
   });
 
   it("refuses payments in hotel B, and makes the ledger append-only", async () => {
