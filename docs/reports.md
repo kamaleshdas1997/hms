@@ -44,3 +44,15 @@ A period is a first and a last day, both included, in the **hotel's time zone**.
 
 The report is worked out on the server from what devices have already sent. A change still waiting on a device that is
 offline is not in it, and the report says when it was made.
+
+## The GST summary
+
+Worked out by `buildGstSummary` (`src/shared/gst-summary.ts`) from the **bills and credit notes as they were issued**, never from the booking as it is now.
+
+- A bill belongs to the period of the day it was issued, in the hotel's time zone. A credit note belongs to the day it was made, whatever the date of its bill.
+- **Taxable value, CGST and SGST by rate.** CGST is half of each line's GST rounded down, SGST the rest. A bill with GST taken off is shown at "No GST".
+- **Credit notes are taken off** the rates of the bill they credit (shared among its rates in proportion, to the paisa) and are also listed one by one.
+- The table is checked against the bills' own totals; the screen says so when it does not add up.
+- **Bills with GST taken off** are listed with the reason and who did it.
+- **Bills by device series**: one list for each series and year, with numbers that are not on the server and numbers made out of order (a device clock problem) pointed out.
+- It is a summary, not a filed return, and says so. Only the owner can ask (`report.view`), through `GET /api/reports?report=gst&from=…&to=…`.

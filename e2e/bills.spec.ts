@@ -180,6 +180,16 @@ test("a GST bill starts with GST on, and taking it off needs a reason and leaves
   await expect(figures.getByRole("row", { name: /GST collected \(not income\)/ })).toBeVisible();
   await expect(reports.getByText(/Made .* from what the devices had sent/)).toBeVisible();
 
+  // The GST summary of the same period: the issued bill, the credit notes taken off, and the reminder that it is no return.
+  await reports.getByRole("button", { name: "GST summary" }).click();
+  const gstSummary = reports.getByRole("region", { name: "GST summary" });
+  await expect(gstSummary.getByRole("note")).toContainText("not a GST return", { timeout: 30_000 });
+  await expect(gstSummary.getByText(/1 bill issued in this period/)).toBeVisible();
+  await expect(gstSummary.getByText("The table adds up to the bills.")).toBeVisible();
+  await expect(gstSummary.getByRole("table", { name: "Credit notes taken off" })).toBeVisible();
+  await expect(gstSummary.getByRole("region", { name: "Bills by device series" })).toContainText(/Series [A-Z]+, year \d{4}/);
+  await reports.getByRole("button", { name: "Income and occupancy" }).click();
+
   // Offline, the last report opened can still be seen, with the time it was made.
   await context.setOffline(true);
   await reports.getByRole("button", { name: "Later" }).click();

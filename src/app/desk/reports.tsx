@@ -8,6 +8,7 @@ import { dayOf } from "@/shared/offline";
 import { METHOD_LABEL } from "@/shared/payments";
 import { rangeFor, rangeProblem, type RangeKind } from "@/shared/reports";
 import type { ReportReply } from "@/server/reports";
+import type { GstSummary } from "@/shared/gst-summary";
 import { useDeskData } from "./bookings";
 
 const KINDS: { kind: RangeKind; label: string }[] = [
@@ -41,6 +42,7 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
   const [loading, setLoading] = useState(false);
   const [detail, setDetail] = useState<Detail>(null);
   const [split, setSplit] = useState<"room" | "type" | "none">("none");
+  const [tab, setTab] = useState<"figures" | "gst">("figures");
 
   const day = anchor || today;
   const range = useMemo(() => (kind === "custom" ? custom : day ? rangeFor(kind, day) : { from: "", to: "" }), [kind, day, custom]);
@@ -69,11 +71,11 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
   }, [query, range]);
 
   useEffect(() => {
-    if (!data?.hotel || !canSee) return;
+    if (!data?.hotel || !canSee || tab !== "figures") return;
     // A fresh look at every change of period.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
-  }, [data?.hotel, canSee, load]);
+  }, [data?.hotel, canSee, load, tab]);
 
   if (!data || !data.hotel) return <p>Opening…</p>;
   if (!canSee) return <p className="notice" role="alert">Only the owner can see reports.</p>;
@@ -107,6 +109,12 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
           {problem && <p className="notice error" role="alert">{problem}</p>}
         </div>
       )}
+      <div role="group" aria-label="Report">
+        <button type="button" className={tab === "figures" ? undefined : "secondary"} aria-pressed={tab === "figures"} onClick={() => setTab("figures")}>Income and occupancy</button>{" "}
+        <button type="button" className={tab === "gst" ? undefined : "secondary"} aria-pressed={tab === "gst"} onClick={() => setTab("gst")}>GST summary</button>
+      </div>
+      {tab === "gst" ? <GstView range={range} timeZone={tz} /> : (
+        <>
       {loading && <p role="status">Working out the report…</p>}
       {error && <p className="notice warning" role="alert">{error}</p>}
       {offlineCopy && (
@@ -182,6 +190,8 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
           )}
         </>
       )}
+        </>
+      )}
     </section>
   );
 }
@@ -192,5 +202,106 @@ function Row({ label, value, open, onOpen }: { label: string; value: string; ope
       <th scope="row">{label}</th>
       <td><button type="button" className="secondary" aria-expanded={open} onClick={onOpen}>{value}</button></td>
     </tr>
+  );
+}
+
+const LAST_GST = "lastGstSummary";
+
+/** The GST figures of the period, from the bills and credit notes as issued. The last one opened is kept for offline. */
+function GstView({ range, timeZone }: { range: { from: string; to: string }; timeZone: string }) {
+  const [summary, setSummary] = useState<(GstSummary & { madeAt: string }) | null>(null);
+  const [offline, setOffline] = useState(false);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const query = `from=${range.from}&to=${range.to}&report=gst`;
+  useEffect(() => {
+    if (!range.from || rangeProblem(range)) return;
+    let live = true;
+    void (async () => {
+      setLoading(true);
+      setError("");
+      try {
+        const reply = await fetch(`/api/reports?${query}`, { cache: "no-store" });
+        const body = (await reply.json().catch(() => ({}))) as GstSummary & { madeAt: string; error?: string };
+        if (!reply.ok) throw new Error(body.error ?? "The summary could not be made.");
+        if (!live) return;
+        setSummary(body);
+        setOffline(false);
+        await localDb().meta.put({ key: LAST_GST, value: body });
+      } catch (failure) {
+        if (!live) return;
+        const saved = (await localDb().meta.get(LAST_GST))?.value as (GstSummary & { madeAt: string }) | undefined;
+        setSummary(saved ?? null);
+        setOffline(!!saved);
+        setError(failure instanceof TypeError ? "You are offline, so a new summary cannot be made." : (failure as Error).message);
+      } finally {
+        if (live) setLoading(false);
+      }
+    })();
+    return () => { live = false; };
+  }, [query, range]);
+
+  const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { timeZone, day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+  return (
+    <section aria-label="GST summary">
+      <h3>GST summary</h3>
+      {loading && <p role="status">Working out the summary…</p>}
+      {error && <p className="notice warning" role="alert">{error}</p>}
+      {summary && (
+        <>
+          <p className="notice" role="note">{summary.notice}</p>
+          {offline && <p className="notice" role="status">Showing the last summary you opened, for {formatDay(summary.range.from)} to {formatDay(summary.range.to)}, as it was on {when(summary.madeAt)}.</p>}
+          <p>Made {when(summary.madeAt)}. {summary.billCount} {summary.billCount === 1 ? "bill" : "bills"} issued in this period.{" "}
+            {summary.matchesBills ? "The table adds up to the bills." : <strong>The table does not add up to the bills: ask for help before using it.</strong>}</p>
+          {summary.billCount === 0 && summary.creditNotes.length === 0 ? <p>No bills or credit notes were issued in this period.</p> : (
+            <>
+              <RateTable title="Billed" rows={summary.billed} total={summary.billedTotal} />
+              {summary.credited.length > 0 && <RateTable title="Credit notes taken off" rows={summary.credited} total={summary.creditedTotal} />}
+              <RateTable title="Net: billed less credit notes" rows={summary.net} total={summary.netTotal} strong />
+              {summary.creditNotes.length > 0 && (
+                <section aria-label="Credit notes">
+                  <h4>Credit notes in this period</h4>
+                  <ul className="list">{summary.creditNotes.map((n) => <li key={n.number}>{n.number} for bill {n.billNumber}, {formatDay(n.issuedOn)}: {rupees(n.totalPaise)} (GST {rupees(n.gstPaise)}). {n.reason}</li>)}</ul>
+                </section>
+              )}
+              <section aria-label="Bills without GST">
+                <h4>Bills with GST taken off</h4>
+                {summary.gstRemoved.length === 0 ? <p>None.</p> : (
+                  <ul className="list">{summary.gstRemoved.map((b) => <li key={b.number}>{b.number}, {formatDay(b.issuedOn)}, {b.guestName}, {rupees(b.totalPaise)}. Taken off by {b.byName}: {b.reason}</li>)}</ul>
+                )}
+                <p>Taking GST off a bill does not remove the duty to pay it.</p>
+              </section>
+              <section aria-label="Bills by device series">
+                <h4>Bills by device series</h4>
+                {summary.series.map((g) => (
+                  <div key={`${g.series}-${g.fy}`}>
+                    <h5>Series {g.series}, year {g.fy}{g.deviceNames.length ? ` (${g.deviceNames.join(", ")})` : ""}</h5>
+                    <ul className="list">
+                      {g.bills.map((b) => (
+                        <li key={b.number}>{b.number}, {formatDay(b.issuedOn)}, {rupees(b.totalPaise)}{b.cancelled ? ", cancelled by credit note" : ""}{b.late ? ", made out of order: check the device clock" : ""}</li>
+                      ))}
+                    </ul>
+                    {g.missing.length > 0 && <p className="notice warning" role="alert">Not found on the server: {g.missing.join(", ")}. A device may not have synced yet.</p>}
+                  </div>
+                ))}
+              </section>
+            </>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function RateTable({ title, rows, total, strong }: { title: string; rows: GstSummary["billed"]; total: GstSummary["billedTotal"]; strong?: boolean }) {
+  return (
+    <table aria-label={title}>
+      <caption>{title}</caption>
+      <thead><tr><th>GST rate</th><th>Taxable value</th><th>CGST</th><th>SGST</th><th>GST</th></tr></thead>
+      <tbody>
+        {rows.map((r) => <tr key={r.rateBp}><td>{r.rateBp === 0 ? "No GST" : `${r.rateBp / 100}%`}</td><td>{rupees(r.taxablePaise)}</td><td>{rupees(r.cgstPaise)}</td><td>{rupees(r.sgstPaise)}</td><td>{rupees(r.cgstPaise + r.sgstPaise)}</td></tr>)}
+        <tr><th scope="row">Total</th><td>{strong ? <strong>{rupees(total.taxablePaise)}</strong> : rupees(total.taxablePaise)}</td><td>{rupees(total.cgstPaise)}</td><td>{rupees(total.sgstPaise)}</td><td>{rupees(total.gstPaise)}</td></tr>
+      </tbody>
+    </table>
   );
 }
