@@ -99,6 +99,8 @@ After one online login, the device keeps the selected hotel's working data in it
 
 **Sync.** Each saved change waits in the `outbox` with an id made on the device. `src/local/runner.ts` sends them in order to `POST /api/offline/sync` when the app opens, when the connection returns, when the person comes back to the screen, after a save and every 30 seconds (iPhones cannot sync in the background). The server (`src/server/sync.ts`) checks login, hotel, permission and the business rules again for each change, keeps the id so a repeat does nothing, and writes the device's time and its own receiving time to `sync_changes` and the audit log. A refused change moves to "Needs attention" on the front desk with the reason, until the person dismisses it. A task that adds a table calls `registerSyncTable` with its permission and rules.
 
+**Conflicts.** The server's copy is final. Rules per record type are in [docs/sync-rules.md](docs/sync-rules.md): different fields are merged, the same field keeps the server's value and the second person picks, payments only grow, and a change that breaks a rule (a double booking) goes to Needs attention with choices. Each is in the audit log.
+
 The front desk page (`/desk`) opens with no internet, also after a restart. It holds no personal data, so the service worker may keep it. Changing the local database: add a new Dexie version in `src/local/db.ts`, never edit a shipped one, and keep the outbox through the upgrade (tested in `tests/local`).
 
 Needs the internet: first login, password reset, hotel onboarding, staff, permissions, plans, credit notes and exports.

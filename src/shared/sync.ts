@@ -12,6 +12,10 @@ export const syncChangeSchema = z.object({
   recordId: z.string().min(1).max(80),
   op: z.enum(["put", "delete"]),
   record: z.record(z.string(), z.unknown()).optional(),
+  /** The record as the device last had it from the server. Lets the server see which fields changed. */
+  base: z.record(z.string(), z.unknown()).optional(),
+  /** The earlier refused or conflicting change this one answers. */
+  resolves: uuid.optional(),
   deviceTime: z.iso.datetime(),
 });
 
@@ -25,10 +29,25 @@ export const syncBatchSchema = z.object({
 export type SyncChange = z.infer<typeof syncChangeSchema>;
 export type SyncBatch = z.infer<typeof syncBatchSchema>;
 
+/** Two people changed the same field. The server's value stays; the second person picks. */
+export interface FieldConflict {
+  field: string;
+  serverValue: unknown;
+  yourValue: unknown;
+}
+/** One way out of a refused change. A patch is applied to the change, which is then sent again. */
+export interface Choice {
+  label: string;
+  patch?: Record<string, unknown>;
+}
 export interface SyncResult {
   id: string;
   status: "applied" | "rejected";
   reason?: string;
+  /** With "applied": the fields the server kept its own value for. */
+  conflicts?: FieldConflict[];
+  /** With "rejected": what the person can do about it. */
+  choices?: Choice[];
 }
 export interface SyncReply {
   results: SyncResult[];

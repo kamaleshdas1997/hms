@@ -1,0 +1,31 @@
+# Sync rules: what happens when two devices change the same thing
+
+The server's copy is the final one. A device works offline and sends its changes later (see
+README, "Working offline"). When a change arrives, the server applies the rule of that record
+type. Every refusal and conflict is written to the audit log (`sync.rejected`, `sync.conflict`)
+and shown to the person in **Needs attention** on the front desk, until they deal with it.
+
+## The four rules
+
+| Rule | Used for | What happens |
+| --- | --- | --- |
+| **Merge by field** | Records people edit: rooms, prices, guests, settings | Changes to different fields are combined. If both changed the same field, the server's value stays and the second person sees both values and picks one: **Keep theirs** or **Use mine** (sent again, starting from the server's value). Helper: `mergeFields` in `src/server/conflicts.ts`. |
+| **Only grows** | Payments, refunds, credit notes, audit entries | A new entry is always kept, so two devices adding entries keep both. An entry that exists is never overwritten or removed: the person adds a correcting entry. Helper: `assertNewEntry`. |
+| **Rule check** | Bookings (no double booking), bill numbers, plan limits | The change is checked against the rule again on the server. If it breaks the rule it is not applied, and goes to Needs attention with the reason and choices to fix it (`NeedsAttention` with `choices`). |
+| **Server only** | Anything the device must not decide: permissions, plans, staff | Devices cannot change these offline at all. |
+
+## Record types
+
+Each task that makes a device-editable table adds a row here and calls `registerSyncTable`
+with its permission and rule (`src/server/sync.ts`).
+
+| Record | Rule | Notes |
+| --- | --- | --- |
+| _(none yet: rooms, bookings and payments arrive in #24, #27 and #35)_ | | |
+
+## How a person settles a conflict
+
+- **Same field changed on two devices:** the later arrival sees "theirs" and "yours" for each field.
+  *Keep theirs* drops the change. *Use mine* sends it again with the server's value as its starting point.
+- **Refused change with choices** (for example "Move to room 104"): picking a choice sends the change again
+  with the choice's fix applied. *Dismiss* gives it up, and the person has seen the reason.

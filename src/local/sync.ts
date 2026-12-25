@@ -30,6 +30,8 @@ const toChange = (entry: OutboxEntry) => ({
   recordId: entry.recordId,
   op: entry.op,
   ...(entry.record ? { record: entry.record } : {}),
+  ...(entry.base ? { base: entry.base } : {}),
+  ...(entry.resolves ? { resolves: entry.resolves } : {}),
   deviceTime: entry.createdAt,
 });
 
@@ -72,11 +74,19 @@ export async function syncNow({ db, fetch: send = fetch, now = () => new Date() 
         const entry = byId.get(result.id);
         if (!entry) continue;
         answered++;
+        const common = {
+          changeId: entry.changeId, table: entry.table, recordId: entry.recordId, op: entry.op,
+          record: entry.record, madeAt: entry.createdAt, refusedAt: now().toISOString(),
+        };
         if (result.status === "rejected") {
           await db.refused.put({
-            changeId: entry.changeId, table: entry.table, recordId: entry.recordId, op: entry.op,
-            record: entry.record, reason: result.reason ?? "The server refused this change.",
-            madeAt: entry.createdAt, refusedAt: now().toISOString(),
+            ...common, kind: "refused", reason: result.reason ?? "The server refused this change.",
+            ...(result.choices ? { choices: result.choices } : {}),
+          });
+        } else if (result.conflicts?.length) {
+          // Applied, except the fields where someone else's value stayed. The person picks.
+          await db.refused.put({
+            ...common, kind: "conflict", reason: "Someone else changed the same thing.", conflicts: result.conflicts,
           });
         }
         await db.outbox.where("changeId").equals(entry.changeId).delete();

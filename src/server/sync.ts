@@ -1,9 +1,10 @@
 import { assertReady, requirePermission, scopeOf, type Actor } from "./auth";
 import { recordAudit } from "./audit";
 import { withDb, type Db } from "./db";
+import { NeedsAttention } from "./conflicts";
 import { AppError, ForbiddenError } from "./errors";
 import type { Permission } from "@/shared/permissions";
-import { CLOCK_WARNING_SECONDS, type SyncBatch, type SyncChange, type SyncReply, type SyncResult } from "@/shared/sync";
+import { CLOCK_WARNING_SECONDS, type Choice, type FieldConflict, type SyncBatch, type SyncChange, type SyncReply, type SyncResult } from "@/shared/sync";
 
 /**
  * How the server takes in a change for one kind of record. Every task that adds a table
@@ -14,7 +15,8 @@ import { CLOCK_WARNING_SECONDS, type SyncBatch, type SyncChange, type SyncReply,
  */
 export interface SyncHandler {
   permission: Permission;
-  apply(db: Db, actor: Actor, change: SyncChange): Promise<void>;
+  /** Returns the fields it kept the server's value for, if two people changed the same field. */
+  apply(db: Db, actor: Actor, change: SyncChange): Promise<{ conflicts?: FieldConflict[] } | void>;
 }
 
 const handlers = new Map<string, SyncHandler>();
@@ -53,26 +55,35 @@ async function applyOne(context: Context, change: SyncChange): Promise<SyncResul
   } catch (error) {
     // A refused change is saved on its own, so the work it began is rolled back.
     if (!(error instanceof AppError)) throw error;
-    const reason = error.message;
-    return withDb(scope, (db) => record(db, context, change, false, reason));
+    const choices = error instanceof NeedsAttention ? error.choices : undefined;
+    return withDb(scope, (db) => record(db, context, change, false, error.message, choices));
   }
 }
 
-async function record(db: Db, context: Context, change: SyncChange, apply: boolean, reason?: string): Promise<SyncResult> {
+async function record(
+  db: Db, context: Context, change: SyncChange, apply: boolean, reason?: string, choices?: Choice[],
+): Promise<SyncResult> {
   const { actor, hotelId, batch } = context;
   // One at a time per change id, so a double send cannot apply twice.
   await db.$executeRaw`select pg_advisory_xact_lock(hashtextextended(${change.id}, 0))`;
   const seen = await db.syncChange.findUnique({ where: { id: change.id } });
   if (seen) {
     if (seen.hotelId !== hotelId || seen.userId !== actor.userId) throw new ForbiddenError();
-    return { id: change.id, status: seen.status as SyncResult["status"], reason: seen.reason ?? undefined };
+    return {
+      id: change.id,
+      status: seen.status as SyncResult["status"],
+      reason: seen.reason ?? undefined,
+      ...(seen.conflicts ? { conflicts: seen.conflicts as unknown as FieldConflict[] } : {}),
+      ...(seen.choices ? { choices: seen.choices as unknown as Choice[] } : {}),
+    };
   }
+  let conflicts: FieldConflict[] | undefined;
   if (apply) {
     const handler = handlers.get(change.table);
     if (!handler) throw new AppError(`This app cannot sync ${change.table} changes.`);
     // Checked again now: permissions may have changed since the device last connected.
     requirePermission(actor, handler.permission);
-    await handler.apply(db, actor, change);
+    conflicts = (await handler.apply(db, actor, change))?.conflicts;
   }
   const status = apply ? "applied" : "rejected";
   const saved = await db.syncChange.createMany({
@@ -86,6 +97,10 @@ async function record(db: Db, context: Context, change: SyncChange, apply: boole
       recordId: change.recordId,
       op: change.op,
       payload: change.record as never,
+      base: change.base as never,
+      resolves: change.resolves,
+      conflicts: conflicts?.length ? (conflicts as never) : undefined,
+      choices: choices?.length ? (choices as never) : undefined,
       deviceTime: change.deviceTime,
       sentAt: batch.sentAt,
       receivedAt: context.receivedAt,
@@ -107,8 +122,28 @@ async function record(db: Db, context: Context, change: SyncChange, apply: boole
       deviceTime: change.deviceTime,
       receivedAt: context.receivedAt.toISOString(),
       clockWrong: Math.abs(context.skew) > CLOCK_WARNING_SECONDS,
+      ...(change.resolves ? { resolves: change.resolves } : {}),
       ...(reason ? { reason } : {}),
     },
   });
-  return { id: change.id, status, reason };
+  if (conflicts?.length) {
+    // The server's values stayed. Each is logged with what the other person wanted.
+    await recordAudit(db, {
+      actorId: actor.userId,
+      hotelId,
+      action: "sync.conflict",
+      entityType: change.table,
+      entityId: change.recordId,
+      after: {
+        changeId: change.id,
+        result: "kept the server's value; the person chooses",
+        conflicts: conflicts.map((c) => ({ field: c.field, kept: c.serverValue, notKept: c.yourValue })),
+      },
+    });
+  }
+  return {
+    id: change.id, status, reason,
+    ...(conflicts?.length ? { conflicts } : {}),
+    ...(choices?.length ? { choices } : {}),
+  };
 }

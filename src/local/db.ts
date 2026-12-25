@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from "dexie";
 import type { Booking, Room } from "@/shared/offline";
+import type { Choice, FieldConflict } from "@/shared/sync";
 import { newId } from "./ids";
 
 export interface OutboxEntry {
@@ -10,17 +11,28 @@ export interface OutboxEntry {
   recordId: string;
   op: "put" | "delete";
   record?: unknown;
+  /** The record as the server last had it, so the server can tell which fields this change made. */
+  base?: Record<string, unknown>;
+  /** The refused or conflicting change this one answers. */
+  resolves?: string;
   createdAt: string;
 }
-/** A change the server refused. It stays here, shown to the person, until they dismiss it. */
+/**
+ * Something the person must look at: a change the server refused (with ways to fix it), or
+ * fields where another device had changed the same value. It stays until they deal with it.
+ */
 export interface RefusedChange {
   id?: number;
+  /** Absent in version 2 rows, which are all refusals. */
+  kind?: "refused" | "conflict";
   changeId: string;
   table: string;
   recordId: string;
   op: "put" | "delete";
   record?: unknown;
   reason: string;
+  choices?: Choice[];
+  conflicts?: FieldConflict[];
   madeAt: string;
   refusedAt: string;
 }

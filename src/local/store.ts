@@ -28,9 +28,13 @@ export class Store {
     const hotelId = await this.hotelId();
     const record = { ...data, id: data.id ?? newId(), hotelId, updatedAt: this.clock().toISOString() } as unknown as T;
     await this.db.transaction("rw", this.db[table], this.db.outbox, async () => {
+      // What the server last had: the record before the first change still waiting, or as it is now.
+      const first = await this.db.outbox.where("recordId").equals(record.id).first();
+      const known = first ? first.base : ((await this.db[table].get(record.id)) as Record<string, unknown> | undefined);
       await this.db[table].put(record);
       await this.db.outbox.add({
-        changeId: newId(), table, recordId: record.id, op: "put", record, createdAt: record.updatedAt,
+        changeId: newId(), table, recordId: record.id, op: "put", record,
+        ...(known ? { base: known } : {}), createdAt: record.updatedAt,
       });
     });
     return record;

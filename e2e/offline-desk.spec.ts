@@ -89,4 +89,25 @@ test("the front desk opens without the internet, also after a restart", async ({
   await expect(attention).toContainText("This app cannot sync rooms changes.");
   await attention.getByRole("button", { name: "Dismiss" }).click();
   await expect(attention).toHaveCount(0);
+
+  // Two people changed the same field: the second sees both values and picks one.
+  await page.evaluate(
+    () =>
+      new Promise((done) => {
+        const open = indexedDB.open("hms-local");
+        open.onsuccess = () => {
+          const tx = open.result.transaction("refused", "readwrite");
+          tx.objectStore("refused").add({
+            kind: "conflict", changeId: crypto.randomUUID(), table: "rooms", recordId: crypto.randomUUID(), op: "put",
+            reason: "Someone else changed the same thing.", madeAt: new Date().toISOString(), refusedAt: new Date().toISOString(),
+            conflicts: [{ field: "price", serverValue: 1200, yourValue: 1500 }],
+          });
+          tx.oncomplete = () => { open.result.close(); done(null); };
+        };
+      }),
+  );
+  await page.goto("/desk");
+  await expect(attention).toContainText("theirs 1200, yours 1500");
+  await attention.getByRole("button", { name: "Keep theirs" }).click();
+  await expect(attention).toHaveCount(0);
 });

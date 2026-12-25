@@ -191,6 +191,14 @@ model SyncChange {
   recordId   String   @map("record_id")
   op         String
   payload    Json?
+  /// The record as the device last knew it from the server: what the change was made from.
+  base       Json?
+  /// Set when this change is a person's answer to an earlier conflict or refusal.
+  resolves   String?  @db.Uuid
+  /// Fields where another device had changed the same value: [{ field, serverValue, yourValue }].
+  conflicts  Json?
+  /// What the person can do about a refused change: [{ label, patch? }].
+  choices    Json?
   /// The device's own clock when the change was made. It can be wrong: never used to order changes.
   deviceTime DateTime @map("device_time") @db.Timestamptz(6)
   /// The device's clock when it sent the batch. Compared with receivedAt to spot a wrong clock.
