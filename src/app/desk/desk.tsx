@@ -12,6 +12,7 @@ import { checkStorage, storageMessage, type StorageState } from "@/local/storage
 import { DeskBookings } from "./bookings";
 import { DeskCalendar } from "./calendar";
 import { DeskToday } from "./today";
+import { DeskHousekeeping } from "./housekeeping";
 import { ONLINE_ONLY, type Snapshot } from "@/shared/offline";
 import { CLOCK_WARNING_SECONDS } from "@/shared/sync";
 
@@ -87,6 +88,7 @@ function DeskBody() {
       <nav aria-label="Front desk">
         <button type="button" className={hash === "" ? undefined : "secondary"} onClick={() => go("")}>Overview</button>{" "}
         <button type="button" className={hash === "today" ? undefined : "secondary"} onClick={() => go("today")}>Today</button>{" "}
+        <button type="button" className={hash === "rooms" ? undefined : "secondary"} onClick={() => go("rooms")}>Room status</button>{" "}
         <button type="button" className={hash === "calendar" ? undefined : "secondary"} onClick={() => go("calendar")}>Calendar</button>{" "}
         <button type="button" className={hash.startsWith("booking") ? undefined : "secondary"} onClick={() => go("bookings")}>Bookings</button>
       </nav>
@@ -95,6 +97,7 @@ function DeskBody() {
       )}
       {hash === "calendar" && <DeskCalendar go={go} />}
       {hash === "today" && <DeskToday />}
+      {hash === "rooms" && <DeskHousekeeping />}
       {hash === "" && <>
       <ul>
         <li>{view.rooms} rooms on this device</li>

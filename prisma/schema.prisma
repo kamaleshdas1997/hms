@@ -171,6 +171,7 @@ model Room {
   gstBracket   GstBracket      @relation(fields: [gstBracketId], references: [id])
   deductions   RoomDeduction[]
   nights       BookingNight[]
+  status       RoomStatus?
 
   @@unique([hotelId, numberKey])
   @@unique([id, hotelId])
@@ -229,6 +230,7 @@ model Hotel {
   guests           Guest[]
   idPhotos         IdPhoto[]
   payments         Payment[]
+  roomStatuses     RoomStatus[]
 
   @@map("hotels")
   @@schema("hms")
@@ -540,5 +542,26 @@ model Payment {
 
   @@index([bookingId])
   @@map("payments")
+  @@schema("hms")
+}
+
+/// Whether a room is clean, dirty or under repair, one row per room. The latest change wins.
+model RoomStatus {
+  roomId     String    @id @map("room_id") @db.Uuid
+  hotelId    String    @map("hotel_id") @db.Uuid
+  /// clean, dirty or repair.
+  status     String
+  note       String    @default("")
+  /// For repairs: the first night the room cannot be booked and the day it is expected to be ready again.
+  repairFrom DateTime? @map("repair_from") @db.Date
+  repairTo   DateTime? @map("repair_to") @db.Date
+  /// When the change was made, on the device that made it. A newer change replaces an older one, whatever order they arrive in.
+  changedAt  DateTime  @map("changed_at") @db.Timestamptz(6)
+  changedBy  String    @map("changed_by") @db.Uuid
+  hotel      Hotel     @relation(fields: [hotelId], references: [id])
+  room       Room      @relation(fields: [roomId, hotelId], references: [id, hotelId])
+
+  @@unique([roomId, hotelId])
+  @@map("room_status")
   @@schema("hms")
 }

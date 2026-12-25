@@ -199,6 +199,30 @@ test("a booking is made, found and edited on the front desk without the internet
   await expect(again.getByRole("option", { name: "Room 101" })).toHaveCount(1); // free again
   await again.getByRole("button", { name: "Cancel" }).click();
 
+  // A room under repair: the bookings it affects are listed, and the room cannot be booked for those nights.
+  await page.getByRole("button", { name: "Room status", exact: true }).click();
+  const housekeeping = page.getByRole("region", { name: "Housekeeping" });
+  await expect(housekeeping.getByText("Room 101: Dirty")).toBeVisible(); // turned dirty when Walk In checked out
+  await housekeeping.getByRole("button", { name: "Mark room 101 clean" }).click();
+  await expect(housekeeping.getByText("Room 101: Clean")).toBeVisible();
+  await housekeeping.getByRole("button", { name: "Mark room 101 under repair" }).click();
+  const repair = page.getByRole("form", { name: "Repair of room 101" });
+  await repair.getByLabel("First night it cannot be booked").fill("2031-05-11");
+  await repair.getByLabel("Expected to be ready on").fill("2031-05-12");
+  await expect(repair.getByRole("alert")).toContainText("Meena Kumar");
+  await repair.getByRole("button", { name: "Mark under repair" }).click();
+  await expect(housekeeping.getByText("Room 101: Under repair")).toBeVisible();
+  await page.getByRole("button", { name: "Bookings", exact: true }).click();
+  await list.getByRole("button", { name: "New booking" }).click();
+  const blocked = page.getByRole("form", { name: "New booking" });
+  await blocked.getByLabel("Check-in date").fill("2031-08-01");
+  await blocked.getByLabel("Checkout date").fill("2031-08-02");
+  await expect(blocked.getByRole("option", { name: "Room 101" })).toHaveCount(1); // free outside the repair
+  await blocked.getByLabel("Check-in date").fill("2031-05-11");
+  await blocked.getByLabel("Checkout date").fill("2031-05-12");
+  await expect(blocked.getByRole("option", { name: "Room 101" })).toHaveCount(0);
+  await blocked.getByRole("button", { name: "Cancel" }).click();
+
   // Back online, the booking reaches the server and is confirmed.
   await context.setOffline(false);
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));

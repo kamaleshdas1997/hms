@@ -9,6 +9,7 @@ import { parseRupees, rupees } from "@/shared/money";
 import { dayOf } from "@/shared/offline";
 import { balance } from "@/shared/payments";
 import { useDeskData, type Data } from "./bookings";
+import { setRoomState } from "./housekeeping";
 
 const hhmm = (now: Date, timeZone: string) =>
   new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hour12: false }).format(now);
@@ -32,9 +33,12 @@ function TodayBody({ data }: { data: Data }) {
   async function checkIn(b: BookingRecord) {
     await new Store(localDb()).save("bookings", { ...b, status: "checked_in", checkedInAt: new Date().toISOString() } as never);
   }
+  const stateOfRoom = (b: BookingRecord) => data.roomStatus.find((s) => s.id === b.nights[0]?.roomId)?.status;
   const line = (b: BookingRecord) => (
     <div>
       <strong>{b.guestName}</strong>
+      {b.status === "booked" && stateOfRoom(b) === "dirty" && <span role="alert">Warning: this room is dirty and has not been cleaned yet.</span>}
+      {b.status === "booked" && stateOfRoom(b) === "repair" && <span role="alert">Warning: this room is marked under repair.</span>}
       <span>Room {roomsOf(b)} · {b.nights.length} {b.nights.length === 1 ? "night" : "nights"}{data.waiting.has(b.id) && " · Not confirmed yet"}</span>
     </div>
   );
@@ -99,6 +103,8 @@ function CheckOut({ data, booking, today, done }: { data: Data; booking: Booking
     if (lateAmount === null) return setError("Enter the late checkout charge as rupees, or leave it empty.");
     if (bal.duePaise > 0 && !sure) return setError(`${rupees(bal.duePaise)} is still due. Tick the box to check out anyway.`);
     await new Store(localDb()).save("bookings", { ...booking, ...patch, charges } as never);
+    // The room needs cleaning now, unless it is under repair.
+    if (data.permissions.includes("room.status") && data.roomStatus.find((s) => s.id === roomId)?.status !== "repair") await setRoomState(roomId, "dirty", { note: "Guest checked out" });
     done();
   }
 

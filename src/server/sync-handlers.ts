@@ -3,3 +3,4 @@ import "./bookings";
 import "./guests";
 import "./id-photos";
 import "./payments";
+import "./room-status";

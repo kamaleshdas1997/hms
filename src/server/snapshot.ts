@@ -5,6 +5,7 @@ import { listBrackets } from "./gst";
 import { listBookings } from "./bookings";
 import { listGuests } from "./guests";
 import { listPayments } from "./payments";
+import { listRoomStatuses } from "./room-status";
 import { listRoomTypes, listRooms } from "./rooms";
 import { keepWindow, type Snapshot } from "@/shared/offline";
 
@@ -18,8 +19,8 @@ export async function buildSnapshot(actor: Actor, now = new Date()): Promise<Sna
   if (!hotel) throw new AppError("Choose a hotel first.");
   const profile = await getProfile(actor);
   const gst = await listBrackets(actor);
-  const [roomTypes, rooms, bookings, guests, payments] = await Promise.all([
-    listRoomTypes(actor), listRooms(actor), listBookings(actor, keepWindow(now, hotel.timeZone)), listGuests(actor), listPayments(actor),
+  const [roomTypes, rooms, bookings, guests, payments, roomStatus] = await Promise.all([
+    listRoomTypes(actor), listRooms(actor), listBookings(actor, keepWindow(now, hotel.timeZone)), listGuests(actor), listPayments(actor), listRoomStatuses(actor),
   ]);
   const own = { hotelId: hotel.id, updatedAt: now.toISOString() };
   const takenAt = now.toISOString();
@@ -33,6 +34,7 @@ export async function buildSnapshot(actor: Actor, now = new Date()): Promise<Sna
     bookings: bookings.map((b) => ({ ...b })),
     guests: guests.map((g) => ({ ...g })),
     payments: payments.map((p) => ({ ...p })),
+    roomStatus: roomStatus.map((r) => ({ ...r })),
     prices: [],
     // Devices keep the brackets with their start dates, so an offline bill uses the rate of its day.
     gstBrackets: gst.brackets.map((b) => ({ ...b, hotelId: hotel.id, updatedAt: takenAt })),

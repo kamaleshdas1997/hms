@@ -12,7 +12,7 @@ let clock = new Date("2027-03-10T06:00:00Z");
 
 const snapshot = (): Snapshot => ({
   takenAt: clock.toISOString(), hotel: { id: "h1", name: "T", timeZone: "Asia/Kolkata" },
-  user: { id: "u", name: "A", role: "owner" }, permissions: [], roomTypes: [], rooms: [], bookings: [], guests: [], payments: [], prices: [], gstBrackets: [], settings: [],
+  user: { id: "u", name: "A", role: "owner" }, permissions: [], roomTypes: [], rooms: [], bookings: [], guests: [], payments: [], roomStatus: [], prices: [], gstBrackets: [], settings: [],
 });
 
 /** A stand-in for the server: it keeps the ids it has seen, as the real one does. */

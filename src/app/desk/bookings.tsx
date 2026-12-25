@@ -11,6 +11,7 @@ import {
 import { newId } from "@/local/ids";
 import { queueIdPhoto, shrinkPhoto } from "@/local/id-photo";
 import { CONSENT_NOTICE, MAX_PHOTOS_PER_GUEST } from "@/shared/id-photos";
+import { repairBlocks, type RoomStatusRecord } from "@/shared/room-status";
 import { PaymentsPanel } from "./payments";
 import { CancelPanel, StayChanges } from "./stay-changes";
 import { balance, STATUS_LABEL, type PaymentRecord } from "@/shared/payments";
@@ -28,7 +29,7 @@ const STATUS: Record<string, string> = { booked: "Booked", checked_in: "Checked 
 export function useDeskData() {
   return useLive(async () => {
     const db = localDb();
-    const [rooms, bookings, brackets, settings, permissions, hotel, waiting, guests, payments] = await Promise.all([
+    const [rooms, bookings, brackets, settings, permissions, hotel, waiting, guests, payments, roomStatus] = await Promise.all([
       db.rooms.toArray() as unknown as Promise<(RoomRecord & { hotelId: string })[]>,
       db.bookings.toArray() as unknown as Promise<BookingRecord[]>,
       db.gstBrackets.toArray() as unknown as Promise<GstBracket[]>,
@@ -38,9 +39,10 @@ export function useDeskData() {
       db.outbox.toArray().then((all) => new Set(all.map((o) => o.recordId))),
       db.guests.toArray() as unknown as Promise<GuestRecord[]>,
       db.payments.toArray() as unknown as Promise<PaymentRecord[]>,
+      db.roomStatus.toArray() as unknown as Promise<RoomStatusRecord[]>,
     ]);
     const profile = settings.find((s) => s.key === "profile")?.value as HotelProfile | undefined;
-    return { rooms, bookings, brackets, profile, permissions, hotel, waiting, guests, payments };
+    return { rooms, bookings, brackets, profile, permissions, hotel, waiting, guests, payments, roomStatus };
   });
 }
 
@@ -124,9 +126,9 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
 
   const moved = existing !== undefined && startRoom === null; // the stay already moves between rooms
   const free = useMemo(
-    () => freeRooms(data.rooms, data.bookings, checkIn, checkOut, existing?.id)
+    () => freeRooms(data.rooms, data.bookings, checkIn, checkOut, existing?.id, repairBlocks(data.roomStatus))
       .sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true })),
-    [data.rooms, data.bookings, checkIn, checkOut, existing?.id],
+    [data.rooms, data.bookings, data.roomStatus, checkIn, checkOut, existing?.id],
   );
   const room = data.rooms.find((r) => r.id === roomId);
   const roomChosen = free.find((r) => r.id === roomId);

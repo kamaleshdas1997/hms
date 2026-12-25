@@ -39,6 +39,7 @@ export interface Snapshot {
   bookings: Booking[];
   guests: Room[];
   payments: Room[];
+  roomStatus: Room[];
   prices: Room[];
   gstBrackets: Room[];
   settings: { key: string; value: unknown }[];
@@ -46,7 +47,7 @@ export interface Snapshot {
   offlineDays?: number;
 }
 
-export const DATA_TABLES = ["roomTypes", "rooms", "bookings", "guests", "payments", "prices", "gstBrackets"] as const;
+export const DATA_TABLES = ["roomTypes", "rooms", "bookings", "guests", "payments", "roomStatus", "prices", "gstBrackets"] as const;
 export type DataTable = (typeof DATA_TABLES)[number];
 
 /** The day, in the hotel's time zone, `offset` days from `now`. */

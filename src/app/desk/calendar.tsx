@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import { useLive } from "@/local/use-live";
 import { localDb } from "@/local/vault";
-import { addDays, buildCalendar, STATE_LABEL, type BookingRecord, type RoomBlock } from "@/shared/bookings";
+import { addDays, buildCalendar, STATE_LABEL, type BookingRecord } from "@/shared/bookings";
+import { repairBlocks, type RoomStatusRecord } from "@/shared/room-status";
 import { dayOf, type Snapshot } from "@/shared/offline";
 import type { RoomRecord, RoomTypeRecord } from "@/shared/rooms";
 
@@ -11,17 +12,18 @@ const SHORT = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("
 const WEEKDAY = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", timeZone: "UTC" });
 
 /** Rooms down the side, dates across. Reads only the device's copy, so it works offline. */
-export function DeskCalendar({ go, blocks = [] }: { go: (hash: string) => void; blocks?: RoomBlock[] }) {
+export function DeskCalendar({ go }: { go: (hash: string) => void }) {
   const data = useLive(async () => {
     const db = localDb();
-    const [rooms, types, bookings, hotel, syncedAt] = await Promise.all([
+    const [rooms, types, bookings, hotel, syncedAt, statuses] = await Promise.all([
       db.rooms.toArray() as unknown as Promise<RoomRecord[]>,
       db.roomTypes.toArray() as unknown as Promise<RoomTypeRecord[]>,
       db.bookings.toArray() as unknown as Promise<BookingRecord[]>,
       db.meta.get("hotel").then((m) => m?.value as Snapshot["hotel"] | undefined),
       db.meta.get("syncedAt").then((m) => m?.value as string | undefined),
+      db.roomStatus.toArray() as unknown as Promise<RoomStatusRecord[]>,
     ]);
-    return { rooms, types, bookings, hotel, syncedAt };
+    return { rooms, types, bookings, hotel, syncedAt, blocks: repairBlocks(statuses) };
   });
   const [offset, setOffset] = useState(0);
   const [days, setDays] = useState(14);
@@ -34,8 +36,8 @@ export function DeskCalendar({ go, blocks = [] }: { go: (hash: string) => void; 
     const rooms = data.rooms
       .filter((r) => !r.hidden && (!typeId || r.roomTypeId === typeId))
       .sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
-    return buildCalendar(rooms, data.bookings, blocks, from, days);
-  }, [data, blocks, from, days, typeId]);
+    return buildCalendar(rooms, data.bookings, data.blocks, from, days);
+  }, [data, from, days, typeId]);
 
   if (!data || !data.hotel) return <p>Opening…</p>;
   const dates = Array.from({ length: days }, (_, i) => addDays(from, i));

@@ -5,7 +5,9 @@ import { Store } from "@/local/store";
 import { localDb } from "@/local/vault";
 import { addDays, bookingTotals, cancelPatch, extendStay, noShowAllowed, freeRooms, moveRoom, nightsBetween, type BookingRecord } from "@/shared/bookings";
 import { parseRupees, rupees } from "@/shared/money";
+import { repairBlocks } from "@/shared/room-status";
 import type { Data } from "./bookings";
+import { setRoomState } from "./housekeeping";
 
 /** Extend a stay, or move it to another room from a night on. The server checks the rooms again when it syncs. */
 export function StayChanges({ booking, data }: { booking: BookingRecord; data: Data }) {
@@ -30,7 +32,7 @@ export function StayChanges({ booking, data }: { booking: BookingRecord; data: D
 
   // Extending: the room of the last night, or another room that is free for the added nights.
   const added = until > booking.checkOut ? nightsBetween(booking.checkOut, until) : [];
-  const stillFree = added.length ? freeRooms(data.rooms, data.bookings, booking.checkOut, until, booking.id) : [];
+  const stillFree = added.length ? freeRooms(data.rooms, data.bookings, booking.checkOut, until, booking.id, repairBlocks(data.roomStatus)) : [];
   const sameRoomFree = stillFree.some((r) => r.id === lastRoom);
 
   async function extend(roomId: string) {
@@ -44,13 +46,16 @@ export function StayChanges({ booking, data }: { booking: BookingRecord; data: D
 
   // Changing the room: free on every night from the chosen one.
   const remaining = booking.nights.filter((n) => n.date >= from);
-  const freeToMove = remaining.length ? freeRooms(data.rooms, data.bookings, from, booking.checkOut, booking.id).filter((r) => r.id !== booking.nights.find((n) => n.date === from)?.roomId) : [];
+  const freeToMove = remaining.length ? freeRooms(data.rooms, data.bookings, from, booking.checkOut, booking.id, repairBlocks(data.roomStatus)).filter((r) => r.id !== booking.nights.find((n) => n.date === from)?.roomId) : [];
 
   async function change() {
     const ctx = pricing(toRoom, movePrice);
     if (!ctx) return setMessage("Choose a room and enter the price as rupees, or leave it empty.");
     const next = moveRoom(booking, from, ctx);
+    const oldRoom = booking.nights.find((n) => n.date === from)?.roomId;
     await new Store(localDb()).save("bookings", { ...booking, ...next } as never);
+    // The guest has been in the old room, so it now needs cleaning.
+    if (oldRoom && booking.status === "checked_in" && data.permissions.includes("room.status")) await setRoomState(oldRoom, "dirty", { note: "Guest moved to another room" });
     setMessage(`Moved to room ${number(toRoom)} from ${from}. The new total is ${rupees(bookingTotals(next.nights, booking.charges).totalPaise)}.`);
   }
 

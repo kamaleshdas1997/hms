@@ -214,10 +214,11 @@ export const firstRoomId = (b: Pick<BookingData, "nights">): string =>
  * works offline. The booking being edited does not block itself.
  */
 export function freeRooms<R extends Pick<RoomRecord, "id" | "hidden">>(
-  rooms: R[], bookings: Pick<BookingData, "id" | "status" | "nights">[], checkIn: Day, checkOut: Day, ignoreBookingId?: string,
+  rooms: R[], bookings: Pick<BookingData, "id" | "status" | "nights">[], checkIn: Day, checkOut: Day, ignoreBookingId?: string, blocks: RoomBlock[] = [],
 ): R[] {
   const wanted = new Set(nightsBetween(checkIn, checkOut));
   const taken = new Set<string>();
+  for (const block of blocks) if (nightsBetween(block.from, block.to).some((d) => wanted.has(d))) taken.add(block.roomId);
   for (const b of bookings) {
     if (b.id === ignoreBookingId || !holdsRoom(b.status)) continue;
     for (const n of b.nights) if (wanted.has(n.date)) taken.add(n.roomId);
