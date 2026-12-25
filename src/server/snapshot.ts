@@ -2,6 +2,7 @@ import { assertReady, type Actor } from "./auth";
 import { AppError } from "./errors";
 import { getProfile } from "./hotel-profile";
 import { listBrackets } from "./gst";
+import { listRoomTypes, listRooms } from "./rooms";
 import type { Snapshot } from "@/shared/offline";
 
 /**
@@ -15,13 +16,16 @@ export async function buildSnapshot(actor: Actor, now = new Date()): Promise<Sna
   // Bookings will be limited to keepWindow(now, hotel.timeZone) when they exist.
   const profile = await getProfile(actor);
   const gst = await listBrackets(actor);
+  const [roomTypes, rooms] = await Promise.all([listRoomTypes(actor), listRooms(actor)]);
+  const own = { hotelId: hotel.id, updatedAt: now.toISOString() };
   const takenAt = now.toISOString();
   return {
     takenAt,
     hotel: { id: hotel.id, name: hotel.name, timeZone: hotel.timeZone },
     user: { id: actor.userId, name: actor.name, role: actor.isSuperUser ? "super" : hotel.role },
     permissions: [...actor.permissions].sort(),
-    rooms: [],
+    roomTypes: roomTypes.map((t) => ({ ...t, ...own })),
+    rooms: rooms.map((r) => ({ ...r, ...own })),
     bookings: [],
     prices: [],
     // Devices keep the brackets with their start dates, so an offline bill uses the rate of its day.

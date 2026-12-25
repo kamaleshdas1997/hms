@@ -51,6 +51,7 @@ export interface Meta {
  * upgrade, because it holds changes the server has not seen yet (see tests/local).
  */
 export class LocalDb extends Dexie {
+  roomTypes!: EntityTable<Room, "id">;
   rooms!: EntityTable<Room, "id">;
   bookings!: EntityTable<Booking, "id">;
   prices!: EntityTable<Room, "id">;
@@ -79,5 +80,7 @@ export class LocalDb extends Dexie {
           entry.changeId ??= newId();
         }),
       );
+    // 3: room types, for the rooms setup (#22).
+    this.version(3).stores({ roomTypes: "id" });
   }
 }

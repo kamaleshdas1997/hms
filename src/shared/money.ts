@@ -127,3 +127,17 @@ export function suggestBracket(pricePaise: Paise, rule: SuggestionRule): string 
 
 export const rupees = (paise: Paise): string =>
   `₹${(paise / 100).toLocaleString("en-IN", { minimumFractionDigits: paise % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
+
+/** "1,250.50" → 125050 paise. Whole paise only, no floating point. NaN-safe: returns null if it is not money. */
+export function parseRupees(text: string): Paise | null {
+  const match = /^(\d{1,9})(?:\.(\d{1,2}))?$/.exec(text.replace(/[,\s₹]/g, ""));
+  if (!match) return null;
+  return Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0") || 0);
+}
+
+/** "12.5" → 1250 basis points. Up to two decimals. */
+export function parsePercentBp(text: string): number | null {
+  const match = /^(\d{1,3})(?:\.(\d{1,2}))?$/.exec(text.trim().replace(/%$/, ""));
+  if (!match) return null;
+  return Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0") || 0);
+}

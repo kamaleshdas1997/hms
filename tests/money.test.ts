@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { breakdown, percentOf, rateOn, rupees, suggestBracket, type PriceInput } from "@/shared/money";
+import { breakdown, parsePercentBp, parseRupees, percentOf, rateOn, rupees, suggestBracket, type PriceInput } from "@/shared/money";
 
 const input = (over: Partial<PriceInput> = {}): PriceInput => ({
   pricePaise: 200_000, pricesIncludeGst: false, gstRateBp: 500, gstRegistered: true, ...over,
@@ -92,5 +92,21 @@ describe("showing money", () => {
     expect(rupees(210_000)).toBe("₹2,100");
     expect(rupees(210_050)).toBe("₹2,100.50");
     expect(rupees(12_345_600)).toBe("₹1,23,456");
+  });
+});
+
+describe("reading what people type", () => {
+  it("turns rupees into whole paise without floating point", () => {
+    expect(parseRupees("2000")).toBe(200_000);
+    expect(parseRupees("₹1,250.5")).toBe(125_050);
+    expect(parseRupees("19.99")).toBe(1_999);
+    expect(parseRupees("0.07")).toBe(7);
+    for (const bad of ["", "abc", "1.234", "-5", "1e3"]) expect(parseRupees(bad)).toBeNull();
+  });
+  it("turns percentages into basis points", () => {
+    expect(parsePercentBp("5")).toBe(500);
+    expect(parsePercentBp("12.5%")).toBe(1250);
+    expect(parsePercentBp("18.00")).toBe(1800);
+    for (const bad of ["", "x", "1.234", "-1"]) expect(parsePercentBp(bad)).toBeNull();
   });
 });

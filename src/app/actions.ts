@@ -6,6 +6,8 @@ import { changePassword, logIn, logOut, selectHotel } from "@/server/auth";
 import { setDefaults } from "@/server/default-permissions";
 import { addBracket, addRate, setRetired, setRule } from "@/server/gst";
 import { updateProfile } from "@/server/hotel-profile";
+import { parsePercentBp, parseRupees } from "@/shared/money";
+import { addDeduction, copyDeductions, createRooms, createRoomType, removeDeduction, updateRoom, updateRoomType } from "@/server/rooms";
 import { removeDevice } from "@/server/devices";
 import { reviewHeld } from "@/server/review";
 import { requestPasswordReset, resetPassword } from "@/server/password-reset";
@@ -198,8 +200,8 @@ export async function saveProfileAction(_: FormState<number>, form: FormData): P
   return result;
 }
 
-const percentToBp = (value: string) => Math.round(Number(value) * 100);
-const rupeesToPaise = (value: string) => Math.round(Number(value) * 100);
+const percentToBp = (value: string) => parsePercentBp(value) ?? -1; // -1 is refused with a clear message
+const rupeesToPaise = (value: string) => parseRupees(value) ?? -1;
 
 export async function gstAction(_: FormState<number>, form: FormData): Promise<FormState<number>> {
   const actor = await requireActor();
@@ -224,5 +226,80 @@ export async function gstAction(_: FormState<number>, form: FormData): Promise<F
     return Date.now();
   });
   revalidatePath("/admin/gst");
+  return result;
+}
+
+// ---------------------------------------------------------------------------------- rooms
+
+const optionalRupees = (value: string) => (value.trim() === "" ? null : rupeesToPaise(value));
+
+export async function roomTypeAction(_: FormState<number>, form: FormData): Promise<FormState<number>> {
+  const actor = await requireActor();
+  const result = await formResult(async () => {
+    const id = text(form, "id");
+    switch (text(form, "do")) {
+      case "add":
+        await createRoomType(actor, { name: text(form, "name"), defaultPricePaise: optionalRupees(text(form, "price")) });
+        break;
+      case "save":
+        await updateRoomType(actor, id, { name: text(form, "name"), defaultPricePaise: optionalRupees(text(form, "price")) });
+        break;
+      case "hide":
+        await updateRoomType(actor, id, { hidden: true });
+        break;
+      case "show":
+        await updateRoomType(actor, id, { hidden: false });
+        break;
+    }
+    return Date.now();
+  });
+  revalidatePath("/hotel/room-types");
+  return result;
+}
+
+export async function roomAction(_: FormState<number>, form: FormData): Promise<FormState<number>> {
+  const actor = await requireActor();
+  const result = await formResult(async () => {
+    const id = text(form, "id");
+    const fields = () => ({
+      number: text(form, "number"), roomTypeId: text(form, "roomTypeId"), pricePaise: rupeesToPaise(text(form, "price")),
+      gstBracketId: text(form, "gstBracketId"), checkInTime: text(form, "checkInTime") || null, checkOutTime: text(form, "checkOutTime") || null,
+    });
+    switch (text(form, "do")) {
+      case "add":
+        await createRooms(actor, [fields()]);
+        break;
+      case "save":
+        await updateRoom(actor, id, fields());
+        break;
+      case "hide":
+        await updateRoom(actor, id, { hidden: true });
+        break;
+      case "show":
+        await updateRoom(actor, id, { hidden: false });
+        break;
+      case "bulk": {
+        const rows = JSON.parse(text(form, "rows")) as { number: string; price: string }[];
+        await createRooms(actor, rows.map((r) => ({
+          number: r.number, roomTypeId: text(form, "roomTypeId"), pricePaise: rupeesToPaise(r.price), gstBracketId: text(form, "gstBracketId"),
+        })));
+        break;
+      }
+      case "add-deduction": {
+        const kind = text(form, "kind");
+        const value = kind === "percent" ? parsePercentBp(text(form, "value")) : parseRupees(text(form, "value"));
+        await addDeduction(actor, id, { name: text(form, "name"), kind, value: value ?? -1 });
+        break;
+      }
+      case "remove-deduction":
+        await removeDeduction(actor, text(form, "deductionId"));
+        break;
+      case "copy-deductions":
+        await copyDeductions(actor, id, form.getAll("to").map(String));
+        break;
+    }
+    return Date.now();
+  });
+  revalidatePath("/hotel/rooms", "layout");
   return result;
 }

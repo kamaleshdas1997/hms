@@ -14,7 +14,7 @@ const ITER = 1000; // fast for tests; the app uses 310,000
 const who = () => ({ userId: `user-${n}`, name: "Asha", hotelId: "h1" });
 const snapshot = (): Snapshot => ({
   takenAt: T0.toISOString(), hotel: { id: "h1", name: "Secret Hotel", timeZone: "Asia/Kolkata" },
-  user: { id: "u", name: "Asha", role: "owner" }, permissions: [], rooms: [{ id: "r1", hotelId: "h1", updatedAt: "x", number: "101" }],
+  user: { id: "u", name: "Asha", role: "owner" }, permissions: [], roomTypes: [], rooms: [{ id: "r1", hotelId: "h1", updatedAt: "x", number: "101" }],
   bookings: [], prices: [], gstBrackets: [], settings: [],
 });
 const okFetch = ((_u: unknown, init?: RequestInit) => {

@@ -93,6 +93,7 @@ model GstBracket {
   retiredAt  DateTime? @map("retired_at") @db.Timestamptz(6)
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   rates      GstRate[]
+  rooms      Room[]
   belowRules GstRule[] @relation("RuleBelow")
   aboveRules GstRule[] @relation("RuleAbove")
 
@@ -128,6 +129,71 @@ model GstRule {
   @@schema("hms")
 }
 
+/// A kind of room, such as Single or Suite. Hidden, never erased, so past bookings keep their type.
+model RoomType {
+  id                String    @id @db.Uuid
+  hotelId           String    @map("hotel_id") @db.Uuid
+  name              String
+  /// Lower case, for the rule that names are unique within a hotel.
+  nameKey           String    @map("name_key")
+  /// What new rooms of this type start from, in paise. Null when not set.
+  defaultPricePaise Int?      @map("default_price_paise")
+  hiddenAt          DateTime? @map("hidden_at") @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  hotel             Hotel     @relation(fields: [hotelId], references: [id])
+  rooms             Room[]
+
+  @@unique([hotelId, nameKey])
+  @@unique([id, hotelId])
+  @@map("room_types")
+  @@schema("hms")
+}
+
+model Room {
+  id           String          @id @db.Uuid
+  hotelId      String          @map("hotel_id") @db.Uuid
+  number       String
+  /// Upper case, for the rule that numbers are unique within a hotel.
+  numberKey    String          @map("number_key")
+  roomTypeId   String          @map("room_type_id") @db.Uuid
+  /// Price per night in paise: before GST or including it, as the hotel's setting says.
+  pricePaise   Int             @map("price_paise")
+  gstBracketId String          @map("gst_bracket_id") @db.Uuid
+  /// Override the hotel's times, as "HH:MM". Null means the hotel's.
+  checkInTime  String?         @map("check_in_time")
+  checkOutTime String?         @map("check_out_time")
+  hiddenAt     DateTime?       @map("hidden_at") @db.Timestamptz(6)
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime        @default(now()) @map("updated_at") @db.Timestamptz(6)
+  hotel        Hotel           @relation(fields: [hotelId], references: [id])
+  roomType     RoomType        @relation(fields: [roomTypeId, hotelId], references: [id, hotelId])
+  gstBracket   GstBracket      @relation(fields: [gstBracketId], references: [id])
+  deductions   RoomDeduction[]
+
+  @@unique([hotelId, numberKey])
+  @@unique([id, hotelId])
+  @@map("rooms")
+  @@schema("hms")
+}
+
+/// A named amount taken off a room's price before GST, such as a booking site's commission.
+model RoomDeduction {
+  id        String   @id @db.Uuid
+  hotelId   String   @map("hotel_id") @db.Uuid
+  roomId    String   @map("room_id") @db.Uuid
+  name      String
+  /// "percent" (value is basis points of the price before GST) or "fixed" (value is paise).
+  kind      String
+  value     Int
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  hotel     Hotel    @relation(fields: [hotelId], references: [id])
+  room      Room     @relation(fields: [roomId, hotelId], references: [id, hotelId])
+
+  @@map("room_deductions")
+  @@schema("hms")
+}
+
 model Hotel {
   id               String           @id @db.Uuid
   name             String
@@ -155,6 +221,9 @@ model Hotel {
   auditEntries     AuditEntry[]
   syncChanges      SyncChange[]
   devices          Device[]
+  roomTypes        RoomType[]
+  rooms            Room[]
+  roomDeductions   RoomDeduction[]
 
   @@map("hotels")
   @@schema("hms")

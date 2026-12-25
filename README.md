@@ -107,6 +107,10 @@ The front desk page (`/desk`) opens with no internet, also after a restart. It h
 
 Needs the internet: first login, password reset, hotel onboarding, staff, permissions, plans, credit notes and exports.
 
+## Rooms and prices
+
+Room types and rooms are set up under Rooms and Room types in the menu (permission `room.edit`). Prices are whole paise, entered as rupees, and are shown as before GST or including GST according to Hotel details. A room's page shows the price, GST (CGST and SGST), each deduction and the net income per night. Deductions come off the price before GST, and GST is never income. Rooms are never erased, only hidden, so past bookings keep working. Rooms and prices are read offline from the device's copy, and changing them needs internet.
+
 ## Installing the app
 
 Open the site in Chrome or Edge and choose Install, or on an iPhone open it in Safari and choose Share, then Add to Home Screen. The app saves its own script and style files on the device, so the layout opens without internet. Pages and data are not saved yet: that is [#9](https://github.com/kamaleshdas1997/hms/issues/9). Only files that are the same for everyone are saved, and a test checks that.
