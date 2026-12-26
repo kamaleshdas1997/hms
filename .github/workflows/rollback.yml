@@ -1,0 +1,30 @@
+name: Roll back the app
+
+# Run by hand: give the address of an earlier deployment (from the Vercel dashboard or the deploy run's log).
+# This changes only the app. For the database, follow "Rollback" in the README.
+on:
+  workflow_dispatch:
+    inputs:
+      deployment_url:
+        description: Address of the earlier deployment to restore
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npx vercel rollback "${{ inputs.deployment_url }}" --token "$VERCEL_TOKEN"
+      - run: node scripts/smoke-check.mjs "${{ vars.PRODUCTION_URL }}"

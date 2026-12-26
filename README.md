@@ -205,6 +205,8 @@ GitHub Actions runs these steps ([#57](https://github.com/kamaleshdas1997/hms/is
 4. **App:** build and deploy.
 5. **Smoke check:** open the app and check login and the database connection. If it fails, the previous release is restored automatically.
 
+Setup once: create a GitHub environment named `production` with required reviewers, and put these in it: secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `DIRECT_URL`, and the variable `PRODUCTION_URL`. The workflows are `.github/workflows/deploy.yml` (checks, approval, migrations, deploy, smoke check with `scripts/smoke-check.mjs`, automatic restore of the previous release) and `rollback.yml` (restores a deployment you name). The migration rules are in [docs/migrations.md](docs/migrations.md). Nothing here has run against a real Vercel project yet, and neither rollback has been rehearsed, so #57 is not ticked.
+
 ## Rollback
 
 Roll back the app first. It is quick and does not touch data. Change the database only if the app rollback is not enough.

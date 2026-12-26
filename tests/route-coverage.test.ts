@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 /** Pages anyone may open, or that only show the person's own account. Everything else must be in e2e/access.spec.ts. */
 const OPEN = new Set([
-  "/", "/login", "/forgot-password", "/reset-password", "/change-password", "/account/security", "/offline", "/desk", "/sw.js",
+  "/", "/api/health", "/login", "/forgot-password", "/reset-password", "/change-password", "/account/security", "/offline", "/desk", "/sw.js",
 ]);
 
 async function routes(): Promise<string[]> {

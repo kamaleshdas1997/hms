@@ -1,0 +1,56 @@
+name: Deploy
+
+# Runs when a change reaches the production branch. The `production` environment must have required reviewers,
+# so a person approves every deploy. Secrets live in that environment, not in the repository.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    name: Lint, types and tests
+    uses: ./.github/workflows/checks.yml
+
+  deploy:
+    name: Migrate, deploy, smoke check
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      DIRECT_URL: ${{ secrets.DIRECT_URL }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # If this fails, nothing is deployed and the running app is untouched.
+      - name: Apply migrations
+        run: npx prisma migrate deploy
+      - name: Deploy
+        id: deploy
+        run: |
+          npx vercel pull --yes --environment=production --token "$VERCEL_TOKEN"
+          npx vercel build --prod --token "$VERCEL_TOKEN"
+          npx vercel deploy --prebuilt --prod --token "$VERCEL_TOKEN"
+      - name: Smoke check
+        run: node scripts/smoke-check.mjs "${{ vars.PRODUCTION_URL }}"
+      # The database already has the new migrations. Every migration must work with the previous release too (see docs/migrations.md).
+      - name: Restore the previous release
+        if: failure() && steps.deploy.outcome == 'success'
+        run: |
+          npx vercel rollback --token "$VERCEL_TOKEN"
+          node scripts/smoke-check.mjs "${{ vars.PRODUCTION_URL }}"
