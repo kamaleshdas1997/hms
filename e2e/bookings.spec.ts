@@ -67,7 +67,10 @@ test("a booking is made, found and edited on the front desk without the internet
   await form.getByLabel("Phone").fill("98765 43210");
   await form.getByLabel("Check-in date").fill("2031-05-10");
   await form.getByLabel("Checkout date").fill("2031-05-12");
-  await form.getByLabel(/Room/).selectOption({ label: "Room 101" });
+  // The room type narrows the rooms and shows how many are free.
+  await expect(form.getByLabel("Room type").locator("option", { hasText: /Double: 1 free of 1/ })).toHaveCount(1);
+  await form.getByLabel("Room type").selectOption({ label: "Double: 1 free of 1" });
+  await form.getByLabel(/^Room \(only/).selectOption({ label: "Room 101" });
   await expect(form.getByText("Listed price: ₹2,000 per night")).toBeVisible();
   await expect(form.getByRole("row", { name: /Amount to pay/ })).toContainText("₹4,000");
   await form.getByLabel(/Price per night/).fill("1800"); // the charged price changes, the listed one stays visible

@@ -78,7 +78,7 @@ test("a GST bill starts with GST on, and taking it off needs a reason and leaves
   const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
   await form.getByLabel("Check-in date").fill(inDays(10));
   await form.getByLabel("Checkout date").fill(inDays(12));
-  await form.getByLabel(/Room/).selectOption({ label: "Room 201" });
+  await form.getByLabel(/^Room \(only/).selectOption({ label: "Room 201" });
   await form.getByRole("button", { name: "Save booking" }).click();
   const list = page.getByRole("region", { name: "Bookings" });
   await list.getByRole("button", { name: "Open Sunita Rao" }).click();

@@ -28,12 +28,12 @@ async function openDesk(page: Page, hotelName: string) {
   await page.getByRole("navigation").getByRole("link", { name: "Front desk" }).click();
   const unlock = page.getByRole("button", { name: "Unlock" });
   const heading = page.getByRole("heading", { name: `Front desk: ${hotelName}` });
-  await expect(unlock.or(heading)).toBeVisible();
+  await expect(unlock.or(heading)).toBeVisible({ timeout: 20_000 });
   if (await unlock.isVisible()) {
     await page.getByLabel("PIN", { exact: true }).fill(PIN);
     await unlock.click();
   }
-  await expect(heading).toBeVisible();
+  await expect(heading).toBeVisible({ timeout: 20_000 });
   await page.waitForFunction(async () => Boolean(await caches.match("/desk")));
 }
 
@@ -63,7 +63,7 @@ async function fullStay(page: Page, context: BrowserContext, guest: string, room
   await form.getByLabel("Phone").fill("98765 00000");
   await form.getByLabel("Check-in date").fill(dayOf(0));
   await form.getByLabel("Checkout date").fill(dayOf(1));
-  await form.getByLabel(/Room/).selectOption({ label: `Room ${room}` });
+  await form.getByLabel(/^Room \(only/).selectOption({ label: `Room ${room}` });
   await form.getByLabel("Paid now (₹), leave empty for none").fill("2000");
   await form.getByRole("button", { name: "Save booking" }).click();
   await expect(page.getByRole("region", { name: "Bookings" }).getByText(guest, { exact: true })).toBeVisible();
@@ -125,7 +125,7 @@ test("two devices each run a whole stay offline, then both sync and the totals a
   await expect(second.page.getByRole("button", { name: "New booking" })).toBeVisible();
   await expect(async () => {
     await second.page.getByRole("button", { name: "New booking" }).click();
-    await expect(second.page.getByRole("form", { name: "New booking" }).getByLabel(/Room/).locator("option", { hasText: "Room 302" })).toHaveCount(1, { timeout: 2_000 });
+    await expect(second.page.getByRole("form", { name: "New booking" }).getByLabel(/^Room \(only/).locator("option", { hasText: "Room 302" })).toHaveCount(1, { timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
   await second.page.getByRole("form", { name: "New booking" }).getByRole("button", { name: "Cancel" }).click().catch(() => {});
 

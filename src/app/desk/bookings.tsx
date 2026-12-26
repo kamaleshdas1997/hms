@@ -13,6 +13,7 @@ import { newId } from "@/local/ids";
 import { queueIdPhoto, shrinkPhoto } from "@/local/id-photo";
 import { CONSENT_NOTICE, MAX_PHOTOS_PER_GUEST } from "@/shared/id-photos";
 import { repairBlocks, type RoomStatusRecord } from "@/shared/room-status";
+import { availabilityByType, roomWarning, suggestAlternatives } from "@/shared/availability";
 import { PaymentsPanel } from "./payments";
 import { BillPanel } from "./bill-panel";
 import type { BillRecord } from "@/shared/bills";
@@ -25,7 +26,7 @@ import { METHODS, METHOD_LABEL, type Method } from "@/shared/payments";
 import { parseRupees, rupees, type GstBracket } from "@/shared/money";
 import { dayOf, type Snapshot } from "@/shared/offline";
 import type { HotelProfile } from "@/shared/hotel-profile";
-import type { RoomRecord } from "@/shared/rooms";
+import type { RoomRecord, RoomTypeRecord } from "@/shared/rooms";
 
 const formatDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
 const STATUS: Record<string, string> = { booked: "Booked", checked_in: "Checked in", checked_out: "Checked out", cancelled: "Cancelled", no_show: "No-show" };
@@ -34,7 +35,7 @@ const STATUS: Record<string, string> = { booked: "Booked", checked_in: "Checked 
 export function useDeskData() {
   return useLive(async () => {
     const db = localDb();
-    const [rooms, bookings, brackets, settings, permissions, hotel, waiting, guests, payments, roomStatus, bills, creditNotes] = await Promise.all([
+    const [rooms, bookings, brackets, settings, permissions, hotel, waiting, guests, payments, roomStatus, bills, creditNotes, roomTypes] = await Promise.all([
       db.rooms.toArray() as unknown as Promise<(RoomRecord & { hotelId: string })[]>,
       db.bookings.toArray() as unknown as Promise<BookingRecord[]>,
       db.gstBrackets.toArray() as unknown as Promise<GstBracket[]>,
@@ -47,13 +48,14 @@ export function useDeskData() {
       db.roomStatus.toArray() as unknown as Promise<RoomStatusRecord[]>,
       db.bills.toArray() as unknown as Promise<BillRecord[]>,
       db.creditNotes.toArray() as unknown as Promise<CreditNoteRecord[]>,
+      db.roomTypes.toArray() as unknown as Promise<RoomTypeRecord[]>,
     ]);
     const profile = settings.find((s) => s.key === "profile")?.value as HotelProfile | undefined;
     const gstRule = settings.find((s) => s.key === "gstRule")?.value as SuggestionRule | undefined;
     // Whether the plan has ended, worked out on the device so that read-only mode also starts offline.
     const plan = settings.find((s) => s.key === "plan")?.value as { endsOn: string | null; graceDays: number } | undefined;
     const access = plan && hotel ? planAccess(plan, dayOf(new Date(), hotel.timeZone)) : null;
-    return { rooms, bookings, brackets, profile, permissions, hotel, waiting, guests, payments, roomStatus, bills, creditNotes, gstRule, access };
+    return { rooms, roomTypes, bookings, brackets, profile, permissions, hotel, waiting, guests, payments, roomStatus, bills, creditNotes, gstRule, access };
   });
 }
 
@@ -143,6 +145,18 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
       .sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true })),
     [data.rooms, data.bookings, data.roomStatus, checkIn, checkOut, existing?.id],
   );
+  const [typeId, setTypeId] = useState("");
+  const blocks = useMemo(() => repairBlocks(data.roomStatus), [data.roomStatus]);
+  const perType = useMemo(
+    () => availabilityByType(data.rooms, data.roomTypes, data.bookings, checkIn, checkOut, blocks, existing?.id),
+    [data.rooms, data.roomTypes, data.bookings, checkIn, checkOut, blocks, existing?.id],
+  );
+  const shown = typeId ? free.filter((r) => r.roomTypeId === typeId) : free;
+  const suggestions = useMemo(
+    () => typeId && checkOut > checkIn && shown.length === 0 ? suggestAlternatives(data.rooms, data.roomTypes, data.bookings, typeId, checkIn, checkOut, blocks, existing?.id) : [],
+    [typeId, shown.length, data.rooms, data.roomTypes, data.bookings, checkIn, checkOut, blocks, existing?.id],
+  );
+  const warnOf = (id: string) => roomWarning(data.roomStatus.find((s) => s.id === id)?.status, checkIn, today);
   const room = data.rooms.find((r) => r.id === roomId);
   const roomChosen = free.find((r) => r.id === roomId);
   const bracket = room && data.brackets.find((b) => b.id === room.gstBracketId);
@@ -310,13 +324,32 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
       ) : (
         <div className="field">
           <label>
+            <span>Room type</span>
+            <select value={typeId} onChange={(e) => { setTypeId(e.target.value); setRoomId(""); setPrice(""); }}>
+              <option value="">Any type</option>
+              {perType.map((t) => <option key={t.typeId} value={t.typeId}>{t.name}: {t.free.length} free of {t.total}</option>)}
+            </select>
+          </label>
+          <label>
             <span>Room (only rooms free on these dates)</span>
             <select value={roomId} onChange={(e) => { setRoomId(e.target.value); setPrice(""); }}>
               <option value="">Choose a room</option>
-              {free.map((r) => <option key={r.id} value={r.id}>Room {r.number}</option>)}
+              {shown.map((r) => { const w = warnOf(r.id); return <option key={r.id} value={r.id}>Room {r.number}{w ? ` (${w})` : ""}</option>; })}
             </select>
           </label>
-          {free.length === 0 && validDates && <small>No room is free on these dates.</small>}
+          {shown.length === 0 && validDates && <small>{typeId ? "No room of this type is free on these dates." : "No room is free on these dates."}</small>}
+          {suggestions.length > 0 && (
+            <ul aria-label="Other ways to book">
+              {suggestions.map((s) => (
+                <li key={`${s.kind}-${s.typeId}`}>
+                  {s.kind === "other-type" ? `A ${s.typeName} room is free for all ${s.nights} nights. ` : `A ${s.typeName} room is free for ${s.nights} ${s.nights === 1 ? "night" : "nights"}, until ${s.checkOut}. `}
+                  <button type="button" className="secondary" onClick={() => { if (s.kind === "other-type") setTypeId(s.typeId); else setCheckOut(s.checkOut); setRoomId(""); }}>
+                    {s.kind === "other-type" ? `Show ${s.typeName} rooms` : `Use ${s.checkOut} as checkout`}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
       {room && !moved && (
