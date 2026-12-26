@@ -10,7 +10,9 @@ import { registerSyncTable } from "./sync";
 import { MAX_PHOTO_BYTES } from "@/shared/id-photos";
 
 const ALLOWED = { jpeg: "image/jpeg", png: "image/png", webp: "image/webp" } as const;
-const MAX_SIDE = 2400;
+/** Long side in pixels: enough to read an ID card, small enough to keep storage and downloads light. */
+const MAX_SIDE = 1800;
+export const STORED_MIME = "image/webp";
 
 /** The key that encrypts photos before they leave the server: 32 random bytes, base64. Kept apart from the database. */
 function key(): Buffer {
@@ -35,7 +37,7 @@ export function decrypt(sealed: Uint8Array): Uint8Array {
 
 /**
  * Checks the bytes are really a picture, not only named like one, and returns a clean copy: turned the right way
- * up, resized, and with every piece of metadata (including the location) left out.
+ * up, resized, compressed to WebP, and with every piece of metadata (including the location) left out.
  */
 export async function cleanPhoto(bytes: Uint8Array): Promise<{ data: Buffer; mime: string }> {
   if (bytes.length === 0) throw new AppError("The photo is empty.");
@@ -47,8 +49,9 @@ export async function cleanPhoto(bytes: Uint8Array): Promise<{ data: Buffer; mim
     if (!format || !(format in ALLOWED)) throw new Error("format");
     // rotate() applies the camera's orientation, and sharp writes no metadata unless asked to.
     const pipeline = image.rotate().resize({ width: MAX_SIDE, height: MAX_SIDE, fit: "inside", withoutEnlargement: true });
-    const data = await (format === "png" ? pipeline.png() : format === "webp" ? pipeline.webp({ quality: 85 }) : pipeline.jpeg({ quality: 85 })).toBuffer();
-    return { data, mime: ALLOWED[format] };
+    // Every photo is stored as WebP, which is much smaller than a phone's JPEG or a PNG. Browsers open it directly.
+    const data = await pipeline.webp({ quality: 80 }).toBuffer();
+    return { data, mime: STORED_MIME };
   } catch {
     throw new AppError("That file is not a photo. Use a JPEG, PNG or WebP picture.");
   }

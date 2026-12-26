@@ -54,11 +54,21 @@ describe("saving an ID photo", () => {
     const id = await add(guest, original);
     const row = (await admin.query("select storage_path, slot, mime from hms.id_photos where id = $1", [id])).rows[0];
     expect(row.storage_path).toMatch(new RegExp(`^${hotel.id}/[0-9a-f]{48}$`));
-    expect(row).toMatchObject({ slot: 1, mime: "image/jpeg" });
+    expect(row).toMatchObject({ slot: 1, mime: "image/webp" });
     const stored = store.files.get(row.storage_path)!;
     expect(Buffer.from(stored).includes(Buffer.from([0xff, 0xd8, 0xff]))).toBe(false); // ciphertext, not a JPEG
     expect((await listGuests(owner)).find((g) => g.id === guest)).toMatchObject({ idPhotos: 1 });
     expect((await admin.query("select consent_at from hms.guests where id = $1", [guest])).rows[0].consent_at).not.toBeNull();
+  });
+
+  it("compresses a large photo to a much smaller WebP that still opens as a picture", async () => {
+    const noisy = await sharp({ create: { width: 2400, height: 1600, channels: 3, noise: { type: "gaussian", mean: 128, sigma: 30 } } }).jpeg({ quality: 95 }).toBuffer();
+    const clean = await cleanPhoto(noisy);
+    const meta = await sharp(clean.data).metadata();
+    expect(clean.mime).toBe("image/webp");
+    expect(meta.format).toBe("webp");
+    expect(Math.max(meta.width!, meta.height!)).toBe(1800);
+    expect(clean.data.length).toBeLessThan(noisy.length);
   });
 
   it("accepts only real pictures up to 10 MB, checking the content and not the name", async () => {
@@ -96,15 +106,15 @@ describe("viewing an ID photo", () => {
     const blind = withoutPermission(owner, "guest.view_id");
     await expect(viewLink(blind, id)).rejects.toThrow("permission");
     await expect(listGuestPhotos(blind, guest)).rejects.toThrow("permission");
-    expect(await listGuestPhotos(owner, guest)).toEqual([{ id, slot: 1, mime: "image/jpeg" }]);
+    expect(await listGuestPhotos(owner, guest)).toEqual([{ id, slot: 1, mime: "image/webp" }]);
 
     const now = new Date();
     const link = await viewLink(owner, id, now);
     const token = link.url.replace("/api/id-photos/", "");
     expect(new Date(link.expiresAt).getTime() - now.getTime()).toBe(5 * 60_000);
     const opened = await openPhoto(owner, token, new Date(now.getTime() + 4 * 60_000));
-    expect(opened.mime).toBe("image/jpeg");
-    expect((await sharp(opened.bytes).metadata()).format).toBe("jpeg");
+    expect(opened.mime).toBe("image/webp");
+    expect((await sharp(opened.bytes).metadata()).format).toBe("webp");
     await expect(openPhoto(owner, token, new Date(now.getTime() + 6 * 60_000))).rejects.toThrow("expired");
     await expect(openPhoto(owner, token.slice(0, -2) + "xx", now)).rejects.toThrow("not valid");
 
