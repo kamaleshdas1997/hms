@@ -62,7 +62,9 @@ describe("saving an ID photo", () => {
   });
 
   it("compresses a large photo to a much smaller WebP that still opens as a picture", async () => {
-    const noisy = await sharp({ create: { width: 2400, height: 1600, channels: 3, noise: { type: "gaussian", mean: 128, sigma: 30 } } }).jpeg({ quality: 95 }).toBuffer();
+    const raw = Buffer.alloc(2400 * 1600 * 3);
+    for (let i = 0; i < raw.length; i++) raw[i] = 100 + ((i * 7919) % 57);
+    const noisy = await sharp(raw, { raw: { width: 2400, height: 1600, channels: 3 } }).jpeg({ quality: 95 }).toBuffer();
     const clean = await cleanPhoto(noisy);
     const meta = await sharp(clean.data).metadata();
     expect(clean.mime).toBe("image/webp");
