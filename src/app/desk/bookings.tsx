@@ -13,6 +13,7 @@ import { newId } from "@/local/ids";
 import { queueIdPhoto, shrinkPhoto } from "@/local/id-photo";
 import { CONSENT_NOTICE, MAX_PHOTOS_PER_GUEST } from "@/shared/id-photos";
 import { repairBlocks, type RoomStatusRecord } from "@/shared/room-status";
+import { FOREIGN_FIELDS, FOREIGN_KEYS, FORM_C_NOTICE, foreignProblem, isForeign, type ForeignKey } from "@/shared/foreign-guest";
 import { availabilityByType, roomWarning, suggestAlternatives } from "@/shared/availability";
 import { PaymentsPanel } from "./payments";
 import { BillPanel } from "./bill-panel";
@@ -114,6 +115,23 @@ function BookingList({ data, canEdit, go }: { data: Data; canEdit: boolean; go: 
           })}
         </ul>
       )}
+      {data.permissions.includes("guest.view_id") && <FormCExport today={dayOf(new Date(), data.hotel?.timeZone ?? "Asia/Kolkata")} />}
+    </section>
+  );
+}
+
+/** Foreign guests' details for Form C, for a period. Needs the internet. The app does not file Form C. */
+function FormCExport({ today }: { today: string }) {
+  const [from, setFrom] = useState(addDays(today, -7));
+  const [to, setTo] = useState(today);
+  const href = `/api/form-c?from=${from}&to=${to}`;
+  return (
+    <section aria-label="Form C" className="card">
+      <h3>Foreign guests: details for Form C</h3>
+      <p className="notice">{FORM_C_NOTICE}</p>
+      <div className="field"><label><span>Stays from</span><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label></div>
+      <div className="field"><label><span>Stays to</span><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label></div>
+      <p><a className="button" href={href} download>Download Form C details (needs internet)</a></p>
     </section>
   );
 }
@@ -185,6 +203,8 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
     event.preventDefault();
     setError("");
     for (const [i, r] of rows.entries()) {
+      const missing = foreignProblem({ ...r, nationality: r.nationality });
+      if (missing) return setError(`Guest ${i + 1}: ${missing}`);
       if (r.photo && !r.consent) return setError(`Tick that guest ${i + 1} agrees to the ID photo being kept, or remove the photo.`);
       if (!r.name.trim()) return setError(i === 0 ? "Enter the guest's name." : `Enter the name of guest ${i + 1}.`);
       if (!r.phone.trim()) return setError(i === 0 ? "Enter the guest's phone number." : `Enter the phone number of guest ${i + 1}.`);
@@ -211,9 +231,11 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
         const links: { guestId: string; main: boolean }[] = [];
         for (const r of rows) {
           const known = r.guestId ? data.guests.find((g) => g.id === r.guestId) : undefined;
-          const same = known && known.name === r.name.trim() && known.phone === r.phone.trim() && known.address === r.address.trim();
+          const details = foreignOf(r);
+          const same = known && known.name === r.name.trim() && known.phone === r.phone.trim() && known.address === r.address.trim()
+            && JSON.stringify(foreignOf(known)) === JSON.stringify(details);
           const id = r.guestId ?? newId();
-          if (!same) await store.save("guests", { ...(known ?? {}), id, name: r.name.trim(), phone: r.phone.trim(), address: r.address.trim() } as never);
+          if (!same) await store.save("guests", { ...(known ?? {}), id, name: r.name.trim(), phone: r.phone.trim(), address: r.address.trim(), ...details } as never);
           links.push({ guestId: id, main: r.key === mainRow.key });
           if (r.photo) await queueIdPhoto(localDb(), id, r.photo); // waits sealed on the device until it is sent
         }
@@ -257,7 +279,7 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
                     {matches.map((g) => (
                       <li key={g.id}>
                         <div><strong>{g.name}</strong><span>{g.phone}</span></div>
-                        <button type="button" className="secondary" onClick={() => { change(r.key, { guestId: g.id, name: g.name, phone: g.phone, address: g.address }); setAsking(null); }}>
+                        <button type="button" className="secondary" onClick={() => { change(r.key, { guestId: g.id, name: g.name, phone: g.phone, address: g.address, ...foreignOf(g) }); setAsking(null); }}>
                           Use {g.name}
                         </button>
                       </li>
@@ -269,6 +291,21 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
             <div className="field"><label><span>{label("Guest name")}</span><input value={r.name} onChange={(e) => change(r.key, { name: e.target.value })} maxLength={120} /></label></div>
             <div className="field"><label><span>{label("Phone")}</span><input value={r.phone} onChange={(e) => change(r.key, { phone: e.target.value })} inputMode="tel" maxLength={30} /></label></div>
             <div className="field"><label><span>{label("Address")}</span><input value={r.address} onChange={(e) => change(r.key, { address: e.target.value })} maxLength={300} /></label></div>
+            <div className="field"><label><span>{label("Nationality")}</span><input value={r.nationality ?? "Indian"} onChange={(e) => change(r.key, { nationality: e.target.value })} maxLength={60} /></label></div>
+            {isForeign(r.nationality) && (
+              <fieldset className="plain" aria-label={`${label("Form C details")}`}>
+                <legend>Passport and visa details, for Form C</legend>
+                <p className="notice">{FORM_C_NOTICE}</p>
+                {FOREIGN_FIELDS.map((f) => (
+                  <div className="field" key={f.key}>
+                    <label>
+                      <span>{label(f.label)}{f.required ? " (required)" : ""}</span>
+                      <input type={f.kind === "date" ? "date" : "text"} value={r[f.key] ?? ""} maxLength={f.max} onChange={(e) => change(r.key, { [f.key]: e.target.value })} />
+                    </label>
+                  </div>
+                ))}
+              </fieldset>
+            )}
             {canGuests && (() => {
               const saved = (r.guestId ? data.guests.find((g) => g.id === r.guestId)?.idPhotos : 0) ?? 0;
               const count = saved + (r.photo ? 1 : 0);
@@ -315,7 +352,7 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
         );
       })}
       {canGuests && rows.length < 20 && (
-        <p><button type="button" className="secondary" onClick={() => setRows([...rows, { key: newId(), name: "", phone: "", address: "" }])}>Add another guest</button></p>
+        <p><button type="button" className="secondary" onClick={() => setRows([...rows, { key: newId(), name: "", phone: "", address: "", nationality: "Indian" }])}>Add another guest</button></p>
       )}
       <div className="field"><label><span>Check-in date</span><input type="date" value={checkIn} onChange={(e) => setCheckIn(e.target.value)} /></label></div>
       <div className="field"><label><span>Checkout date</span><input type="date" value={checkOut} min={addDays(checkIn || today, 1)} onChange={(e) => setCheckOut(e.target.value)} /></label></div>
@@ -398,7 +435,10 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
 }
 
 
-interface GuestRow {
+type ForeignInput = { nationality?: string } & Partial<Record<ForeignKey, string>>;
+const foreignOf = (g: ForeignInput): ForeignInput => ({ nationality: g.nationality, ...Object.fromEntries(FOREIGN_KEYS.map((k) => [k, g[k] ?? ""])) });
+
+interface GuestRow extends ForeignInput {
   key: string;
   guestId?: string;
   name: string;
@@ -412,10 +452,10 @@ interface GuestRow {
 
 /** The guests to start the form with: the booking's own, or one empty row. */
 function initialRows(existing: BookingRecord | undefined, guests: GuestRecord[]): GuestRow[] {
-  if (!existing) return [{ key: newId(), name: "", phone: "", address: "" }];
+  if (!existing) return [{ key: newId(), name: "", phone: "", address: "", nationality: "Indian" }];
   const linked = (existing.guests ?? []).flatMap((link) => {
     const g = guests.find((x) => x.id === link.guestId);
-    return g ? [{ key: g.id, guestId: g.id, name: g.name, phone: g.phone, address: g.address, main: link.main }] : [];
+    return g ? [{ key: g.id, guestId: g.id, name: g.name, phone: g.phone, address: g.address, ...foreignOf(g), main: link.main }] : [];
   });
   // Made before guests were kept as records (or its guests are not on this device): the booking's own details.
   if (!linked.length) return [{ key: newId(), name: existing.guestName, phone: existing.guestPhone, address: existing.guestAddress, main: true }];

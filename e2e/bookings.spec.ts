@@ -119,6 +119,19 @@ test("a booking is made, found and edited on the front desk without the internet
   await edit.getByLabel("Main guest: guest 2").check();
   await edit.getByLabel("Checkout date").fill("2031-05-13");
   await expect(edit.getByRole("row", { name: /Amount to pay/ })).toContainText("₹5,400"); // the agreed 1800 carries to the added night
+  // A foreign guest: the passport and visa details of Form C become required, and can be entered offline.
+  await edit.getByLabel("Guest 2 nationality").fill("French");
+  await expect(edit.getByText("does not file Form C").first()).toBeVisible();
+  await edit.getByRole("button", { name: "Save changes" }).click();
+  await expect(edit.getByRole("alert")).toContainText("date of birth");
+  const formC: [string, string][] = [
+    ["Guest 2 date of birth (required)", "1990-02-03"], ["Guest 2 permanent address abroad (required)", "5 Rue Cler, Paris"],
+    ["Guest 2 passport number (required)", "FR998877"], ["Guest 2 passport issue date (required)", "2021-01-02"],
+    ["Guest 2 passport expiry date (required)", "2031-01-01"], ["Guest 2 passport place of issue (required)", "Paris"],
+    ["Guest 2 visa number (required)", "V12345"], ["Guest 2 visa type (required)", "Tourist"], ["Guest 2 visa expiry date (required)", "2031-12-31"],
+    ["Guest 2 date of arrival in India (required)", "2031-05-10"], ["Guest 2 port of arrival in India (required)", "Mumbai"], ["Guest 2 purpose of visit (required)", "Tourism"],
+  ];
+  for (const [name, value] of formC) await edit.getByLabel(new RegExp(`^${name.replace(/[()]/g, "\\$&")}$`, "i")).fill(value);
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(list).toContainText("3 nights");
   await expect(list.getByText("Meena Kumar", { exact: true })).toBeVisible(); // the main guest is shown on the booking

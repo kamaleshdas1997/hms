@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { breakdown, rateOn, type GstBracket, type Paise } from "./money";
 import { deductionPaise, type RoomRecord } from "./rooms";
+import { FOREIGN_KEYS, type ForeignKey } from "./foreign-guest";
 import type { Day } from "./offline";
 
 export const BOOKING_STATUSES = ["booked", "checked_in", "checked_out", "cancelled", "no_show"] as const;
@@ -78,6 +79,9 @@ export const guestSchema = z.object({
   name: z.string().trim().min(1, "Enter the guest's name.").max(120),
   phone: z.string().trim().min(1, "Enter the guest's phone number.").max(30),
   address: z.string().trim().max(300).default(""),
+  /** "Indian" unless said otherwise. A foreign guest also needs the passport and visa details of Form C. */
+  nationality: z.string().trim().min(1).max(60).default("Indian"),
+  ...Object.fromEntries(FOREIGN_KEYS.map((k) => [k, z.string().trim().max(300).default("")])) as Record<ForeignKey, z.ZodDefault<z.ZodString>>,
 });
 export type GuestData = z.infer<typeof guestSchema>;
 export interface GuestRecord extends GuestData {

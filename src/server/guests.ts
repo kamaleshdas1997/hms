@@ -5,6 +5,7 @@ import { withDb, type Db } from "./db";
 import { AppError, ForbiddenError } from "./errors";
 import { registerSyncTable } from "./sync";
 import { guestSchema, type GuestData, type GuestRecord } from "@/shared/bookings";
+import { FOREIGN_KEYS, foreignProblem, type ForeignKey } from "@/shared/foreign-guest";
 import type { FieldConflict } from "@/shared/sync";
 
 function viewer(actor: Actor) {
@@ -13,7 +14,11 @@ function viewer(actor: Actor) {
   return actor.hotel;
 }
 
-const toGuest = (g: { id: string; name: string; phone: string; address: string }): GuestData => ({ id: g.id, name: g.name, phone: g.phone, address: g.address });
+const toGuest = (g: { id: string; name: string; phone: string; address: string; nationality: string } & Record<ForeignKey, string>): GuestData => ({
+  id: g.id, name: g.name, phone: g.phone, address: g.address, nationality: g.nationality,
+  ...(Object.fromEntries(FOREIGN_KEYS.map((k) => [k, g[k]])) as Record<ForeignKey, string>),
+});
+const foreignData = (g: GuestData) => Object.fromEntries(FOREIGN_KEYS.map((k) => [k, g[k]])) as Record<ForeignKey, string>;
 
 /** The hotel's guests, newest first. Another hotel's guests are never visible: the database filters them. */
 export async function listGuests(actor: Actor): Promise<GuestRecord[]> {
@@ -43,12 +48,14 @@ export async function saveGuest(
   const parsed = guestSchema.safeParse(input);
   if (!parsed.success) throw new AppError(parsed.error.issues[0]?.message ?? "That guest is not valid.");
   const mine = parsed.data;
+  const problem = foreignProblem(mine);
+  if (problem) throw new AppError(problem);
   const existing = await db.guest.findUnique({ where: { id: mine.id } });
   if (existing && existing.hotelId !== hotel.id) throw new ForbiddenError();
   if (!existing) {
     const made = await db.guest.createMany({
       skipDuplicates: true, // an id another hotel already holds is skipped, never shown
-      data: { id: mine.id, hotelId: hotel.id, name: mine.name, phone: mine.phone, address: mine.address },
+      data: { id: mine.id, hotelId: hotel.id, name: mine.name, phone: mine.phone, address: mine.address, nationality: mine.nationality, ...foreignData(mine) },
     });
     if (made.count !== 1) throw new ForbiddenError();
     await recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "guest.create", entityType: "guest", entityId: mine.id, after: { name: mine.name } });
@@ -57,9 +64,11 @@ export async function saveGuest(
   const { apply, conflicts } = mergeFields(base, toGuest(existing), mine);
   if (Object.keys(apply).length) {
     const final = { ...toGuest(existing), ...apply } as GuestData;
+    const incomplete = foreignProblem(final);
+    if (incomplete) throw new AppError(incomplete);
     const changed = await db.guest.updateMany({
       where: { id: mine.id, hotelId: hotel.id },
-      data: { name: final.name, phone: final.phone, address: final.address, updatedAt: new Date() },
+      data: { name: final.name, phone: final.phone, address: final.address, nationality: final.nationality, ...foreignData(final), updatedAt: new Date() },
     });
     if (changed.count !== 1) throw new ForbiddenError();
     await recordAudit(db, {

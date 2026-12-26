@@ -487,18 +487,35 @@ model BookingNight {
 
 /// A person who stays at the hotel. Kept across stays, so a returning guest's details can be reused in this hotel only.
 model Guest {
-  id        String         @id @db.Uuid
-  hotelId   String         @map("hotel_id") @db.Uuid
-  name      String
-  phone     String
-  address   String         @default("")
-  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime       @default(now()) @map("updated_at") @db.Timestamptz(6)
+  id                 String         @id @db.Uuid
+  hotelId            String         @map("hotel_id") @db.Uuid
+  name               String
+  phone              String
+  address            String         @default("")
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime       @default(now()) @map("updated_at") @db.Timestamptz(6)
   /// When the guest agreed to their ID photo being kept (DPDP consent).
-  consentAt DateTime?      @map("consent_at") @db.Timestamptz(6)
-  hotel     Hotel          @relation(fields: [hotelId], references: [id])
-  bookings  BookingGuest[]
-  idPhotos  IdPhoto[]
+  consentAt          DateTime?      @map("consent_at") @db.Timestamptz(6)
+  /// Foreign guests also have the passport and visa details of Form C. Empty for an Indian guest.
+  nationality        String         @default("Indian")
+  dateOfBirth        String         @default("") @map("date_of_birth")
+  passportNo         String         @default("") @map("passport_no")
+  passportIssueDate  String         @default("") @map("passport_issue_date")
+  passportExpiry     String         @default("") @map("passport_expiry")
+  passportIssuePlace String         @default("") @map("passport_issue_place")
+  visaNo             String         @default("") @map("visa_no")
+  visaType           String         @default("") @map("visa_type")
+  visaIssueDate      String         @default("") @map("visa_issue_date")
+  visaExpiry         String         @default("") @map("visa_expiry")
+  visaIssuePlace     String         @default("") @map("visa_issue_place")
+  arrivedIndiaOn     String         @default("") @map("arrived_india_on")
+  arrivalPort        String         @default("") @map("arrival_port")
+  purposeOfVisit     String         @default("") @map("purpose_of_visit")
+  nextDestination    String         @default("") @map("next_destination")
+  addressAbroad      String         @default("") @map("address_abroad")
+  hotel              Hotel          @relation(fields: [hotelId], references: [id])
+  bookings           BookingGuest[]
+  idPhotos           IdPhoto[]
 
   @@unique([id, hotelId])
   @@index([hotelId, name])

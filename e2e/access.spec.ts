@@ -54,6 +54,7 @@ const APIS: { method: "GET" | "POST"; path: string; manager: number | "any"; own
   { method: "GET", path: "/api/expenses?from=2027-01-01&to=2027-01-31", manager: 403, owner: 200 },
   { method: "POST", path: "/api/expenses", manager: 403, owner: "any" },
   { method: "GET", path: "/api/usage", manager: 200, owner: 200 },
+  { method: "GET", path: "/api/form-c?from=2027-01-01&to=2027-01-31", manager: "any", owner: 200 },
   { method: "POST", path: "/api/credit-notes", manager: "any", owner: "any" },
   { method: "GET", path: "/api/id-photos/not-a-real-token", manager: 403, owner: 403 },
   { method: "GET", path: "/api/offline/snapshot", manager: "any", owner: "any" },

@@ -1,3 +1,4 @@
+import { FOREIGN_FIELDS } from "./foreign-guest";
 import type { Paise } from "./money";
 import { METHOD_LABEL } from "./payments";
 import type { ReportData } from "./reports";
@@ -99,4 +100,23 @@ export function expensesCsv(list: ExpenseRecord[], range: { from: string; to: st
     ...shown.map((e): Cell[] => [T(e.spentOn), T(e.categoryName), A(e.amountPaise), T(e.note)]),
     [T("Total"), T(""), A(shown.reduce((s, e) => s + e.amountPaise, 0)), T("")],
   ]);
+}
+
+export interface FormCRow {
+  name: string; nationality: string; phone: string; roomNumbers: string; checkIn: string; checkOut: string;
+  details: Record<string, string>;
+}
+
+/** Foreign guests and their passport and visa details, one row per guest and stay, for filling in Form C. */
+export function formCCsv(rows: FormCRow[], hotelName: string, range: { from: string; to: string } | null, notice: string): string {
+  const head: Cell[][] = [
+    [`Details for Form C: ${hotelName}`],
+    [range ? `Stays from ${range.from} to ${range.to}` : "One guest"],
+    [notice],
+    [],
+  ];
+  const keys = FOREIGN_FIELDS.map((f) => f.key);
+  const columns: Cell[] = ["Name", "Nationality", "Phone", "Room", "Check-in", "Checkout", ...FOREIGN_FIELDS.map((f) => f.label)];
+  const body = rows.map((r): Cell[] => [r.name, r.nationality, r.phone, r.roomNumbers, r.checkIn, r.checkOut, ...keys.map((k) => r.details[k] ?? "")]);
+  return toCsv([...head, columns, ...body]);
 }
