@@ -1,3 +1,9 @@
 .temp/
 .branches/
 .env
+# Written by the Supabase CLI when it runs without Docker (npm run local:start).
+.link.json
+..link.json.*.tmp
+.supabase.lock.*.tmp
+.supabase.lock.lease
+supabase.lock

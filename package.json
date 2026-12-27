@@ -21,6 +21,9 @@
     "photos:retention": "node --env-file-if-exists=.env --import tsx scripts/photo-retention.ts",
     "storage:create-bucket": "node --env-file-if-exists=.env --import tsx scripts/create-photo-bucket.ts",
     "user:reset-password": "node --env-file-if-exists=.env --import tsx scripts/reset-password.ts",
+    "local:start": "SUPABASE_EXPERIMENTAL_STACK_ENABLED=1 SUPABASE_STACK=hms SUPABASE_API_PORT=54321 SUPABASE_DB_PORT=54322 SUPABASE_LOCAL_SMTP_PORT=54324 supabase start --runtime native -x rest,realtime,functions,studio,analytics,pooler",
+    "local:status": "SUPABASE_EXPERIMENTAL_STACK_ENABLED=1 SUPABASE_STACK=hms supabase status --env",
+    "local:stop": "SUPABASE_EXPERIMENTAL_STACK_ENABLED=1 SUPABASE_STACK=hms supabase stop",
     "supabase:start": "supabase start -x realtime,storage-api,imgproxy,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor"
   },
   "dependencies": {

@@ -4,18 +4,30 @@ import path from "node:path";
 import { Client } from "pg";
 import { ensureAppLogin } from "../scripts/app-login";
 
+type Status = Record<"DB_URL" | "API_URL" | "PUBLISHABLE_KEY" | "SECRET_KEY" | "MAILPIT_URL", string>;
+
+/** Addresses and keys of the running local Supabase: in Docker (`npm run supabase:start`), or without it (`npm run local:start`). */
+function localStatus(): Status {
+  const read = (args: string[], env = {}) =>
+    JSON.parse(execFileSync("npx", ["supabase", "status", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, ...env } }));
+  try {
+    return read(["-o", "json"]) as Status;
+  } catch (dockerError) {
+    try {
+      return (read(["--output-format", "json"], { SUPABASE_EXPERIMENTAL_STACK_ENABLED: "1", SUPABASE_STACK: "hms" }) as { env: Status }).env;
+    } catch {
+      throw dockerError;
+    }
+  }
+}
+
 /**
  * Settings for the local Supabase, with a database of its own so that tests never
  * touch the development one. The keys come from the running stack, so tests cannot
  * be pointed at a hosted project by mistake.
  */
 export function localEnv(database: string) {
-  const status = JSON.parse(
-    execFileSync("npx", ["supabase", "status", "-o", "json"], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }),
-  ) as Record<"DB_URL" | "API_URL" | "PUBLISHABLE_KEY" | "SECRET_KEY" | "MAILPIT_URL", string>;
+  const status = localStatus();
   const direct = new URL(status.DB_URL);
   direct.pathname = `/${database}`;
   direct.search = "?schema=hms";
