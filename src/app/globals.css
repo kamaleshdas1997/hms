@@ -246,7 +246,9 @@ td button, td button.secondary { box-shadow: none; white-space: nowrap; }
 
 /* Booking calendar: rooms down the side, days across. It scrolls sideways on a phone. */
 .cal-controls { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin-bottom: .75rem; }
-.cal-legend { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .75rem; }
+.cal-legend { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; margin: 0 0 .75rem; padding: .5rem .85rem; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); font-size: .8rem; font-weight: 600; }
+.legend-item { display: inline-flex; align-items: center; gap: .35rem; }
+.swatch { width: 1rem; height: 1rem; border: 1px solid var(--line); border-radius: .2rem; }
 .cal-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); box-shadow: var(--raised); }
 .cal { width: auto; min-width: 100%; margin: 0; font-size: .85rem; }
 .cal th, .cal td { border: 1px solid var(--line); padding: 0; text-align: center; min-width: 3.4rem; height: 2.6rem; }
@@ -258,11 +260,6 @@ td button, td button.secondary { box-shadow: none; white-space: nowrap; }
 .cal-cell button { all: unset; box-sizing: border-box; display: block; width: 100%; height: 100%; min-height: 2.6rem; cursor: pointer; line-height: 2.6rem; padding: 0 .25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cal-cell button:focus-visible { outline: 3px solid #1b3a30; outline-offset: -3px; }
 .cal-cell small { opacity: .85; }
-.cal-cell.free { background: #fff; color: var(--muted); }
-.cal-cell.booked { background: #dcebfa; color: #123a63; }
-.cal-cell.checked_in { background: #dcefe6; color: #003829; }
-.cal-cell.checked_out { background: #dfe5e2; color: #3d4945; }
-.cal-cell.repair { background: #ffe5cc; color: #5c2d00; }
 .cal td.cal-cell span { line-height: 2.6rem; }
 
 /* Skeleton placeholders: grey shapes while a page loads (src/components/skeleton.tsx). */
@@ -307,3 +304,54 @@ td button, td button.secondary { box-shadow: none; white-space: nowrap; }
   .desk-tabs button { flex: 1 1 0; min-width: 0; padding-inline: .25rem; font-size: .8rem; }
   .content main { padding-bottom: 6rem; }
 }
+
+/* Calendar: the cell is flat and white, a stay is a coloured bar inside it, today's column heading is solid green. */
+.swatch.free { background: #fff; } .swatch.booked { background: #dcebfa; } .swatch.checked_in { background: #dcefe6; }
+.swatch.checked_out { background: #dfe5e2; } .swatch.repair { background: #ffe5cc; }
+.cal td.cal-cell { background: #fff; padding: .2rem; }
+.cal td.cal-cell.free { color: var(--muted); }
+.cal td.cal-cell:not(.free) > button, .cal td.cal-cell:not(.free) > span { min-height: 2.75rem; border: 1px solid var(--line); border-radius: var(--radius-small); }
+.cal td.booked > button, .cal td.booked > span { background: #dcebfa; color: #123a63; }
+.cal td.checked_in > button, .cal td.checked_in > span { background: #dcefe6; color: #003829; }
+.cal td.checked_out > button, .cal td.checked_out > span { background: #dfe5e2; color: #3d4945; }
+.cal td.repair > button, .cal td.repair > span { background: #ffe5cc; color: #5c2d00; }
+.cal td.free > button:hover { background: var(--well); }
+.cal thead th.cal-today { background: var(--accent); color: #fff; box-shadow: none; }
+.cal .cal-room small { display: block; font-weight: 400; color: var(--muted); font-size: .75rem; }
+.cal td.cal-cell:not(.free) > span { display: block; line-height: 2.75rem; text-align: center; }
+
+/* New booking and booking details: sections on the left, a sticky summary on the right (stacked on a phone). */
+.booking-grid { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: 1.25rem; align-items: start; }
+.booking-main { display: grid; gap: 1.25rem; }
+.form-section { padding: 1rem; background: var(--well); border: 1px solid var(--line); border-radius: var(--radius); }
+.form-section > h3 { margin-bottom: .75rem; padding-bottom: .5rem; border-bottom: 1px solid var(--line); }
+.booking-summary { position: sticky; top: 1rem; margin: 0; }
+.booking-summary table { margin-bottom: 1rem; }
+.booking-summary .actions button { flex: 1 1 auto; }
+@media (max-width: 64rem) {
+  .booking-grid { grid-template-columns: minmax(0, 1fr); }
+  .booking-summary { position: static; }
+}
+.booking-head { display: grid; grid-template-columns: 1fr auto; gap: .5rem 1.5rem; align-items: start; position: sticky; top: 0; z-index: 5; }
+.booking-head p { margin: 0; }
+.booking-name { font-size: 1.375rem; line-height: 1.3; }
+.booking-figures { display: flex; gap: 1.5rem; margin: 0; }
+.booking-figures dt { color: var(--muted); font-size: .8rem; font-weight: 600; }
+.booking-figures dd { margin: 0; font-size: 1.25rem; font-weight: 700; }
+.booking-tabs { grid-column: 1 / -1; margin: 0; }
+.booking-tabs [aria-current="true"] { background: var(--well); box-shadow: var(--sunken); border-color: var(--outline); text-decoration: underline 2px; text-underline-offset: .3em; }
+#booking-details, #booking-payments { scroll-margin-top: 11rem; }
+#booking-stay, #booking-bill { scroll-margin-top: 11rem; }
+@media (max-width: 48rem) { .booking-head { grid-template-columns: 1fr; position: static; } }
+
+/* Reports: the four headline figures as cards, the rest in a strip, every figure still in the table below. */
+.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 1rem; margin: 0 0 1rem; }
+.kpi { display: flex; flex-direction: column; gap: .15rem; margin: 0; }
+.kpi span, .kpi-strip span { color: var(--muted); font-size: .8rem; font-weight: 600; }
+.kpi strong { font-size: 1.75rem; line-height: 1.2; letter-spacing: -.02em; }
+.kpi small, .kpi-strip small { color: var(--muted); }
+.kpi-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .75rem 1.5rem; margin: 0 0 1.5rem; padding: .85rem 1rem; background: var(--well); border: 1px solid var(--line); border-radius: var(--radius); }
+.kpi-strip > div { display: flex; flex-direction: column; gap: .1rem; }
+.kpi-strip strong { font-size: 1.1rem; }
+@media (max-width: 48rem) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 48rem) { .booking-tabs { flex-wrap: nowrap; } .booking-tabs button { flex: 1 1 0; min-width: 0; padding-inline: .25rem; } }
