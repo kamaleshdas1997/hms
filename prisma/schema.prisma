@@ -427,6 +427,17 @@ model LoginAttempt {
   @@schema("hms")
 }
 
+/// Requests counted per caller and window, for the rate limits. The key is a hash. Only `hms.rate_limit_take` reads or writes it.
+model RateLimit {
+  key         String
+  windowStart DateTime @map("window_start") @db.Timestamptz(6)
+  count       Int      @default(0)
+
+  @@id([key, windowStart])
+  @@map("rate_limits")
+  @@schema("hms")
+}
+
 /// A stay. The nights hold the room, the prices and the GST, so the booking keeps what was agreed.
 model Booking {
   id           String         @id @db.Uuid

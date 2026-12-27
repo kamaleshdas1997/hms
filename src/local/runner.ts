@@ -41,6 +41,7 @@ export function startSync(userId: string): () => void {
       if (outcome === null) return schedule(EVERY); // another tab is syncing
       if (outcome.kind === "removed" || outcome.kind === "access-ended") return void (await wipeUser(userId)); // nothing is kept
       if (outcome.kind === "login" || outcome.kind === "unregistered") return schedule(EVERY);
+      if (outcome.kind === "limited") return schedule(outcome.waitMs); // asked to wait: not a failure, and the changes stay
       if (outcome.kind === "offline" || outcome.kind === "failed") {
         failures++;
         return schedule(Math.min(MAX_WAIT, 5_000 * 2 ** (failures - 1)));

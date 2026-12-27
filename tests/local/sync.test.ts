@@ -20,13 +20,14 @@ class FakeServer {
   seen = new Map<string, "applied" | "rejected">();
   applyCount = 0;
   order: string[] = [];
-  mode: "ok" | "lose-reply" | "down" | "login" | "error" = "ok";
+  mode: "ok" | "lose-reply" | "down" | "login" | "error" | "limited" = "ok";
   refuse: (change: SyncBatch["changes"][number]) => string | null = () => null;
   skew = 0;
 
   fetch = async (_url: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     if (this.mode === "down") throw new TypeError("Failed to fetch");
     if (this.mode === "login") return Response.json({ error: "Log in again to sync." }, { status: 401 });
+    if (this.mode === "limited") return Response.json({ error: "Too many requests.", code: "rate_limited" }, { status: 429, headers: { "Retry-After": "42" } });
     if (this.mode === "error") return Response.json({ error: "Try later." }, { status: 500 });
     const batch = JSON.parse(String(init?.body)) as SyncBatch;
     const results = batch.changes.map((c) => {
@@ -63,6 +64,16 @@ describe("sending waiting changes", () => {
     expect(server.order).toEqual(rooms);
     expect(await store.pendingCount()).toBe(0);
     expect(await store.meta("lastSyncAt")).toBe(clock.toISOString());
+  });
+
+  it("waits as long as the server asks when it is sending too often, and loses nothing", async () => {
+    await store.save("rooms", { number: "1" });
+    server.mode = "limited";
+    expect(await run()).toEqual({ kind: "limited", waitMs: 42_000 });
+    expect(await store.pendingCount()).toBe(1);
+    expect(await store.meta("syncError")).toBeUndefined(); // asked to wait is not a problem to show
+    server.mode = "ok";
+    expect(await run()).toEqual({ kind: "done", sent: 1 });
   });
 
   it("sends more than one batch", async () => {

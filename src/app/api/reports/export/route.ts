@@ -1,5 +1,6 @@
 import { AppError, ForbiddenError } from "@/server/errors";
 import { exportCsv } from "@/server/export";
+import { EXPORT_PER_MINUTE, sharedLimit, tooMany } from "@/server/rate-limit";
 import { getActor } from "@/server/request";
 
 export const dynamic = "force-dynamic";
@@ -8,6 +9,8 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const actor = await getActor();
   if (!actor || actor.mustChangePassword) return Response.json({ error: "Log in first." }, { status: 401 });
+  const wait = await sharedLimit(["export", actor.userId], EXPORT_PER_MINUTE);
+  if (wait !== null) return tooMany(wait);
   const q = new URL(request.url).searchParams;
   try {
     const { csv, filename } = await exportCsv(actor, q.get("type") ?? "", { from: q.get("from") ?? "", to: q.get("to") ?? "" });

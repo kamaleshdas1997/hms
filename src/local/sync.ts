@@ -10,6 +10,7 @@ export type SyncOutcome =
   | { kind: "removed" } // the owner removed this device: its data must be cleared
   | { kind: "unregistered" } // the server does not know this device
   | { kind: "access-ended"; held: number } // the person lost access: the changes went to the owner, not applied
+  | { kind: "limited"; waitMs: number } // the server asked this device to wait: the changes stay
   | { kind: "failed"; message: string }; // the server answered with a problem: try again later
 
 export interface SyncDeps {
@@ -67,6 +68,10 @@ export async function syncNow({ db, device: known, fetch: send = fetch, now = ()
       return { kind: "offline" };
     }
     if (reply.status === 401) return { kind: "login" };
+    if (reply.status === 429) {
+      const seconds = Number(reply.headers.get("Retry-After"));
+      return { kind: "limited", waitMs: Math.min(5 * 60_000, Math.max(1_000, (Number.isFinite(seconds) ? seconds : 30) * 1000)) };
+    }
     if (!reply.ok) {
       const problem = (await reply.json().catch(() => null)) as { error?: string; code?: string } | null;
       if (reply.status === 403 && problem?.code === "device_removed") return { kind: "removed" };
