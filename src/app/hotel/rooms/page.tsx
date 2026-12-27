@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { NoAccess, Shell } from "@/components/shell";
+import { NoAccess } from "@/components/shell";
 import { Empty } from "@/components/state";
 import { getProfile } from "@/server/hotel-profile";
 import { requireActor } from "@/server/request";
@@ -12,12 +12,12 @@ export const metadata: Metadata = { title: "Rooms" };
 
 export default async function RoomsPage() {
   const actor = await requireActor();
-  if (!actor.hotel) return <Shell actor={actor}><NoAccess /></Shell>;
+  if (!actor.hotel) return <NoAccess />;
   const canEdit = actor.permissions.has("room.edit");
   const [rooms, types, profile] = await Promise.all([listRooms(actor), listRoomTypes(actor), getProfile(actor)]);
   const typeName = (id: string) => types.find((t) => t.id === id)?.name ?? "";
   return (
-    <Shell actor={actor}>
+    <>
       <h1>Rooms</h1>
       <p>
         Prices are {profile.pricesIncludeGst ? "including GST" : "before GST (GST is added)"}.
@@ -49,6 +49,6 @@ export default async function RoomsPage() {
           existing={rooms.map((r) => r.number)}
         />
       )}
-    </Shell>
+    </>
   );
 }

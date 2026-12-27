@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { NoAccess, Shell } from "@/components/shell";
+import { NoAccess } from "@/components/shell";
 import { Empty } from "@/components/state";
 import { AppError } from "@/server/errors";
 import { listHistory } from "@/server/history";
@@ -14,7 +14,7 @@ type Params = { who?: string; action?: string; from?: string; to?: string; befor
 
 export default async function HistoryPage({ searchParams }: { searchParams: Promise<Params> }) {
   const actor = await requireActor();
-  if (!actor.hotel || !actor.permissions.has("report.view")) return <Shell actor={actor}><NoAccess /></Shell>;
+  if (!actor.hotel || !actor.permissions.has("report.view")) return <NoAccess />;
   const p = await searchParams;
   let result: Awaited<ReturnType<typeof listHistory>> | null = null;
   let problem = "";
@@ -27,7 +27,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   const { timeZone } = actor.hotel;
   const keep = new URLSearchParams(Object.entries({ who: p.who, action: p.action, from: p.from, to: p.to }).filter(([, v]) => v) as [string, string][]);
   return (
-    <Shell actor={actor}>
+    <>
       <h1>History of changes</h1>
       <p>Everything that was changed in {actor.hotel.name}, with who did it and when. Only you can see this.</p>
       {problem && <p className="notice warning" role="alert">{problem}</p>}
@@ -62,6 +62,6 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
           {result.next && <p><Link href={`/hotel/history?${new URLSearchParams({ ...Object.fromEntries(keep), before: result.next })}`}>Older changes</Link></p>}
         </>
       )}
-    </Shell>
+    </>
   );
 }

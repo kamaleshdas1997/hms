@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { NoAccess, Shell } from "@/components/shell";
+import { NoAccess } from "@/components/shell";
 import { Empty } from "@/components/state";
 import { requireActor } from "@/server/request";
 import { listManagers } from "@/server/staff";
@@ -12,12 +12,12 @@ export const metadata: Metadata = { title: "Managers" };
 export default async function ManagersPage() {
   const actor = await requireActor();
   if (!actor.hotel || !actor.permissions.has("staff.manage")) {
-    return <Shell actor={actor}><NoAccess /></Shell>;
+    return <NoAccess />;
   }
   const { timeZone } = actor.hotel;
   const managers = await listManagers(actor);
   return (
-    <Shell actor={actor}>
+    <>
       <h1>Managers</h1>
       {managers.length === 0 ? (
         <Empty>No managers yet.</Empty>
@@ -41,6 +41,6 @@ export default async function ManagersPage() {
       )}
       <h2>Add a manager</h2>
       <AddManagerForm key={actor.hotel.id} />
-    </Shell>
+    </>
   );
 }

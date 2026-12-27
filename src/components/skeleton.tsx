@@ -13,6 +13,11 @@ function Frame({ label, children, className }: { label: string; children: ReactN
   );
 }
 
+/** The page's own `main`. Inside the menu layout (`bare`) the layout already has one, so only the contents are drawn. */
+function Page({ bare, className, children }: { bare?: boolean; className?: string; children: ReactNode }) {
+  return bare ? <>{children}</> : <main className={className}>{children}</main>;
+}
+
 const Bar = ({ width = "100%", height = "1rem" }: { width?: string; height?: string }) => (
   <span className="skeleton" style={{ width, height, display: "block" }} />
 );
@@ -28,9 +33,9 @@ function Heading({ lines = 2 }: { lines?: number }) {
 }
 
 /** A list of rows, like the lists of rooms, hotels, managers and devices. */
-export function SkeletonList({ rows = 5, label = "Loading…" }: { rows?: number; label?: string }) {
+export function SkeletonList({ rows = 5, label = "Loading…", bare = false }: { rows?: number; label?: string; bare?: boolean }) {
   return (
-    <main>
+    <Page bare={bare}>
       <Frame label={label}>
         <Heading />
         <ul className="list skeleton-list">
@@ -42,14 +47,14 @@ export function SkeletonList({ rows = 5, label = "Loading…" }: { rows?: number
           ))}
         </ul>
       </Frame>
-    </main>
+    </Page>
   );
 }
 
 /** A form: labels over boxes, and a button. */
-export function SkeletonForm({ fields = 4, label = "Loading…", narrow = false }: { fields?: number; label?: string; narrow?: boolean }) {
+export function SkeletonForm({ fields = 4, label = "Loading…", narrow = false, bare = false }: { fields?: number; label?: string; narrow?: boolean; bare?: boolean }) {
   return (
-    <main className={narrow ? "narrow" : undefined}>
+    <Page bare={bare} className={narrow ? "narrow" : undefined}>
       <Frame label={label}>
         <Heading lines={1} />
         <div className="card">
@@ -59,7 +64,7 @@ export function SkeletonForm({ fields = 4, label = "Loading…", narrow = false 
           <Bar width="8rem" height="2.75rem" />
         </div>
       </Frame>
-    </main>
+    </Page>
   );
 }
 

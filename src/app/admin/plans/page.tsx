@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { NoAccess, Shell } from "@/components/shell";
+import { NoAccess } from "@/components/shell";
 import { listHotels } from "@/server/hotels";
 import { listInvoices, listPlanOverview, listPlans } from "@/server/plans";
 import { requireActor } from "@/server/request";
@@ -9,12 +9,12 @@ export const metadata: Metadata = { title: "Plans and invoices" };
 
 export default async function PlansPage() {
   const actor = await requireActor();
-  if (!actor.isSuperUser) return <Shell actor={actor}><NoAccess /></Shell>;
+  if (!actor.isSuperUser) return <NoAccess />;
   const [plans, hotels, invoices] = await Promise.all([listPlans(actor), listHotels(actor), listInvoices(actor)]);
   const overview = await listPlanOverview(actor, hotels.map((h) => h.id));
   const rows = hotels.map((h) => ({ id: h.id, name: h.name, ...overview.get(h.id)! }));
   return (
-    <Shell actor={actor}>
+    <>
       <h1>Plans and invoices</h1>
       <p>
         Prices, limits and features are data: change them here, no code needed. A price change is for the future. Invoices
@@ -22,6 +22,6 @@ export default async function PlansPage() {
         the real ones are decided.
       </p>
       <PlanForms plans={plans} hotels={rows} invoices={invoices} />
-    </Shell>
+    </>
   );
 }
