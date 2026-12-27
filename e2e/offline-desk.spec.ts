@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
+import { openMenu } from "./menu";
 
 const PASSWORD = "my-own-password-1";
 const newEmail = () => `${randomUUID()}@example.com`;
@@ -47,6 +48,7 @@ async function logInAndChoosePassword(page: Page, email: string, temporary: stri
   await page.getByLabel("Repeat new password").fill(PASSWORD);
   await page.getByRole("button", { name: "Save password" }).click();
   await expect(page).not.toHaveURL("/change-password");
+  await openMenu(page);
   await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
 }
 
@@ -71,6 +73,7 @@ test("the front desk opens without the internet, also after a restart", async ({
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
   await setPin(page);
+  await openMenu(page);
   await page.getByRole("navigation").getByRole("link", { name: "Front desk" }).click();
   await expect(page.getByRole("heading", { name: `Front desk: ${hotelName}` })).toBeVisible();
   await expect(page.getByTestId("connection")).toContainText("Online");
@@ -158,8 +161,10 @@ test("the front desk opens without the internet, also after a restart", async ({
     warning = dialog.message();
     await dialog.dismiss();
   });
+  await openMenu(page);
   await page.getByRole("button", { name: "Log out" }).click();
   await expect.poll(() => warning).toContain("1 change has not synced yet");
+  await openMenu(page);
   await expect(page.getByRole("button", { name: "Log out" })).toBeVisible(); // still logged in
   await context.setOffline(false);
 

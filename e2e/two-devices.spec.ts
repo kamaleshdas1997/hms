@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { openMenu } from "./menu";
 
 const PASSWORD = "my-own-password-1";
 const PIN = "246810";
@@ -20,11 +21,13 @@ async function logIn(page: Page, email: string, password: string, newPassword?: 
     await page.getByRole("button", { name: "Save password" }).click();
     await expect(page).not.toHaveURL("/change-password");
   }
+  await openMenu(page);
   await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
 }
 
 /** Opens the front desk, entering the PIN when the device asks for it. */
 async function openDesk(page: Page, hotelName: string) {
+  await openMenu(page);
   await page.getByRole("navigation").getByRole("link", { name: "Front desk" }).click();
   await expect(page).toHaveURL(/\/desk/); // the page being left has a PIN form too: do not type into that one
   const unlock = page.getByRole("button", { name: "Unlock" });

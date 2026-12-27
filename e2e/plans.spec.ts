@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import { openMenu } from "./menu";
 
 const PASSWORD = "my-own-password-1";
 const newEmail = () => `${randomUUID()}@example.com`;
@@ -20,6 +21,7 @@ test("the super user changes a hotel's plan, keeps a history, and makes and sett
   await page.getByLabel("Repeat new password").fill(PASSWORD);
   await page.getByRole("button", { name: "Save password" }).click();
   await expect(page).not.toHaveURL("/change-password");
+  await openMenu(page);
   await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
 
   await page.goto("/admin/hotels/new");

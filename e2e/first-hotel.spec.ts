@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
+import { openMenu } from "./menu";
 
 const PASSWORD = "my-own-password-1";
 const newEmail = () => `${randomUUID()}@example.com`;
@@ -23,11 +24,13 @@ async function replaceTemporaryPassword(page: Page, temporary: string) {
   await page.getByLabel("New password", { exact: true }).fill(PASSWORD);
   await page.getByLabel("Repeat new password").fill(PASSWORD);
   await page.getByRole("button", { name: "Save password" }).click();
+  await openMenu(page);
   await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
   await expect(page).not.toHaveURL("/change-password");
 }
 
 const logOut = async (page: Page) => {
+  await openMenu(page);
   await page.getByRole("button", { name: "Log out" }).click();
   await expect(page).toHaveURL("/login");
 };
@@ -58,6 +61,7 @@ test("super user adds a hotel, its owner adds a manager and sets permissions", a
   await logIn(page, superEmail, superPassword);
   await replaceTemporaryPassword(page, superPassword);
   await expect(page).toHaveURL("/admin/hotels");
+  await openMenu(page);
   await page.getByRole("navigation").getByRole("link", { name: "Add a hotel" }).click();
   await page.getByLabel("Hotel name").fill("Sea View");
   await page.getByLabel("Subscription plan").selectOption({ label: "Starter: ₹999 per month" });
@@ -77,6 +81,7 @@ test("super user adds a hotel, its owner adds a manager and sets permissions", a
   await expect(page).toHaveURL("/hotel");
   await page.goto("/admin/hotels");
   await expect(page.getByText("You do not have access to this page")).toBeVisible();
+  await openMenu(page);
   await page.getByRole("link", { name: "Managers", exact: true }).click();
   await page.getByLabel("Name").fill("Ravi");
   await page.getByLabel("Email").fill(managerEmail);
@@ -85,6 +90,7 @@ test("super user adds a hotel, its owner adds a manager and sets permissions", a
   await expect(page.getByRole("listitem").filter({ hasText: managerEmail })).toBeVisible();
   await fitsScreen(page);
 
+  await openMenu(page);
   await page.getByRole("link", { name: "Manager permissions" }).click();
   const staff = page.getByRole("switch", { name: "Manager can add or remove managers" });
   await expect(staff).not.toBeChecked();
@@ -100,13 +106,16 @@ test("super user adds a hotel, its owner adds a manager and sets permissions", a
 
   await logIn(page, managerEmail, managerPassword);
   await replaceTemporaryPassword(page, managerPassword);
+  await openMenu(page);
   await expect(page.getByRole("link", { name: "Managers", exact: true })).toBeVisible();
+  await openMenu(page);
   await expect(page.getByRole("link", { name: "Manager permissions" })).toHaveCount(0);
   await page.goto("/hotel/permissions");
   await expect(page.getByText("You do not have access to this page")).toBeVisible();
   await logOut(page);
 
   await logIn(page, ownerEmail, PASSWORD);
+  await openMenu(page);
   await page.getByRole("link", { name: "Manager permissions" }).click();
   await page.getByRole("button", { name: "Reset to default" }).click();
   await page.getByRole("button", { name: "Yes, reset" }).click();

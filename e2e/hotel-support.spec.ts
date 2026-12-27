@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { openMenu } from "./menu";
 
 const PASSWORD = "my-own-password-1";
 const manage = async (row: Locator, hotelName: string) => {
@@ -21,6 +22,7 @@ async function logInAndChoosePassword(page: Page, email: string, temporary: stri
   await page.getByLabel("Repeat new password").fill(PASSWORD);
   await page.getByRole("button", { name: "Save password" }).click();
   await expect(page).not.toHaveURL("/change-password");
+  await openMenu(page);
   await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
 }
 
@@ -54,6 +56,7 @@ test("the super user suspends a hotel, opens it for support and reactivates it",
   await owner.reload();
   await expect(owner.getByRole("heading", { name: `${hotelName} is suspended` })).toBeVisible();
   await expect(owner.getByText("Contact the app owner")).toBeVisible();
+  await openMenu(owner);
   await expect(owner.getByRole("link", { name: "Managers" })).toHaveCount(0);
 
   // Support access needs a real reason.
@@ -66,6 +69,7 @@ test("the super user suspends a hotel, opens it for support and reactivates it",
   await expect(page).toHaveURL("/hotel");
   await expect(page.getByRole("status").filter({ hasText: "Support access to" })).toContainText(hotelName);
   await expect(page.getByRole("status").filter({ hasText: "Support access to" })).toContainText("Checking the unpaid invoice");
+  await openMenu(page);
   await page.getByRole("navigation").getByRole("link", { name: "Managers" }).click();
   await expect(page.getByRole("heading", { name: "Managers" })).toBeVisible();
   await page.getByRole("button", { name: "End support access" }).click();

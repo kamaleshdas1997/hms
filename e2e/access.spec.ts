@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { openMenu } from "./menu";
 
 const PASSWORD = "my-own-password-1";
 const newEmail = () => `${randomUUID()}@example.com`;
@@ -17,6 +18,7 @@ async function logIn(page: Page, email: string, password: string, temporary = fa
     await page.getByLabel("Repeat new password").fill(PASSWORD);
     await page.getByRole("button", { name: "Save password" }).click();
   }
+  await openMenu(page);
   await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
   await expect(page).not.toHaveURL("/change-password");
 }

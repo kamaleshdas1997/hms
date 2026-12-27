@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { expect, test, type Page } from "@playwright/test";
+import { openMenu } from "./menu";
 
 const PASSWORD = "my-own-password-1";
 const PIN = "246810";
@@ -17,6 +18,7 @@ async function logInAndChoosePassword(page: Page, email: string, temporary: stri
   await page.getByLabel("Repeat new password").fill(PASSWORD);
   await page.getByRole("button", { name: "Save password" }).click();
   await expect(page).not.toHaveURL("/change-password");
+  await openMenu(page);
   await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
 }
 
@@ -55,6 +57,7 @@ test("a booking is made, found and edited on the front desk without the internet
   await page.getByLabel("Repeat PIN").fill(PIN);
   await page.getByRole("button", { name: "Save PIN" }).click();
   await expect(page.getByTestId("sync-connection")).toBeVisible();
+  await openMenu(page);
   await page.getByRole("navigation").getByRole("link", { name: "Front desk" }).click();
   await expect(page.getByRole("heading", { name: `Front desk: ${hotelName}` })).toBeVisible();
   await page.waitForFunction(async () => Boolean(await caches.match("/desk")));

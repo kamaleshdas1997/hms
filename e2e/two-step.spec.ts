@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHmac, randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import { openMenu } from "./menu";
 
 const PASSWORD = "my-own-password-1";
 
@@ -54,6 +55,7 @@ test("a person switches on two-step login, logs in with a code, sees recovery co
   await expect(page.getByText("not right")).toBeVisible();
   await page.getByLabel("6-digit code from your authenticator app").fill(totp(secret, Date.now() + 30_000));
   await page.getByRole("button", { name: "Log in" }).click();
+  await openMenu(page);
   await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
 
   // Switch it off with the password and a current code.

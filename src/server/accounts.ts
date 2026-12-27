@@ -32,7 +32,7 @@ const DIGITS = "23456789";
 function createTemporaryPassword(): string {
   const pick = (from: string, count: number) =>
     Array.from({ length: count }, () => from[randomInt(from.length)]).join("");
-  return `${pick(LETTERS, 5)}-${pick(DIGITS, 4)}-${pick(LETTERS, 5)}`;
+  return `${pick(LETTERS, 5)}${pick(DIGITS, 4)}${pick(LETTERS, 5)}`;
 }
 
 export interface NewAccount {
