@@ -1,7 +1,10 @@
 name: Deploy
 
 # Runs when a change reaches the production branch. The `production` environment must have required reviewers,
-# so a person approves every deploy. Secrets live in that environment, not in the repository.
+# so a person approves every deploy. Secrets live in the environments, not in the repository.
+#
+#   checks -> list the migrations -> rehearse them on staging -> approval ->
+#   backup -> migrate -> upload -> check -> make live -> check (or restore the previous release)
 on:
   push:
     branches: [main]
@@ -14,22 +17,69 @@ concurrency:
   group: deploy-production
   cancel-in-progress: false
 
+env:
+  # Pinned: a new version of the tool must not change a deploy by surprise.
+  VERCEL_CLI: vercel@69.10.0
+
 jobs:
   checks:
     name: Lint, types and tests
     uses: ./.github/workflows/checks.yml
 
-  deploy:
-    name: Migrate, deploy, smoke check
+  migrations:
+    name: List the migrations
     needs: checks
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    environment: production
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # compares with the commit that is live now
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      # Shown on the run's page, so read it before approving production.
+      - run: node scripts/list-migrations.mjs "$PRODUCTION_URL"
+        env:
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+
+  staging:
+    name: Rehearse migrations on staging
+    needs: migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: staging
     env:
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      DIRECT_URL: ${{ secrets.DIRECT_URL }}
+    steps:
+      - name: Say when there is no staging database
+        if: env.DIRECT_URL == ''
+        run: |
+          echo "::warning::No staging database is set up, so the migrations were not rehearsed. Add DIRECT_URL to the staging environment."
+          echo "⚠️ **The migrations were not rehearsed:** the staging environment has no DIRECT_URL." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@v7
+        if: env.DIRECT_URL != ''
+      - uses: actions/setup-node@v7
+        if: env.DIRECT_URL != ''
+        with:
+          node-version: 22
+          cache: npm
+      - if: env.DIRECT_URL != ''
+        run: npm ci
+      - if: env.DIRECT_URL != ''
+        run: npx prisma migrate deploy
+
+  production:
+    name: Migrate, deploy, check
+    needs: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: production
+    outputs:
+      message: ${{ steps.release.outputs.message }}
+    env:
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-      DIRECT_URL: ${{ secrets.DIRECT_URL }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -37,20 +87,54 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Built first, so that a build that fails leaves the database as it was.
+      - name: Build
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          npx --yes "$VERCEL_CLI" pull --yes --environment=production --token "$VERCEL_TOKEN"
+          npx --yes "$VERCEL_CLI" build --prod --token "$VERCEL_TOKEN"
+      - name: Back up the database when migrations are waiting
+        env:
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: npm run db:backup
       # If this fails, nothing is deployed and the running app is untouched.
       - name: Apply migrations
+        env:
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
         run: npx prisma migrate deploy
-      - name: Deploy
-        id: deploy
+      # The database now has the new migrations, so each must work with the previous release too (see docs/migrations.md).
+      - name: Upload, check, make live, and restore the previous release if it fails
+        id: release
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+        run: node scripts/release.mjs
+
+  report:
+    name: Report a failed deploy
+    needs: [checks, migrations, staging, production]
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MESSAGE: ${{ needs.production.outputs.message }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          STAGES: "checks ${{ needs.checks.result }}, list of migrations ${{ needs.migrations.result }}, staging ${{ needs.staging.result }}, production ${{ needs.production.result }}"
         run: |
-          npx vercel pull --yes --environment=production --token "$VERCEL_TOKEN"
-          npx vercel build --prod --token "$VERCEL_TOKEN"
-          npx vercel deploy --prebuilt --prod --token "$VERCEL_TOKEN"
-      - name: Smoke check
-        run: node scripts/smoke-check.mjs "${{ vars.PRODUCTION_URL }}"
-      # The database already has the new migrations. Every migration must work with the previous release too (see docs/migrations.md).
-      - name: Restore the previous release
-        if: failure() && steps.deploy.outcome == 'success'
-        run: |
-          npx vercel rollback --token "$VERCEL_TOKEN"
-          node scripts/smoke-check.mjs "${{ vars.PRODUCTION_URL }}"
+          title="A deploy failed"
+          body="${MESSAGE:-The deploy stopped before the new release was uploaded, so the app that was live is untouched.}
+
+          Stages: $STAGES.
+          Commit: $GITHUB_SHA
+          Run: $RUN"
+          open=$(gh issue list --state open --search "in:title \"$title\"" --json number,title --jq "map(select(.title == \"$title\"))[0].number // empty")
+          if [ -n "$open" ]; then gh issue comment "$open" --body "$body"; else gh issue create --title "$title" --body "$body"; fi

@@ -2,6 +2,7 @@ name: Roll back the app
 
 # Run by hand: give the address of an earlier deployment (from the Vercel dashboard or the deploy run's log).
 # This changes only the app. For the database, follow "Rollback" in the README.
+# The next deploy goes live as usual: it makes its own release live, which ends the rollback.
 on:
   workflow_dispatch:
     inputs:
@@ -12,19 +13,30 @@ on:
 permissions:
   contents: read
 
+# Never at the same time as a deploy.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  VERCEL_CLI: vercel@69.10.0
+
 jobs:
   rollback:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     environment: production
     env:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      # Passed as settings, not written into the commands, so that what is typed cannot run as a command.
+      DEPLOYMENT_URL: ${{ inputs.deployment_url }}
+      PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - run: npx vercel rollback "${{ inputs.deployment_url }}" --token "$VERCEL_TOKEN"
-      - run: node scripts/smoke-check.mjs "${{ vars.PRODUCTION_URL }}"
+      - run: npx --yes "$VERCEL_CLI" rollback "$DEPLOYMENT_URL" --yes --timeout 5m --token "$VERCEL_TOKEN"
+      - run: node scripts/smoke-check.mjs "$PRODUCTION_URL"

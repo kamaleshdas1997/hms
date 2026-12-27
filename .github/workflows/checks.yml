@@ -43,6 +43,8 @@ jobs:
       - run: npm ci
       - name: Start local Supabase (database and login only)
         run: npm run supabase:start
+      # The bill tests read the PDFs they make with pdftotext.
+      - run: sudo apt-get update && sudo apt-get install -y poppler-utils
       # Both test runs apply all migrations to an empty database first.
       - run: npm test
       - run: npx playwright install --with-deps chromium

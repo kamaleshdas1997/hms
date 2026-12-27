@@ -201,15 +201,20 @@ Locally, reset emails go to the mail catcher at http://127.0.0.1:54324.
 
 ## Deployment
 
-GitHub Actions runs these steps ([#57](https://github.com/kamaleshdas1997/hms/issues/57)):
+GitHub Actions runs these steps ([#57](https://github.com/kamaleshdas1997/hms/issues/57), [#64](https://github.com/kamaleshdas1997/hms/issues/64), [#65](https://github.com/kamaleshdas1997/hms/issues/65)):
 
-1. **Every pull request:** lint, type check, tests, and all migrations against an empty Postgres.
-2. **Merge to the production branch:** the same checks, then an approval for production.
-3. **Database:** `npx prisma migrate deploy`. If it fails, the app is not deployed.
-4. **App:** build and deploy.
-5. **Smoke check:** open the app and check login and the database connection. If it fails, the previous release is restored automatically.
+1. **Every pull request:** lint, type check, tests, and all migrations against an empty Postgres. A test fails when `schema.prisma` and the migrations disagree.
+2. **Merge to the production branch:** the same checks, then a list of the migrations this release brings (on the run's page, with a warning for any that can remove data, and a stop if an already-live migration was edited).
+3. **Staging:** the migrations are applied to the staging database first. With no staging database the run says so.
+4. **Approval:** a person approves production, after reading that list.
+5. **Build,** then a **backup** of the `hms` schema to the private `db-backups` bucket (`npm run db:backup`, only when a migration is waiting, kept 14 days; it stops the deploy if it fails), then `npx prisma migrate deploy`. If either fails, nothing is deployed.
+6. **Release** (`scripts/release.mjs`): the new version is uploaded without being made live and checked at its own address, then made live and checked again. If the first check fails it is never made live. If the second fails, the version that was live before is restored and checked. A failed deploy opens a GitHub issue.
 
-Setup once: create a GitHub environment named `production` with required reviewers, and put these in it: secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `DIRECT_URL`, and the variable `PRODUCTION_URL`. The workflows are `.github/workflows/deploy.yml` (checks, approval, migrations, deploy, smoke check with `scripts/smoke-check.mjs`, automatic restore of the previous release) and `rollback.yml` (restores a deployment you name). The migration rules are in [docs/migrations.md](docs/migrations.md). Nothing here has run against a real Vercel project yet, and neither rollback has been rehearsed, so #57 is not ticked.
+Setup once, in GitHub (Settings, Environments):
+- **`production`**, with required reviewers. Secrets: `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `DIRECT_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `VERCEL_AUTOMATION_BYPASS_SECRET` (from Vercel, Settings, Deployment Protection, "Protection Bypass for Automation"; needed to check an address that is not live yet). Variable: `PRODUCTION_URL`.
+- **`staging`**: secret `DIRECT_URL` of a second Supabase project. Optional, but then the migrations are not rehearsed.
+
+In Vercel, turn off the project's own Git deploys (`vercel.json` does it) so that only this workflow deploys. The migration rules are in [docs/migrations.md](docs/migrations.md). Nothing here has run against a real Vercel project yet, and neither rollback has been rehearsed, so #57 stays unticked. The backup is a quick way back from a bad migration, not the daily backup of [#19](https://github.com/kamaleshdas1997/hms/issues/19): it lives in the same Supabase project.
 
 ## Rollback
 
@@ -217,13 +222,13 @@ Roll back the app first. It is quick and does not touch data. Change the databas
 
 ### App
 
-Run the rollback workflow in GitHub Actions and choose the release to restore. On Vercel it runs:
+A failed deploy restores the previous release by itself. To go back by hand, run the rollback workflow in GitHub Actions and choose the release to restore. On Vercel it runs:
 
 ```bash
 vercel rollback <deployment-url>
 ```
 
-- After a rollback, Vercel stops putting new deployments live until you run `vercel promote <deployment-url>`.
+- After a rollback, Vercel stops putting new deployments live until one is promoted. The deploy workflow promotes its own release, so the next deploy ends the rollback; to end it sooner, run `vercel promote <deployment-url>`.
 - Vercel's free Hobby plan can only go back to [the previous deployment](https://vercel.com/docs/instant-rollback). Paid plans can go back further.
 
 ### Database

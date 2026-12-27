@@ -16,6 +16,7 @@
     "audit:deps": "node scripts/check-audit.mjs",
     "postinstall": "prisma generate",
     "db:app-login": "node --env-file-if-exists=.env --import tsx scripts/app-login.ts",
+    "db:backup": "node --env-file-if-exists=.env --import tsx scripts/backup-database.ts",
     "user:create-super": "node --env-file-if-exists=.env --import tsx scripts/create-super-user.ts",
     "photos:retention": "node --env-file-if-exists=.env --import tsx scripts/photo-retention.ts",
     "storage:create-bucket": "node --env-file-if-exists=.env --import tsx scripts/create-photo-bucket.ts",
