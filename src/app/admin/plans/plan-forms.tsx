@@ -9,10 +9,10 @@ import type { InvoiceView, SubscriptionChangeView, SubscriptionView } from "@/se
 
 interface HotelRow { id: string; name: string; subscription: SubscriptionView | null; history: SubscriptionChangeView[] }
 
-function Act({ children, label }: { children: React.ReactNode; label: string }) {
+function Act({ children, label, className }: { children: React.ReactNode; label: string; className?: string }) {
   const [state, action] = useActionState(plansAction, {});
   return (
-    <form action={action} aria-label={label}>
+    <form action={action} aria-label={label} className={className}>
       <FormError message={state.error} />
       {children}
     </form>
@@ -28,7 +28,7 @@ export function PlanForms({ plans, hotels, invoices }: { plans: PlanRecord[]; ho
       <h2>Plans</h2>
       <p>Leave a limit empty for no limit, and the price empty for a price agreed with each hotel.</p>
       {plans.map((p) => (
-        <Act key={p.code} label={`Plan ${p.name}`}>
+        <Act key={p.code} label={`Plan ${p.name}`} className="card">
           <h3>{p.name}</h3>
           <input type="hidden" name="do" value="plan" />
           <input type="hidden" name="code" value={p.code} />
@@ -93,7 +93,7 @@ export function PlanForms({ plans, hotels, invoices }: { plans: PlanRecord[]; ho
 
       <h2>Invoices</h2>
       <p>No payment gateway yet: mark an invoice paid by hand when the money arrives.</p>
-      <Act label="Make an invoice">
+      <Act label="Make an invoice" className="card">
         <input type="hidden" name="do" value="invoice-new" />
         <div className="field">
           <label><span>Hotel</span><select name="hotelId">{hotels.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</select></label>

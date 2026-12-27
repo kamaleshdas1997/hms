@@ -7,10 +7,10 @@ import type { GstBracket, SuggestionRule } from "@/shared/money";
 
 const percent = (bp: number) => `${bp / 100}%`;
 
-function Act({ children, label }: { children: React.ReactNode; label: string }) {
+function Act({ children, label, className }: { children: React.ReactNode; label: string; className?: string }) {
   const [state, action] = useActionState(gstAction, {});
   return (
-    <form action={action} aria-label={label}>
+    <form action={action} aria-label={label} className={className}>
       <FormError message={state.error} />
       {children}
     </form>
@@ -50,7 +50,7 @@ export function GstForms({ brackets, rule }: { brackets: GstBracket[]; rule: Sug
         ))}
       </ul>
       <h2>Add a bracket</h2>
-      <Act label="Add a bracket">
+      <Act label="Add a bracket" className="card">
         <input type="hidden" name="do" value="add-bracket" />
         <Field label="Name" name="name" placeholder="12%" maxLength={40} />
         <Field label="Rate (%)" name="rate" type="number" step="0.01" min="0" max="100" />
@@ -59,7 +59,7 @@ export function GstForms({ brackets, rule }: { brackets: GstBracket[]; rule: Sug
       </Act>
       <h2>Which bracket to suggest</h2>
       <p>For a room&apos;s price per night. The owner can still choose another bracket for a room.</p>
-      <Act label="Suggestion rule">
+      <Act label="Suggestion rule" className="card">
         <input type="hidden" name="do" value="rule" />
         <Field label="Price limit per night (₹)" name="threshold" type="number" step="0.01" min="0" defaultValue={rule.thresholdPaise / 100} />
         <div className="field">
