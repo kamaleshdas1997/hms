@@ -105,14 +105,14 @@ button.danger { background: var(--danger); border-color: var(--danger); }
 
 .title-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: 1rem; }
 .title-row h1 { margin: 0; }
-.list { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--raised); }
+.list { list-style: none; margin: 0 0 1.25rem; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--raised); }
 .card .list { box-shadow: none; }
 .list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1rem; padding: .85rem 1rem; }
 .list li + li { border-top: 1px solid var(--line); }
 .list li > div > * { display: block; }
 .empty { color: var(--muted); }
 
-.switch { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 2.75rem; cursor: pointer; }
+.switch { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 2.75rem; margin-bottom: .5rem; cursor: pointer; }
 .switch input[type="checkbox"] {
   appearance: none;
   flex: none;
@@ -177,7 +177,7 @@ input[type="radio"] { flex: none; width: 1.4rem; height: 1.4rem; margin: 0; acce
 .pin-panel { padding: .5rem 1rem; background: #fff7e0; }
 .pin-form { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
 .pin-form p { flex-basis: 100%; margin: 0; }
-.pin-form input { width: 8rem; }
+.pin-form input { display: block; width: 8rem; }
 
 /* A row of buttons that switch the view. The chosen one is pressed in, and underlined so that it does not rest on the shadow alone. */
 .tabs { display: flex; flex-wrap: wrap; gap: .6rem; margin: 0 0 1.25rem; }
@@ -187,7 +187,11 @@ input[type="radio"] { flex: none; width: 1.4rem; height: 1.4rem; margin: 0; acce
   text-decoration: underline 2px;
   text-underline-offset: .3em;
 }
-.actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+:where(p, form, section, div:not(.tabs, .actions, .cal-controls)) > button:has(+ button) { margin-right: .4rem; }
+button + .notice { margin-top: 1rem; }
+form + button { margin-top: .6rem; }
+.field label + label { display: block; margin-top: 1rem; }
 .card form + form { margin-top: 1.5rem; }
 .attention { list-style: none; margin: 0; padding: 0; }
 .attention button { margin: .6rem .4rem 0 0; }
@@ -196,7 +200,7 @@ input[type="radio"] { flex: none; width: 1.4rem; height: 1.4rem; margin: 0; acce
 table { width: 100%; margin: 0 0 1rem; border-collapse: collapse; }
 caption { padding: .5rem 0; font-weight: 600; text-align: left; }
 th, td { padding: .5rem .6rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
-td { font-variant-numeric: tabular-nums; }
+td { font-variant-numeric: tabular-nums; overflow-wrap: break-word; } /* an amount is never split over two lines */
 td button, td button.secondary { box-shadow: none; }
 .table-scroll { overflow-x: auto; margin: 0 0 1rem; }
 .table-scroll table { margin: 0; overflow-wrap: normal; }
@@ -207,7 +211,7 @@ td button, td button.secondary { box-shadow: none; }
 .cal-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); box-shadow: var(--raised); }
 .cal { width: auto; min-width: 100%; margin: 0; font-size: .85rem; }
 .cal th, .cal td { border: 1px solid var(--line); padding: 0; text-align: center; min-width: 3.4rem; height: 2.6rem; }
-.cal thead th { padding: .25rem; font-weight: 600; background: var(--card); }
+.cal thead th { padding: .25rem .4rem; white-space: nowrap; font-weight: 600; background: var(--card); }
 .cal .cal-room { position: sticky; left: 0; z-index: 1; min-width: 5.5rem; padding: .25rem .5rem; text-align: left; background: var(--card); }
 .cal .cal-today { background: #cfe6db; }
 .cal-cell { padding: .2rem .5rem; border-radius: .25rem; }

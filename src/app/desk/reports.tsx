@@ -105,7 +105,7 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
         ))}
       </div>
       {kind !== "custom" ? (
-        <p>
+        <p className="actions">
           <button type="button" className="secondary" onClick={() => setAnchor(shift(kind, day, -1))}>Earlier</button>{" "}
           <strong>{range.from === range.to ? formatDay(range.from) : `${formatDay(range.from)} to ${formatDay(range.to)}`}</strong>{" "}
           <button type="button" className="secondary" onClick={() => setAnchor(shift(kind, day, 1))}>Later</button>
