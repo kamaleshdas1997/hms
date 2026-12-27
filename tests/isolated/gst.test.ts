@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/auth";
 import { addBracket, addRate, listBrackets, setRetired, setRule } from "@/server/gst";
-import { withDb } from "@/server/db";
+import { countQueries, withDb } from "@/server/db";
 import { admin, createHotel, createSuperUser, type TestHotel } from "../helpers";
 
 // These change the GST brackets every hotel reads, so they run on a database of their own.
@@ -40,6 +40,8 @@ describe("GST brackets", () => {
     await addBracket(superUser, { name, rateBp: 1200, effectiveFrom: later(1) });
     const { brackets } = await listBrackets(superUser);
     const bracket = brackets.find((b) => b.name === name)!;
+    // The brackets are cached, and each edit clears the cache: this read costs no query, the one after the edit below does show the edit.
+    expect((await countQueries(() => listBrackets(superUser))).queries).toBe(0);
     await expect(addRate(superUser, { bracketId: bracket.id, rateBp: 1300, effectiveFrom: later(1) })).rejects.toThrow("must start after");
     await expect(addRate(superUser, { bracketId: bracket.id, rateBp: 1300, effectiveFrom: "2020-01-01" })).rejects.toThrow("in the past");
     await expect(addRate(superUser, { bracketId: bracket.id, rateBp: 20_000, effectiveFrom: later(5) })).rejects.toThrow("between 0% and 100%");
