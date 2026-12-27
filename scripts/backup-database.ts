@@ -87,7 +87,7 @@ export async function backUp(connectionString: string, store: BackupStore, now =
 }
 
 async function supabaseStore(): Promise<BackupStore> {
-  const storage = createClient(env("NEXT_PUBLIC_SUPABASE_URL"), env("SUPABASE_SECRET_KEY"), { auth: { persistSession: false } }).storage;
+  const storage = createClient(env("SUPABASE_URL"), env("SUPABASE_SECRET_KEY"), { auth: { persistSession: false } }).storage;
   const { data: found } = await storage.getBucket(BUCKET);
   if (found?.public) throw new Error(`The bucket ${BUCKET} is public. Make it private in the Supabase dashboard first.`);
   if (!found) {

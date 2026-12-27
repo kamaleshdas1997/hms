@@ -12,8 +12,8 @@ import { AppError } from "./errors";
 export const getSupabase = cache(async () => {
   const jar = await cookies();
   return createServerClient(
-    env("NEXT_PUBLIC_SUPABASE_URL"),
-    env("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"),
+    env("SUPABASE_URL"),
+    env("SUPABASE_PUBLISHABLE_KEY"),
     {
       cookieOptions: LOGIN_COOKIE,
       cookies: {

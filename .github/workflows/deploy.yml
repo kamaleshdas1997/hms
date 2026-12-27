@@ -129,7 +129,7 @@ jobs:
         if: needs.checks.outputs.db == 'true'
         env:
           DIRECT_URL: ${{ secrets.DIRECT_URL }}
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: npm run db:backup
       # If this fails, nothing is deployed and the running app is untouched.

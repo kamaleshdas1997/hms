@@ -33,7 +33,7 @@ npm run local:status
 
 | Name | Value |
 | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `PUBLISHABLE_KEY` from `npm run local:status` |
+| `SUPABASE_PUBLISHABLE_KEY` | `PUBLISHABLE_KEY` from `npm run local:status` |
 | `SUPABASE_SECRET_KEY` | `SECRET_KEY` from `npm run local:status` |
 | `PHOTO_ENCRYPTION_KEY` | The output of the command below |
 

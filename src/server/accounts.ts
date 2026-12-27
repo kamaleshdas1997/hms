@@ -12,7 +12,7 @@ const NO_COOKIES = { auth: { persistSession: false, autoRefreshToken: false } };
 
 /** Can do anything in Supabase. Never pass it to a page or a component. */
 const adminClient = () =>
-  createClient(env("NEXT_PUBLIC_SUPABASE_URL"), env("SUPABASE_SECRET_KEY"), NO_COOKIES);
+  createClient(env("SUPABASE_URL"), env("SUPABASE_SECRET_KEY"), NO_COOKIES);
 
 /** Supabase's admin calls, for removing a person's authenticator when they have lost it. Server only. */
 export const adminAuth = () => adminClient().auth.admin;
@@ -20,8 +20,8 @@ export const adminAuth = () => adminClient().auth.admin;
 /** A client with no saved login, which acts like a visitor's browser. */
 export const visitorClient = (): SupabaseClient =>
   createClient(
-    env("NEXT_PUBLIC_SUPABASE_URL"),
-    env("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"),
+    env("SUPABASE_URL"),
+    env("SUPABASE_PUBLISHABLE_KEY"),
     NO_COOKIES,
   );
 

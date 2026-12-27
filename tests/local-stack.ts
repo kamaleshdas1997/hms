@@ -38,8 +38,8 @@ export function localEnv(database: string) {
   return {
     DATABASE_URL: app.href,
     DIRECT_URL: direct.href,
-    NEXT_PUBLIC_SUPABASE_URL: status.API_URL,
-    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: status.PUBLISHABLE_KEY,
+    SUPABASE_URL: status.API_URL,
+    SUPABASE_PUBLISHABLE_KEY: status.PUBLISHABLE_KEY,
     SUPABASE_SECRET_KEY: status.SECRET_KEY,
     MAILPIT_URL: status.MAILPIT_URL,
     // A fixed key for tests only. Real keys are made with: openssl rand -base64 32

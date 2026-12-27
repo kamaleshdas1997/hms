@@ -46,7 +46,7 @@ npm run supabase:start        # local Postgres and Auth
 npx supabase status           # shows the publishable and secret keys: put both in .env
 npx prisma migrate dev        # apply migrations
 npm run db:app-login          # create the web app's own database login
-npm run user:create-super -- you@example.com "Your Name"
+npm run user:create-super -- you@example.com "Your Name"   # or, for a hosted project, asking for its settings: bash scripts/create-super-user.sh
 npm run dev                   # http://localhost:3000
 ```
 
@@ -77,8 +77,8 @@ Only names are listed here. Real values go in `.env` locally, in the hosting set
 | --- | --- | --- |
 | `DATABASE_URL` | App queries, through Supabase's transaction pooler (port 6543, with `?pgbouncer=true`) | Yes |
 | `DIRECT_URL` | Prisma migrations and the user commands, through the session pooler (port 5432, with `?schema=hms`) | Yes |
-| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project address | No |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Login | No |
+| `SUPABASE_URL` | Supabase project address | No |
+| `SUPABASE_PUBLISHABLE_KEY` | Login | No |
 | `SUPABASE_SECRET_KEY` | Creating users from the server. It bypasses row-level security. | Yes |
 | `SESSION_IDLE_MINUTES` | Minutes without activity before a login ends. 30 if left out. | No |
 | `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` | Deployment, in GitHub Actions only | Yes |
@@ -97,7 +97,7 @@ A guest has a nationality (Indian unless changed). For any other nationality the
 
 ## ID photo retention
 
-How long ID photos are kept is **not decided yet**, so automatic deletion is off. The super user sets the number of days after checkout on the Hotels page (it shows a warning while it is off). `npm run photos:retention` erases expired photos from storage, marks them erased in the list (the guest and bookings stay, with a note), writes an audit entry for each, and exits with an error if any could not be erased; the failed ones are tried again at the next run. `.github/workflows/photo-retention.yml` runs it daily and needs the repository secrets `DIRECT_URL`, `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SECRET_KEY`. Photos still waiting on a device past the period are erased there at the next sync. Copies in backups are not touched by the job: keep the backup period no longer than the retention period, so that they disappear by themselves.
+How long ID photos are kept is **not decided yet**, so automatic deletion is off. The super user sets the number of days after checkout on the Hotels page (it shows a warning while it is off). `npm run photos:retention` erases expired photos from storage, marks them erased in the list (the guest and bookings stay, with a note), writes an audit entry for each, and exits with an error if any could not be erased; the failed ones are tried again at the next run. `.github/workflows/photo-retention.yml` runs it daily and needs the repository secrets `DIRECT_URL`, `SUPABASE_URL` and `SUPABASE_SECRET_KEY`. Photos still waiting on a device past the period are erased there at the next sync. Copies in backups are not touched by the job: keep the backup period no longer than the retention period, so that they disappear by themselves.
 
 ## Suspending a hotel and support access
 
@@ -233,7 +233,7 @@ GitHub Actions runs these steps ([#57](https://github.com/kamaleshdas1997/hms/is
 6. **Release** (`scripts/release.mjs`): the new version is uploaded without being made live and checked at its own address, then made live and checked again. If the first check fails it is never made live. If the second fails, the version that was live before is restored and checked. A failed deploy opens a GitHub issue.
 
 Setup once, in GitHub (Settings, Environments), and only then set `DEPLOY_ENABLED` to `true`:
-- **`production`**, with required reviewers. Secrets: `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `DIRECT_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `VERCEL_AUTOMATION_BYPASS_SECRET` (from Vercel, Settings, Deployment Protection, "Protection Bypass for Automation"; needed to check an address that is not live yet). Variable: `PRODUCTION_URL`.
+- **`production`**, with required reviewers. Secrets: `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `DIRECT_URL`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `VERCEL_AUTOMATION_BYPASS_SECRET` (from Vercel, Settings, Deployment Protection, "Protection Bypass for Automation"; needed to check an address that is not live yet). Variable: `PRODUCTION_URL`.
 - **`staging`**: secret `DIRECT_URL` of a second Supabase project. Optional, but then the migrations are not rehearsed.
 - **`development`**: secret `DIRECT_URL` of a dev Supabase project of its own (session pooler, port 5432, `?schema=hms`), never the staging or production one. `.github/workflows/deploy-dev.yml` runs on every push to `develop` (and by hand): the checks, then `npx prisma migrate deploy` on that database, only when a migration or database file changed. No approval, no app deploy. Without the secret it warns and ends green.
 

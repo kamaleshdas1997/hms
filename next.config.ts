@@ -7,7 +7,7 @@ const buildId = process.env.GITHUB_SHA ?? String(Date.now());
 
 const config: NextConfig = {
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders({ supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL, dev: process.env.NODE_ENV !== "production" }) }];
+    return [{ source: "/:path*", headers: securityHeaders({ supabaseUrl: process.env.SUPABASE_URL, dev: process.env.NODE_ENV !== "production" }) }];
   },
   poweredByHeader: false,
   serverExternalPackages: ["pg"],
