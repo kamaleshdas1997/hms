@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { env } from "../src/server/env";
 
 const PHOTO_BUCKET = "id-photos";
-const supabase = createClient(env("SUPABASE_URL"), env("SUPABASE_SECRET_KEY"), { auth: { persistSession: false } });
+const supabase = createClient(env("NEXT_SUPABASE_URL"), env("SUPABASE_SECRET_KEY"), { auth: { persistSession: false } });
 const { data: found } = await supabase.storage.getBucket(PHOTO_BUCKET);
 if (found) {
   if (found.public) throw new Error(`The bucket ${PHOTO_BUCKET} is public. Make it private in the Supabase dashboard.`);

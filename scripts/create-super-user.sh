@@ -22,7 +22,7 @@ ask() { # name, prompt, secret(yes|no)
 
 echo "Super user for the database you point at below. Nothing typed here is saved."
 ask DIRECT_URL "DIRECT_URL (session pooler, port 5432, ending ?schema=hms)" yes
-ask SUPABASE_URL "SUPABASE_URL (https://<project-ref>.supabase.co)"
+ask NEXT_SUPABASE_URL "NEXT_SUPABASE_URL (https://<project-ref>.supabase.co)"
 ask SUPABASE_SECRET_KEY "SUPABASE_SECRET_KEY (secret key, bypasses row-level security)" yes
 
 case "$DIRECT_URL" in

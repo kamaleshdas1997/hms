@@ -77,8 +77,8 @@ Only names are listed here. Real values go in `.env` locally, in the hosting set
 | --- | --- | --- |
 | `DATABASE_URL` | App queries, through Supabase's transaction pooler (port 6543, with `?pgbouncer=true`) | Yes |
 | `DIRECT_URL` | Prisma migrations and the user commands, through the session pooler (port 5432, with `?schema=hms`) | Yes |
-| `SUPABASE_URL` | Supabase project address | No |
-| `SUPABASE_PUBLISHABLE_KEY` | Login | No |
+| `NEXT_SUPABASE_URL` | Supabase project address | No |
+| `NEXT_SUPABASE_PUBLISHABLE_KEY` | Login | No |
 | `SUPABASE_SECRET_KEY` | Creating users from the server. It bypasses row-level security. | Yes |
 | `SESSION_IDLE_MINUTES` | Minutes without activity before a login ends. 30 if left out. | No |
 
@@ -96,7 +96,7 @@ A guest has a nationality (Indian unless changed). For any other nationality the
 
 ## ID photo retention
 
-How long ID photos are kept is **not decided yet**, so automatic deletion is off. The super user sets the number of days after checkout on the Hotels page (it shows a warning while it is off). `npm run photos:retention` erases expired photos from storage, marks them erased in the list (the guest and bookings stay, with a note), writes an audit entry for each, and exits with an error if any could not be erased; the failed ones are tried again at the next run. Run it by hand (or from your own scheduler) with `DIRECT_URL`, `SUPABASE_URL` and `SUPABASE_SECRET_KEY` set; no workflow runs it now. Photos still waiting on a device past the period are erased there at the next sync. Copies in backups are not touched by the job: keep the backup period no longer than the retention period, so that they disappear by themselves.
+How long ID photos are kept is **not decided yet**, so automatic deletion is off. The super user sets the number of days after checkout on the Hotels page (it shows a warning while it is off). `npm run photos:retention` erases expired photos from storage, marks them erased in the list (the guest and bookings stay, with a note), writes an audit entry for each, and exits with an error if any could not be erased; the failed ones are tried again at the next run. Run it by hand (or from your own scheduler) with `DIRECT_URL`, `NEXT_SUPABASE_URL` and `SUPABASE_SECRET_KEY` set; no workflow runs it now. Photos still waiting on a device past the period are erased there at the next sync. Copies in backups are not touched by the job: keep the backup period no longer than the retention period, so that they disappear by themselves.
 
 ## Suspending a hotel and support access
 

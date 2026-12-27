@@ -13,7 +13,7 @@ export const PHOTO_BUCKET = "id-photos";
 /** The Supabase Storage bucket, reached with the server's secret key. It is never given to a browser. */
 export function supabasePhotoStore(): PhotoStore {
   const bucket = () =>
-    createClient(env("SUPABASE_URL"), env("SUPABASE_SECRET_KEY"), { auth: { persistSession: false } }).storage.from(PHOTO_BUCKET);
+    createClient(env("NEXT_SUPABASE_URL"), env("SUPABASE_SECRET_KEY"), { auth: { persistSession: false } }).storage.from(PHOTO_BUCKET);
   return {
     async put(path, bytes) {
       const { error } = await bucket().upload(path, bytes, { contentType: "application/octet-stream", upsert: false });
@@ -49,7 +49,7 @@ export function memoryPhotoStore(): PhotoStore & { files: Map<string, Uint8Array
 let current: PhotoStore | undefined;
 export const photoStore = (): PhotoStore =>
   // PHOTO_STORE=memory is for tests against the local Supabase only: it is ignored for any other address.
-  (current ??= process.env.PHOTO_STORE === "memory" && /^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(process.env.SUPABASE_URL ?? "")
+  (current ??= process.env.PHOTO_STORE === "memory" && /^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(process.env.NEXT_SUPABASE_URL ?? "")
     ? memoryPhotoStore()
     : supabasePhotoStore());
 export const setPhotoStore = (store: PhotoStore | undefined) => { current = store; };
