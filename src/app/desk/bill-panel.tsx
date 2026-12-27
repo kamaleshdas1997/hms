@@ -176,7 +176,7 @@ export function BillPanel({ booking, data }: { booking: BookingRecord; data: Dat
 
   if (!bill) {
     return (
-      <section aria-label="Bill">
+      <section className="card" aria-label="Bill">
         <h3>Bill</h3>
         {earlier}
         <p>{cancelled.length ? "The earlier bill was cancelled. A corrected bill can now be made." : "No bill has been prepared for this stay yet."}</p>
@@ -217,7 +217,7 @@ export function BillPanel({ booking, data }: { booking: BookingRecord; data: Dat
   }
 
   return (
-    <section aria-label="Bill">
+    <section className="card" aria-label="Bill">
       {earlier}
       <h3>{bill.status === "issued" ? `Bill ${bill.number} (issued)` : "Bill (draft)"}</h3>
       {bill.status === "issued" && (

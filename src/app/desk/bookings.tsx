@@ -260,7 +260,7 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
 
   return (
     <>
-    <form onSubmit={save} aria-label={existing ? "Edit booking" : "New booking"}>
+    <form onSubmit={save} className="card" aria-label={existing ? "Edit booking" : "New booking"}>
       <h2>{existing ? `Booking of ${existing.guestName}` : "New booking"}</h2>
       {error && <p className="notice error" role="alert">{error}</p>}
       {rows.map((r, i) => {

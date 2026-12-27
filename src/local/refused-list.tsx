@@ -21,10 +21,10 @@ export function RefusedList() {
     <section id="needs-attention" aria-label="Needs attention">
       <h2>Needs attention</h2>
       <p>The server did not accept these as they were. Nothing was lost: the details are below.</p>
-      <ul>
+      <ul className="attention">
         {items.map((item) =>
           item.kind === "conflict" ? (
-            <li key={item.id}>
+            <li key={item.id} className="card">
               <strong>Someone else changed {item.table} {item.recordId.slice(0, 8)} too.</strong> The other value was kept.
               {item.conflicts?.map((c) => (
                 <div key={c.field} className="conflict">
@@ -39,7 +39,7 @@ export function RefusedList() {
               ))}
             </li>
           ) : (
-            <li key={item.id}>
+            <li key={item.id} className="card">
               <strong>
                 {item.op === "delete" ? "Removing" : "Saving"} {item.table} {item.recordId.slice(0, 8)}
               </strong>{" "}

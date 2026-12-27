@@ -110,7 +110,7 @@ function CheckOut({ data, booking, today, done }: { data: Data; booking: Booking
   }
 
   return (
-    <section aria-label={`Check out ${booking.guestName}`}>
+    <section className="card" aria-label={`Check out ${booking.guestName}`}>
       <h3>Check out {booking.guestName}</h3>
       {error && <p className="notice error" role="alert">{error}</p>}
       {early && (

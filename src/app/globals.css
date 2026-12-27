@@ -179,6 +179,19 @@ input[type="radio"] { flex: none; width: 1.4rem; height: 1.4rem; margin: 0; acce
 .pin-form p { flex-basis: 100%; margin: 0; }
 .pin-form input { width: 8rem; }
 
+/* A row of buttons that switch the view. The chosen one is pressed in, and underlined so that it does not rest on the shadow alone. */
+.tabs { display: flex; flex-wrap: wrap; gap: .6rem; margin: 0 0 1.25rem; }
+.tabs [aria-current="page"], .tabs [aria-pressed="true"] {
+  background: var(--well);
+  box-shadow: var(--sunken);
+  text-decoration: underline 2px;
+  text-underline-offset: .3em;
+}
+.actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+.card form + form { margin-top: 1.5rem; }
+.attention { list-style: none; margin: 0; padding: 0; }
+.attention button { margin: .6rem .4rem 0 0; }
+
 /* Booking calendar: rooms down the side, days across. It scrolls sideways on a phone. */
 .cal-controls { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin-bottom: .75rem; }
 .cal-legend { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .75rem; }

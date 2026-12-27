@@ -49,7 +49,7 @@ export function PaymentsPanel({ booking, payments, canRecord, canRefund, today }
   }
 
   return (
-    <section aria-label="Payments">
+    <section className="card" aria-label="Payments">
       <h3>Payments</h3>
       <table aria-label="Balance">
         <tbody>

@@ -60,7 +60,7 @@ export function StayChanges({ booking, data }: { booking: BookingRecord; data: D
   }
 
   return (
-    <section aria-label="Extend or change room">
+    <section className="card" aria-label="Extend or change room">
       <h3>Extend the stay or change the room</h3>
       {message && <p className="notice" role="status">{message}</p>}
       <div className="field"><label><span>New checkout date</span><input type="date" value={until} min={addDays(booking.checkOut, 1)} onChange={(e) => setUntil(e.target.value)} /></label></div>
@@ -110,7 +110,7 @@ export function CancelPanel({ booking, data, today }: { booking: BookingRecord; 
   }
 
   return (
-    <section aria-label="Cancel booking">
+    <section className="card" aria-label="Cancel booking">
       <h3>Cancel the booking</h3>
       {message && <p className="notice" role="status">{message}</p>}
       <div className="field"><label><span>Reason</span><input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} /></label></div>

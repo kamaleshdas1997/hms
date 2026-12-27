@@ -89,13 +89,13 @@ function DeskBody() {
       {sync?.error && <p className="notice" role="alert">Sync problem: {sync.error}</p>}
       <PlanBanner role={view.user.role} />
       <RefusedList />
-      <nav aria-label="Front desk">
-        <button type="button" className={hash === "" ? undefined : "secondary"} onClick={() => go("")}>Overview</button>{" "}
-        <button type="button" className={hash === "today" ? undefined : "secondary"} onClick={() => go("today")}>Today</button>{" "}
-        <button type="button" className={hash === "rooms" ? undefined : "secondary"} onClick={() => go("rooms")}>Room status</button>{" "}
-        <button type="button" className={hash === "calendar" ? undefined : "secondary"} onClick={() => go("calendar")}>Calendar</button>{" "}
-        <button type="button" className={hash.startsWith("booking") ? undefined : "secondary"} onClick={() => go("bookings")}>Bookings</button>
-        {view.user.role === "owner" && <>{" "}<button type="button" className={hash === "reports" ? undefined : "secondary"} onClick={() => go("reports")}>Reports</button></>}
+      <nav aria-label="Front desk" className="tabs">
+        <button type="button" className="secondary" aria-current={hash === "" ? "page" : undefined} onClick={() => go("")}>Overview</button>{" "}
+        <button type="button" className="secondary" aria-current={hash === "today" ? "page" : undefined} onClick={() => go("today")}>Today</button>{" "}
+        <button type="button" className="secondary" aria-current={hash === "rooms" ? "page" : undefined} onClick={() => go("rooms")}>Room status</button>{" "}
+        <button type="button" className="secondary" aria-current={hash === "calendar" ? "page" : undefined} onClick={() => go("calendar")}>Calendar</button>{" "}
+        <button type="button" className="secondary" aria-current={hash.startsWith("booking") ? "page" : undefined} onClick={() => go("bookings")}>Bookings</button>
+        {view.user.role === "owner" && <>{" "}<button type="button" className="secondary" aria-current={hash === "reports" ? "page" : undefined} onClick={() => go("reports")}>Reports</button></>}
       </nav>
       {hash.startsWith("booking") && (
         <DeskBookings view={hash === "bookings" ? "list" : hash.replace(/^booking\//, "")} go={go} />

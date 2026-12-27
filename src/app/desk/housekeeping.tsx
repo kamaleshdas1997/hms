@@ -42,7 +42,7 @@ function Body({ data }: { data: Data }) {
                 {s && s.status !== "repair" && s.note && <span>{s.note}</span>}
               </div>
               {canMark && (
-                <div>
+                <div className="actions">
                   {name !== "clean" && <button type="button" className="secondary" onClick={() => void setRoomState(r.id, "clean")}>Mark room {r.number} clean</button>}
                   {name !== "dirty" && <button type="button" className="secondary" onClick={() => void setRoomState(r.id, "dirty")}>Mark room {r.number} dirty</button>}
                   <button type="button" className="secondary" onClick={() => setRepairing(r.id)}>Mark room {r.number} under repair</button>
@@ -71,7 +71,7 @@ function RepairForm({ data, roomId, today, done }: { data: Data; roomId: string;
     done();
   }
   return (
-    <form onSubmit={save} aria-label={`Repair of room ${number}`}>
+    <form onSubmit={save} className="card" aria-label={`Repair of room ${number}`}>
       <h3>Room {number} under repair</h3>
       {error && <p className="notice error" role="alert">{error}</p>}
       <div className="field"><label><span>First night it cannot be booked</span><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label></div>
