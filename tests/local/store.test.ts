@@ -1,6 +1,8 @@
 import Dexie from "dexie";
 import { beforeEach, describe, expect, it } from "vitest";
+import { newDataKey } from "@/local/crypto";
 import { LocalDb } from "@/local/db";
+import { encryption } from "@/local/encrypt";
 import { newId } from "@/local/ids";
 import { Store } from "@/local/store";
 import { checkStorage, storageMessage, LOW_BYTES } from "@/local/storage";
@@ -17,7 +19,7 @@ function snapshot(over: Partial<Snapshot> = {}, hotelId = "h1"): Snapshot {
     hotel: { id: hotelId, name: "Test", timeZone: "Asia/Kolkata" },
     user: { id: "u1", name: "Asha", role: "owner" },
     permissions: ["booking.edit"],
-    roomTypes: [], rooms: [], bookings: [], guests: [], payments: [], roomStatus: [], bills: [], creditNotes: [], prices: [], gstBrackets: [], settings: [],
+    roomTypes: [], rooms: [], bookings: [], guests: [], payments: [], roomStatus: [], bills: [], creditNotes: [], prices: [], settings: [],
     ...over,
   };
 }
@@ -90,12 +92,10 @@ describe("the shared data layer", () => {
         booking("far", "2029-01-01", "2029-01-05"),
       ],
       prices: [{ id: "p", hotelId: "h1", updatedAt: "x" }],
-      gstBrackets: [{ id: "g", hotelId: "h1", updatedAt: "x" }],
       settings: [{ key: "timeZone", value: "Asia/Kolkata" }],
     }));
     expect((await store.list("bookings")).map((b) => b.id)).toEqual(["recent"]);
     expect(await db.prices.count()).toBe(1);
-    expect(await db.gstBrackets.count()).toBe(1);
     expect(await store.meta("settings")).toEqual([{ key: "timeZone", value: "Asia/Kolkata" }]);
   });
 
@@ -145,6 +145,28 @@ describe("updating the local database", () => {
     expect(await v2.refused.count()).toBe(0);
   });
 
+  it("gives each room the rate its GST bracket had, in the upgrade to version 9, also when the rows are sealed", async () => {
+    for (const key of [undefined, newDataKey()]) {
+      const name = `upgrade-${++n}`;
+      const v8 = new Dexie(name);
+      if (key) v8.use(encryption(key));
+      v8.version(8).stores({
+        rooms: "id", roomTypes: "id", bookings: "id, checkIn, checkOut", prices: "id", gstBrackets: "id", guests: "id, name", payments: "id, bookingId",
+        roomStatus: "id", bills: "id, bookingId", creditNotes: "id, billId", outbox: "++seq, &changeId, table, recordId", refused: "++id, &changeId", meta: "key",
+      });
+      const rates = [{ rateBp: 500, effectiveFrom: "2017-07-01" }, { rateBp: 1200, effectiveFrom: "2020-01-01" }, { rateBp: 4000, effectiveFrom: "2999-01-01" }];
+      await v8.table("gstBrackets").put({ id: "g", hotelId: "h1", updatedAt: "x", name: "T", retired: false, rates });
+      await v8.table("rooms").put({ id: "r1", hotelId: "h1", updatedAt: "x", number: "5", gstBracketId: "g" });
+      await v8.table("outbox").add({ changeId: "c1", table: "bookings", recordId: "b1", op: "put", record: { id: "b1", note: "mine" }, createdAt: "a" });
+      v8.close();
+      const now = new LocalDb(name, key);
+      expect(await now.rooms.get("r1")).toMatchObject({ number: "5", gstRateBp: 1200 });
+      expect(await now.outbox.toArray()).toMatchObject([{ changeId: "c1", record: { note: "mine" } }]);
+      expect(now.tables.map((t) => t.name)).not.toContain("gstBrackets");
+      now.close();
+    }
+  });
+
   it("keeps waiting changes when a later version adds an index", async () => {
     const name = `upgrade-${++n}`;
     const first = new LocalDb(name);
@@ -156,7 +178,7 @@ describe("updating the local database", () => {
     class Next extends LocalDb {
       constructor() {
         super(name);
-        this.version(9).stores({ rooms: "id, number" }).upgrade((tx) => tx.table("rooms").toCollection().modify({ upgraded: true }));
+        this.version(10).stores({ rooms: "id, number" }).upgrade((tx) => tx.table("rooms").toCollection().modify({ upgraded: true }));
       }
     }
     const next = new Next();

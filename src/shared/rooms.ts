@@ -13,7 +13,8 @@ export interface RoomRecord {
   number: string;
   roomTypeId: string;
   pricePaise: Paise;
-  gstBracketId: string;
+  /** The GST rate the owner typed for this room, in basis points: 5% is 500. */
+  gstRateBp: number;
   checkInTime: string | null;
   checkOutTime: string | null;
   hidden: boolean;
@@ -44,11 +45,10 @@ export interface Economics {
 
 /** Price, GST, each deduction and net income for one night. Deductions come off the price before GST. */
 export function roomEconomics(
-  room: Pick<RoomRecord, "pricePaise" | "deductions">,
+  room: Pick<RoomRecord, "pricePaise" | "deductions" | "gstRateBp">,
   settings: { gstRegistered: boolean; pricesIncludeGst: boolean },
-  gstRateBp: number,
 ): Economics {
-  const price = breakdown({ pricePaise: room.pricePaise, gstRegistered: settings.gstRegistered, pricesIncludeGst: settings.pricesIncludeGst, gstRateBp });
+  const price = breakdown({ pricePaise: room.pricePaise, gstRegistered: settings.gstRegistered, pricesIncludeGst: settings.pricesIncludeGst, gstRateBp: room.gstRateBp });
   const deductions = room.deductions.map((d) => ({ id: d.id, name: d.name, paise: deductionPaise(price.basePaise, d) }));
   const totalDeductionPaise = deductions.reduce((sum, d) => sum + d.paise, 0);
   return { price, deductions, totalDeductionPaise, netIncomePaise: price.basePaise - totalDeductionPaise };

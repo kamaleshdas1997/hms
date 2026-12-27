@@ -3,7 +3,6 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/auth";
 import { listBookings, saveBooking } from "@/server/bookings";
 import { withDb } from "@/server/db";
-import { listBrackets } from "@/server/gst";
 import { listGuests, saveGuest } from "@/server/guests";
 import { createRoomType, createRooms } from "@/server/rooms";
 import { applyChanges } from "@/server/sync";
@@ -22,9 +21,8 @@ beforeAll(async () => {
   hotel = await createHotel(superUser, "Guest Hotel");
   other = await createHotel(superUser, "Guest Hotel Two");
   owner = await hotel.owner();
-  const { rule } = await listBrackets(owner);
   const type = await createRoomType(owner, { name: "Double" });
-  roomId = (await createRooms(owner, [{ number: "101", roomTypeId: type, pricePaise: 200_000, gstBracketId: rule.belowBracketId }]))[0]!;
+  roomId = (await createRooms(owner, [{ number: "101", roomTypeId: type, pricePaise: 200_000, gstRateBp: 500 }]))[0]!;
   device = await newDevice(owner);
 });
 
@@ -32,7 +30,7 @@ const run = <T>(actor: Actor, fn: (db: Parameters<Parameters<typeof withDb>[1]>[
 const guest = (name: string, phone = "9000000000") => ({ id: randomUUID(), name, phone, address: "" });
 const stay = (guests: BookingData["guests"], checkIn = "2027-03-01", checkOut = "2027-03-03"): BookingData => ({
   id: randomUUID(), status: "booked", guestName: "Main", guestPhone: "1", guestAddress: "", checkIn, checkOut, guests,
-  nights: buildNights({ room: { id: roomId, pricePaise: 200_000, deductions: [] }, bracket: { rates: [{ effectiveFrom: "2017-07-01", rateBp: 500 }] }, settings: { gstRegistered: false, pricesIncludeGst: false }, checkIn, checkOut }),
+  nights: buildNights({ room: { id: roomId, pricePaise: 200_000, gstRateBp: 500, deductions: [] }, settings: { gstRegistered: false, pricesIncludeGst: false }, checkIn, checkOut }),
 });
 const withoutGuestPermission = (actor: Actor) => ({ ...actor, permissions: new Set([...actor.permissions].filter((p) => p !== "guest.edit")) }) as Actor;
 

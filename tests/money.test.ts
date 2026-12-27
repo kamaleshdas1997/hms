@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { breakdown, parsePercentBp, parseRupees, percentOf, rateOn, rupees, suggestBracket, type PriceInput } from "@/shared/money";
+import { breakdown, parsePercentBp, parseRupees, percentOf, rupees, usualGstRateBp, type PriceInput } from "@/shared/money";
 
 const input = (over: Partial<PriceInput> = {}): PriceInput => ({
   pricePaise: 200_000, pricesIncludeGst: false, gstRateBp: 500, gstRegistered: true, ...over,
@@ -44,7 +44,7 @@ describe("price and GST", () => {
     }
   });
 
-  it("handles zero and a 0% bracket", () => {
+  it("handles zero and a 0% rate", () => {
     expect(breakdown(input({ pricePaise: 0 }))).toMatchObject({ basePaise: 0, gstPaise: 0, totalPaise: 0, netIncomePaise: 0 });
     expect(breakdown(input({ gstRateBp: 0 }))).toMatchObject({ gstPaise: 0, totalPaise: 200_000 });
   });
@@ -71,19 +71,9 @@ describe("price and GST", () => {
   });
 });
 
-describe("which GST bracket", () => {
-  const rule = { thresholdPaise: 750_000, belowBracketId: "five", aboveBracketId: "eighteen" };
-  it("suggests 5% up to and including ₹7,500, and 18% above", () => {
-    expect(suggestBracket(0, rule)).toBe("five");
-    expect(suggestBracket(750_000, rule)).toBe("five");
-    expect(suggestBracket(750_001, rule)).toBe("eighteen");
-    expect(suggestBracket(1_000_000, rule)).toBe("eighteen");
-  });
-  it("uses the rate that applied on the day", () => {
-    const bracket = { rates: [{ rateBp: 500, effectiveFrom: "2024-01-01" }, { rateBp: 600, effectiveFrom: "2027-04-01" }] };
-    expect(rateOn(bracket, "2027-03-31")).toBe(500);
-    expect(rateOn(bracket, "2027-04-01")).toBe(600);
-    expect(() => rateOn(bracket, "2023-12-31")).toThrow("no rate");
+describe("the usual GST rate", () => {
+  it("is 5% up to and including ₹7,500, and 18% above", () => {
+    expect([0, 750_000, 750_001, 1_000_000].map(usualGstRateBp)).toEqual([500, 500, 1800, 1800]);
   });
 });
 

@@ -4,7 +4,6 @@ import type { Actor } from "@/server/auth";
 import { createBooking } from "@/server/bookings";
 import { exportCsv } from "@/server/export";
 import { changeExpenses, listCategories } from "@/server/expenses";
-import { listBrackets } from "@/server/gst";
 import { getReport } from "@/server/reports";
 import { createRoomType, createRooms } from "@/server/rooms";
 import { money, safeText, toCsv } from "@/shared/csv";
@@ -63,9 +62,8 @@ beforeAll(async () => {
   hotel = await createHotel(await createSuperUser(), "Export Hotel");
   owner = await hotel.owner();
   manager = await hotel.manager();
-  const { rule } = await listBrackets(owner);
   const type = await createRoomType(owner, { name: "Double" });
-  const [room] = await createRooms(owner, [{ number: "101", roomTypeId: type, pricePaise: 200_000, gstBracketId: rule.belowBracketId }]);
+  const [room] = await createRooms(owner, [{ number: "101", roomTypeId: type, pricePaise: 200_000, gstRateBp: 500 }]);
   const stayed = await createBooking(owner, { id: randomUUID(), roomId: room!, checkIn: "2027-03-10", checkOut: "2027-03-12", guestName: '=HYPERLINK("http://evil","click")', guestPhone: "1" });
   await admin.query("update hms.bookings set status = 'checked_out' where id = $1", [stayed.id]);
   const cat = (await listCategories(owner))[0]!;

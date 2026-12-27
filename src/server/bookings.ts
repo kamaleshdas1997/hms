@@ -5,7 +5,6 @@ import { mergeFields, NeedsAttention } from "./conflicts";
 import { withDb, type Db } from "./db";
 import { AppError, ForbiddenError } from "./errors";
 import { getProfile } from "./hotel-profile";
-import { listBrackets } from "./gst";
 import { listRooms } from "./rooms";
 import { markDirtyAfterCheckout } from "./room-status";
 import { registerSyncTable } from "./sync";
@@ -280,21 +279,20 @@ registerSyncTable("bookings", {
 
 // ------------------------------------------------------------------------------ online helpers
 
-/** Books one room for dates, pricing each night from the room, the hotel's settings and the GST brackets as they are now. */
+/** Books one room for dates, pricing each night from the room and the hotel's settings as they are now. */
 export async function createBooking(
   actor: Actor,
   input: { id: string; roomId: string; checkIn: Day; checkOut: Day; guestName: string; guestPhone: string; guestAddress?: string; chargedPaise?: number },
 ): Promise<BookingData> {
   viewer(actor);
   if (!actor.permissions.has("booking.edit")) throw new ForbiddenError();
-  const [rooms, gst, profile] = await Promise.all([listRooms(actor), listBrackets(actor), getProfile(actor)]);
+  const [rooms, profile] = await Promise.all([listRooms(actor), getProfile(actor)]);
   const room = rooms.find((r) => r.id === input.roomId);
   if (!room) throw new AppError("Choose a room.");
-  const bracket = gst.brackets.find((b) => b.id === room.gstBracketId)!;
   const data: BookingData = {
     id: input.id, status: "booked", guestName: input.guestName, guestPhone: input.guestPhone, guestAddress: input.guestAddress ?? "",
     checkIn: input.checkIn, checkOut: input.checkOut,
-    nights: buildNights({ room, bracket, settings: profile, checkIn: input.checkIn, checkOut: input.checkOut, chargedPaise: input.chargedPaise }),
+    nights: buildNights({ room, settings: profile, checkIn: input.checkIn, checkOut: input.checkOut, chargedPaise: input.chargedPaise }),
   };
   if (!data.nights.length) throw new AppError("Checkout must be after check-in.");
   await withDb(scopeOf(actor), (db) => saveBooking(db, actor, data));

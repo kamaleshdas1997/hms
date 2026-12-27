@@ -46,8 +46,8 @@ Each room carries its own price and GST rate, and the bill starts from them.
 **Room setup**
 
 - Room type, room number, price per night, deductions and check-in/out times.
-- GST bracket per room, chosen from a list (0%, 5%, 18%). The list is editable by the super user, so a rate change needs no code.
-- The app suggests the bracket from the price, and the owner can change it.
+- GST rate per room, typed by the owner as a percentage. The super user does not set GST. When the law changes, each owner updates their own rooms.
+- The app fills in the usual rate for the price, and the owner can type another.
 
 **Current rates for hotel rooms**
 
@@ -125,7 +125,7 @@ The app works offline by default. Front desk work is saved on the device first a
 ## Build phases
 
 1. **Foundation:** login, forced password change, roles and the manager permissions page, super user onboarding of hotels, offline storage and sync.
-2. **Setup:** hotel details, room types, rooms, prices, deductions and GST brackets.
+2. **Setup:** hotel details, room types, rooms, prices, GST rates and deductions.
 3. **Daily work:** booking calendar, guests and ID photos, payments, check-in and checkout, housekeeping, GST bills.
 4. **Reports:** daily, weekly, monthly, yearly and custom range, with GST summary, expenses and CSV export.
 5. **Business:** subscription limits and expiry, audit log screen, two-step login, security hardening.

@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { changePassword, logIn, logOut, selectHotel } from "@/server/auth";
 import { setDefaults } from "@/server/default-permissions";
-import { addBracket, addRate, setRetired, setRule } from "@/server/gst";
 import { updateProfile } from "@/server/hotel-profile";
 import { parsePercentBp, parseRupees } from "@/shared/money";
 import { addDeduction, copyDeductions, createRooms, createRoomType, removeDeduction, updateRoom, updateRoomType } from "@/server/rooms";
@@ -263,32 +262,6 @@ export async function saveProfileAction(_: FormState<number>, form: FormData): P
 const percentToBp = (value: string) => parsePercentBp(value) ?? -1; // -1 is refused with a clear message
 const rupeesToPaise = (value: string) => parseRupees(value) ?? -1;
 
-export async function gstAction(_: FormState<number>, form: FormData): Promise<FormState<number>> {
-  const actor = await requireActor();
-  const result = await formResult(async () => {
-    switch (text(form, "do")) {
-      case "add-bracket":
-        await addBracket(actor, { name: text(form, "name"), rateBp: percentToBp(text(form, "rate")), effectiveFrom: text(form, "from") });
-        break;
-      case "add-rate":
-        await addRate(actor, { bracketId: text(form, "bracketId"), rateBp: percentToBp(text(form, "rate")), effectiveFrom: text(form, "from") });
-        break;
-      case "retire":
-        await setRetired(actor, text(form, "bracketId"), true);
-        break;
-      case "restore":
-        await setRetired(actor, text(form, "bracketId"), false);
-        break;
-      case "rule":
-        await setRule(actor, { thresholdPaise: rupeesToPaise(text(form, "threshold")), belowBracketId: text(form, "below"), aboveBracketId: text(form, "above") });
-        break;
-    }
-    return Date.now();
-  });
-  revalidatePath("/admin/gst");
-  return result;
-}
-
 // ---------------------------------------------------------------------------------- plans and invoices
 
 const whole = (value: string) => (value.trim() === "" ? null : Number(value));
@@ -370,7 +343,7 @@ export async function roomAction(_: FormState<number>, form: FormData): Promise<
     const id = text(form, "id");
     const fields = () => ({
       number: text(form, "number"), roomTypeId: text(form, "roomTypeId"), pricePaise: rupeesToPaise(text(form, "price")),
-      gstBracketId: text(form, "gstBracketId"), checkInTime: text(form, "checkInTime") || null, checkOutTime: text(form, "checkOutTime") || null,
+      gstRateBp: percentToBp(text(form, "gstRate")), checkInTime: text(form, "checkInTime") || null, checkOutTime: text(form, "checkOutTime") || null,
     });
     switch (text(form, "do")) {
       case "add":
@@ -388,7 +361,7 @@ export async function roomAction(_: FormState<number>, form: FormData): Promise<
       case "bulk": {
         const rows = JSON.parse(text(form, "rows")) as { number: string; price: string }[];
         await createRooms(actor, rows.map((r) => ({
-          number: r.number, roomTypeId: text(form, "roomTypeId"), pricePaise: rupeesToPaise(r.price), gstBracketId: text(form, "gstBracketId"),
+          number: r.number, roomTypeId: text(form, "roomTypeId"), pricePaise: rupeesToPaise(r.price), gstRateBp: percentToBp(text(form, "gstRate")),
         })));
         break;
       }

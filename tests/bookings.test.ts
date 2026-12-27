@@ -3,7 +3,6 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/auth";
 import { createBooking, listBookings, saveBooking } from "@/server/bookings";
 import { withDb } from "@/server/db";
-import { listBrackets } from "@/server/gst";
 import { addDeduction, createRoomType, createRooms, updateRoom } from "@/server/rooms";
 import { buildNights, bookingTotals, freeRooms, type BookingData } from "@/shared/bookings";
 import { applyChanges } from "@/server/sync";
@@ -20,9 +19,8 @@ let deviceB: { deviceId: string; deviceSecret: string };
 beforeAll(async () => {
   hotel = await createHotel(await createSuperUser(), "Booking Hotel");
   owner = await hotel.owner();
-  const { rule } = await listBrackets(owner);
   const type = await createRoomType(owner, { name: "Double" });
-  roomIds = await createRooms(owner, ["101", "102", "103"].map((number) => ({ number, roomTypeId: type, pricePaise: 200_000, gstBracketId: rule.belowBracketId })));
+  roomIds = await createRooms(owner, ["101", "102", "103"].map((number) => ({ number, roomTypeId: type, pricePaise: 200_000, gstRateBp: 500 })));
   await addDeduction(owner, roomIds[0]!, { name: "Site", kind: "percent", value: 1000 });
   deviceA = await newDevice(owner);
   deviceB = await newDevice(owner);
@@ -134,7 +132,7 @@ describe("two devices booking the same room offline", () => {
   };
   const offline = (roomId: string, checkIn: string, checkOut: string, name: string): BookingData => {
     const nights = buildNights({
-      room: { id: roomId, pricePaise: 200_000, deductions: [] }, bracket: { rates: [{ effectiveFrom: "2017-07-01", rateBp: 500 }] },
+      room: { id: roomId, pricePaise: 200_000, gstRateBp: 500, deductions: [] },
       settings: { gstRegistered: false, pricesIncludeGst: false }, checkIn, checkOut,
     });
     return { id: randomUUID(), status: "booked", guestName: name, guestPhone: "1", guestAddress: "", checkIn, checkOut, nights };
