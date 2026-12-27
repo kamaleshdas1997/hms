@@ -1,13 +1,12 @@
 name: Deploy to dev
 
-# Runs when a change reaches develop (not for documents alone): the checks, then the migrations are applied to the dev database.
-# Nothing here touches production: that is deploy.yml, on main.
-# The dev database is a separate Supabase project. Its DIRECT_URL lives in the `development` environment (Settings, Environments).
-# Without that secret the run says so and ends green, like the staging step of deploy.yml.
+# Runs when a database change reaches develop (anything under prisma/): lint, then the migrations are applied to the dev database.
+# Nothing else runs here, and nothing touches production. The dev database is a separate Supabase project; its DIRECT_URL
+# (session pooler, port 5432, ?schema=hms) is the secret of the `development` environment, or a repository secret.
 on:
   push:
     branches: [develop]
-    paths-ignore: ["**.md", "docs/**"]
+    paths: ["prisma/**", ".github/workflows/deploy-dev.yml"]
   workflow_dispatch:
 
 permissions:
@@ -18,50 +17,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  checks:
-    name: Checks
-    uses: ./.github/workflows/checks.yml
-
   migrate:
-    name: Migrate the dev database
-    needs: checks
-    # workflow_dispatch has no earlier commit to compare with, so the checks report every area changed and the migration runs.
-    if: ${{ needs.checks.result == 'success' && needs.checks.outputs.db == 'true' }}
+    name: Lint and migrate the dev database
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: development
     env:
       DIRECT_URL: ${{ secrets.DIRECT_URL }}
     steps:
-      - name: Say when there is no dev database
-        if: env.DIRECT_URL == ''
-        run: |
-          echo "::warning::No dev database is set up, so the migrations were not applied. Add DIRECT_URL to the development environment."
-          echo "⚠️ **The dev database was not migrated:** the development environment has no DIRECT_URL." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v7
-        if: env.DIRECT_URL != ''
       - uses: actions/setup-node@v7
-        if: env.DIRECT_URL != ''
         with:
           node-version: 22
           cache: npm
-      - if: env.DIRECT_URL != ''
-        run: npm ci
-      - name: Apply migrations
-        if: env.DIRECT_URL != ''
-        run: npx prisma migrate deploy
-      - name: Check that the database matches the migrations
-        if: env.DIRECT_URL != ''
+      - run: npm ci
+      - run: npm run lint
+      - run: npx prisma validate
+      - name: Stop when there is no dev database
+        if: env.DIRECT_URL == ''
         run: |
-          npx prisma migrate status
-          echo "✅ The dev database is up to date with the migrations on \`develop\` ($GITHUB_SHA)." >> "$GITHUB_STEP_SUMMARY"
-
-  skipped:
-    name: Say what was not migrated
-    needs: checks
-    if: ${{ !cancelled() && needs.checks.result == 'success' && needs.checks.outputs.db != 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - run: |
-          echo "Nothing to migrate, because no migration or database file changed." >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::The secret DIRECT_URL is not set, so the dev database was not migrated."
+          exit 1
+      - run: npx prisma migrate deploy
+      - run: npx prisma migrate status
