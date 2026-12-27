@@ -78,7 +78,7 @@ export function AddRoomForms(props: Props) {
 function AddOne(props: Props) {
   const f = useRoomFields(props);
   return (
-    <ActionForm action={roomAction} label="Add a room">
+    <ActionForm action={roomAction} label="Add a room" className="card">
       <input type="hidden" name="do" value="add" />
       <Field label="Room number" name="number" maxLength={12} />
       <Fields props={props} f={f} />
@@ -123,7 +123,7 @@ function Bulk(props: Props) {
   const bad = problems.some(Boolean);
 
   return (
-    <ActionForm action={roomAction} label="Add several rooms">
+    <ActionForm action={roomAction} label="Add several rooms" className="card">
       <input type="hidden" name="do" value="bulk" />
       <input type="hidden" name="rows" value={JSON.stringify(rows ?? [])} />
       <Fields props={props} f={f} />
@@ -132,6 +132,7 @@ function Bulk(props: Props) {
       <button type="button" className="secondary" onClick={make}>Preview rooms</button>
       {rows && (
         <>
+          <div className="table-scroll" tabIndex={0}>
           <table aria-label="Preview of the rooms">
             <thead><tr><th>Room number</th><th>Price per night (₹)</th><th /></tr></thead>
             <tbody>
@@ -144,6 +145,7 @@ function Bulk(props: Props) {
               ))}
             </tbody>
           </table>
+          </div>
           {bad && <p className="notice error" role="alert">Fix the rooms marked above. Nothing is saved until they are fixed.</p>}
           <SubmitButton>{`Add ${rows.length} rooms`}</SubmitButton>
         </>

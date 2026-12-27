@@ -17,7 +17,7 @@ export function RoomEditor({
   return (
     <>
       <h2>Details</h2>
-      <ActionForm action={roomAction} label="Room details">
+      <ActionForm action={roomAction} label="Room details" className="card">
         <input type="hidden" name="do" value="save" />
         <input type="hidden" name="id" value={room.id} />
         <Field label="Room number" name="number" defaultValue={room.number} maxLength={12} />
@@ -65,7 +65,7 @@ export function RoomEditor({
           </li>
         ))}
       </ul>
-      <ActionForm action={roomAction} label="Add a deduction">
+      <ActionForm action={roomAction} label="Add a deduction" className="card">
         <input type="hidden" name="do" value="add-deduction" />
         <input type="hidden" name="id" value={room.id} />
         <Field label="Name of the deduction" name="name" maxLength={40} placeholder="Booking site commission" />
@@ -84,7 +84,7 @@ export function RoomEditor({
       {room.deductions.length > 0 && others.length > 0 && (
         <>
           <h3>Copy these deductions to other rooms</h3>
-          <ActionForm action={roomAction} label="Copy deductions">
+          <ActionForm action={roomAction} label="Copy deductions" className="card">
             <input type="hidden" name="do" value="copy-deductions" />
             <input type="hidden" name="id" value={room.id} />
             <fieldset className="plain">

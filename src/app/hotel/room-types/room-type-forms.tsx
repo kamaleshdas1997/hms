@@ -30,7 +30,7 @@ export function RoomTypeForms({ types }: { types: RoomTypeRecord[] }) {
         ))}
       </ul>
       <h2>Add a room type</h2>
-      <ActionForm action={roomTypeAction} label="Add a room type">
+      <ActionForm action={roomTypeAction} label="Add a room type" className="card">
         <input type="hidden" name="do" value="add" />
         <Field label="Name" name="name" maxLength={60} placeholder="Double" />
         <Field label="Usual price (₹ per night)" name="price" required={false} inputMode="decimal" />

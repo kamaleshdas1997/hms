@@ -33,7 +33,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
       {problem && <p className="notice warning" role="alert">{problem}</p>}
       {result && (
         <>
-          <form method="get" aria-label="Filter the history">
+          <form method="get" className="card" aria-label="Filter the history">
             <div className="field"><label><span>Person</span>
               <select name="who" defaultValue={p.who ?? ""}><option value="">Everyone</option>{result.people.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label></div>
             <div className="field"><label><span>What was done</span>
