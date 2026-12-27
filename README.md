@@ -202,7 +202,7 @@ Locally, reset emails go to the mail catcher at http://127.0.0.1:54324.
 
 Work flows **develop → main → release**. All new work goes to `develop`; `main` is what is ready to ship; `release` is where the version is set.
 
-There is **one** GitHub Actions workflow, `.github/workflows/deploy-dev.yml`. It runs when a change under `prisma/` (migrations or `schema.prisma`) is pushed to `develop`, and by hand from the Actions tab: `npm run lint`, `prisma validate`, `prisma migrate deploy` on the dev database, then `prisma migrate status`. A push that changes nothing under `prisma/` runs nothing.
+There is **one** GitHub Actions workflow, `.github/workflows/deploy-dev.yml`. It runs when a change under `prisma/` (migrations or `schema.prisma`) is pushed to `develop`, and by hand from the Actions tab: `npm run lint`, `prisma validate`, `prisma migrate deploy` on the dev database, then `prisma migrate status`, then `npm run db:app-login`: it creates or updates the web app's own database login from the secret `DATABASE_URL` (the `hms_web.<project-ref>` URL, port 6543, `?pgbouncer=true`), and is skipped with a warning when that secret is missing. A push that changes nothing under `prisma/` runs nothing.
 
 Setup once: in GitHub, Settings, Environments, create `development` with the secret `DIRECT_URL`, the session pooler of a dev Supabase project of its own (port 5432, ending `?schema=hms`). A repository secret of the same name also works. Without it the run fails and says why.
 

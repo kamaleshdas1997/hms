@@ -40,3 +40,13 @@ jobs:
           exit 1
       - run: npx prisma migrate deploy
       - run: npx prisma migrate status
+      # Creates the web app's own login from the DATABASE_URL secret (user hms_web.<project-ref>), or updates its password. Safe to repeat.
+      - name: Create or update the web app login
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::warning::The secret DATABASE_URL is not set, so the web app login was not created."
+          else
+            npm run db:app-login
+          fi
