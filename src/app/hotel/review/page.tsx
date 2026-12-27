@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { NoAccess, Shell } from "@/components/shell";
+import { NoAccess } from "@/components/shell";
 import { Empty } from "@/components/state";
 import { listHeld } from "@/server/review";
 import { requireActor } from "@/server/request";
@@ -11,12 +11,12 @@ export const metadata: Metadata = { title: "Held changes" };
 export default async function HeldChangesPage() {
   const actor = await requireActor();
   if (!actor.hotel || (actor.hotel.role !== "owner" && !actor.isSuperUser)) {
-    return <Shell actor={actor}><NoAccess /></Shell>;
+    return <NoAccess />;
   }
   const { timeZone } = actor.hotel;
   const held = (await listHeld(actor)).filter((h) => !h.review);
   return (
-    <Shell actor={actor}>
+    <>
       <h1>Held changes</h1>
       <p>
         These were made offline by someone who had lost access, or a permission, before the change reached the
@@ -41,6 +41,6 @@ export default async function HeldChangesPage() {
           ))}
         </ul>
       )}
-    </Shell>
+    </>
   );
 }

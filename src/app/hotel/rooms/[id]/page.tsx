@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { NoAccess, Shell } from "@/components/shell";
+import { NoAccess } from "@/components/shell";
 import { listBrackets } from "@/server/gst";
 import { getProfile } from "@/server/hotel-profile";
 import { requireActor } from "@/server/request";
@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Room" };
 export default async function RoomPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const actor = await requireActor();
-  if (!actor.hotel || !actor.permissions.has("room.edit")) return <Shell actor={actor}><NoAccess /></Shell>;
+  if (!actor.hotel || !actor.permissions.has("room.edit")) return <NoAccess />;
   const [rooms, types, gst, profile] = await Promise.all([listRooms(actor), listRoomTypes(actor), listBrackets(actor), getProfile(actor)]);
   const room = rooms.find((r) => r.id === id);
   if (!room) notFound();
@@ -24,7 +24,7 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
   const rateBp = rateOn(bracket, dayOf(new Date(), actor.hotel.timeZone));
   const e = roomEconomics(room, profile, rateBp);
   return (
-    <Shell actor={actor}>
+    <>
       <p><Link href="/hotel/rooms">All rooms</Link></p>
       <h1>Room {room.number}</h1>
       <h2>What this room earns per night</h2>
@@ -47,6 +47,6 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
         pricesIncludeGst={profile.pricesIncludeGst}
         others={rooms.filter((r) => r.id !== room.id).map((r) => ({ id: r.id, number: r.number }))}
       />
-    </Shell>
+    </>
   );
 }

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { NoAccess, Shell } from "@/components/shell";
+import { NoAccess } from "@/components/shell";
 import { Empty } from "@/components/state";
 import { listDevices } from "@/server/devices";
 import { requireActor } from "@/server/request";
@@ -10,12 +10,12 @@ export const metadata: Metadata = { title: "Devices" };
 
 export default async function DevicesPage() {
   const actor = await requireActor();
-  if (!actor.hotel) return <Shell actor={actor}><NoAccess /></Shell>;
+  if (!actor.hotel) return <NoAccess />;
   const { timeZone } = actor.hotel;
   const isOwner = actor.hotel.role === "owner" || actor.isSuperUser;
   const devices = await listDevices(actor);
   return (
-    <Shell actor={actor}>
+    <>
       <h1>Devices</h1>
       <p>
         {isOwner
@@ -41,6 +41,6 @@ export default async function DevicesPage() {
           ))}
         </ul>
       )}
-    </Shell>
+    </>
   );
 }

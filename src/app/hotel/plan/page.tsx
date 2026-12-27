@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { NoAccess, Shell } from "@/components/shell";
+import { NoAccess } from "@/components/shell";
 import { getUsage } from "@/server/limits";
 import { getSubscription } from "@/server/plans";
 import { requireActor } from "@/server/request";
@@ -10,10 +10,10 @@ const of = (used: number, limit: number | null) => (limit === null ? `${used} (n
 
 export default async function PlanPage() {
   const actor = await requireActor();
-  if (!actor.hotel || !actor.permissions.has("report.view")) return <Shell actor={actor}><NoAccess /></Shell>;
+  if (!actor.hotel || !actor.permissions.has("report.view")) return <NoAccess />;
   const [usage, sub] = await Promise.all([getUsage(actor), getSubscription(actor, actor.hotel.id)]);
   return (
-    <Shell actor={actor}>
+    <>
       <h1>Plan and use</h1>
       <p>Your plan is <strong>{usage.planName}</strong>{sub?.endsOn ? `, to ${sub.endsOn}` : ""}{sub?.trialEndsOn ? `. The trial ends on ${sub.trialEndsOn}` : ""}.</p>
       <table aria-label="Use against the plan">
@@ -25,6 +25,6 @@ export default async function PlanPage() {
         </tbody>
       </table>
       <p>Moving to a smaller plan never deletes anything. It only stops you adding more than the new plan allows.</p>
-    </Shell>
+    </>
   );
 }
