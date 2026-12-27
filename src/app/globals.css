@@ -1,9 +1,23 @@
+/*
+ * The look is soft (neumorphic), but only a little: things you press are raised, things you fill in are sunken, and
+ * things you read are flat. The shadows are too faint to be the only sign of anything, so every control also has an
+ * outline or a solid fill. Never put a shadow on table or calendar cells, or on list rows: there can be thousands.
+ */
 :root {
   --ink: #1c2421;
-  --muted: #5a6662;
-  --line: #d5dcd8;
-  --page: #f5f7f5;
-  --card: #fff;
+  --muted: #4f5b57;
+  --line: #cdd5d0;
+  --outline: #6f7c77;
+  --page: #e9eeeb;
+  --card: #e9eeeb;
+  --well: #f4f7f5;
+  --focus: #1b3a30;
+  --shade: #c5cec9;
+  --raised: 3px 3px 6px var(--shade), -3px -3px 6px #fff;
+  --raised-small: 2px 2px 4px var(--shade), -2px -2px 4px #fff;
+  --sunken: inset 2px 2px 4px var(--shade), inset -2px -2px 4px #fff;
+  --radius: .75rem;
+  --radius-small: .5rem;
   --accent: #17604a;
   --danger: #a3271c;
   --warning: #fff4d6;
@@ -44,9 +58,10 @@ nav a:hover, .account a:hover { text-decoration: underline; }
 .card {
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: .5rem;
+  border-radius: var(--radius);
+  box-shadow: var(--raised);
   padding: 1rem;
-  margin: 0 0 1rem;
+  margin: 0 0 1.25rem;
 }
 fieldset.card { min-width: 0; }
 legend { font-weight: 600; padding: 0 .35rem; }
@@ -55,13 +70,14 @@ fieldset.plain { border: 0; border-top: 1px solid var(--line); margin: 0 0 .75re
 .field { display: block; margin-bottom: 1rem; }
 .field span { display: block; font-weight: 600; margin-bottom: .25rem; }
 .field small, .list span { color: var(--muted); }
-input:not([type="checkbox"]), select {
+input:not([type="checkbox"], [type="radio"]), select {
   width: 100%;
   min-height: 2.75rem;
   padding: .5rem .65rem;
-  border: 1px solid #87938e;
-  border-radius: .35rem;
-  background: #fff;
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-small);
+  background: var(--well);
+  box-shadow: inset 2px 2px 4px var(--shade);
   color: inherit;
   font: inherit;
 }
@@ -70,29 +86,34 @@ button, .button {
   min-height: 2.75rem;
   padding: .55rem 1rem;
   border: 1px solid var(--accent);
-  border-radius: .35rem;
+  border-radius: var(--radius-small);
   background: var(--accent);
+  box-shadow: var(--raised-small);
   color: #fff;
   font: inherit;
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
 }
-button:disabled { opacity: .6; cursor: wait; }
-button.secondary, .button.secondary { background: transparent; color: var(--accent); }
+button:active, .button:active { box-shadow: inset 2px 2px 4px rgb(0 0 0 / .35); }
+button:disabled { opacity: .6; box-shadow: none; cursor: wait; }
+button.secondary, .button.secondary { background: var(--card); color: var(--accent); }
+button.secondary:active, .button.secondary:active { box-shadow: var(--sunken); }
 button.danger { background: var(--danger); border-color: var(--danger); }
-:focus-visible { outline: 3px solid #e0a526; outline-offset: 2px; }
+/* The gap shows the page colour between the ring and a green button. */
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 .title-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: 1rem; }
 .title-row h1 { margin: 0; }
-.list { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: .5rem; }
+.list { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--raised); }
+.card .list { box-shadow: none; }
 .list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1rem; padding: .85rem 1rem; }
 .list li + li { border-top: 1px solid var(--line); }
 .list li > div > * { display: block; }
 .empty { color: var(--muted); }
 
 .switch { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 2.75rem; cursor: pointer; }
-.switch input {
+.switch input[type="checkbox"] {
   appearance: none;
   flex: none;
   position: relative;
@@ -100,10 +121,11 @@ button.danger { background: var(--danger); border-color: var(--danger); }
   height: 1.5rem;
   margin: 0;
   border-radius: 1rem;
-  background: #7b8782;
+  background: var(--outline);
+  box-shadow: inset 1px 1px 3px rgb(0 0 0 / .35);
   cursor: pointer;
 }
-.switch input::after {
+.switch input[type="checkbox"]::after {
   content: "";
   position: absolute;
   inset: .2rem auto auto .2rem;
@@ -112,12 +134,19 @@ button.danger { background: var(--danger); border-color: var(--danger); }
   border-radius: 50%;
   background: #fff;
 }
-.switch input:checked { background: var(--accent); }
-.switch input:checked::after { left: 1.45rem; }
+.switch input[type="checkbox"]:checked { background: var(--accent); }
+.switch input[type="checkbox"]:checked::after { left: 1.45rem; }
+/* One of several choices: a round button, so that it does not look like an on/off switch. */
+input[type="radio"] { flex: none; width: 1.4rem; height: 1.4rem; margin: 0; accent-color: var(--accent); cursor: pointer; }
+/* Windows high contrast mode removes backgrounds and shadows, so it gets the ordinary tick box. */
+@media (forced-colors: active) {
+  .switch input[type="checkbox"] { appearance: auto; width: 1.4rem; height: 1.4rem; }
+  .switch input[type="checkbox"]::after { content: none; }
+}
 
-.notice { margin: 0 0 1rem; padding: .65rem .85rem; border-radius: .35rem; background: #e2f0ea; }
-.notice.error { background: #fbe6e3; color: #7c1b12; }
-.notice.warning { background: var(--warning); margin-bottom: .5rem; }
+.notice { margin: 0 0 1rem; padding: .65rem .85rem; border: 1px solid #9cc4b2; border-radius: var(--radius-small); background: #dcefe6; }
+.notice.error { border-color: #dda59e; background: #fbe6e3; color: #7c1b12; }
+.notice.warning { border-color: #d9b94a; background: var(--warning); margin-bottom: .5rem; }
 .credentials dt { color: var(--muted); }
 .credentials dd { margin: 0 0 .75rem; }
 .credentials code { font-size: 1.25rem; }
@@ -142,7 +171,7 @@ button.danger { background: var(--danger); border-color: var(--danger); }
   nav { order: 3; width: 100%; }
 }
 
-.sync-status { display: flex; flex-wrap: wrap; gap: .75rem; padding: .25rem 1rem; font-size: .85rem; background: #e8efe9; }
+.sync-status { display: flex; flex-wrap: wrap; gap: .75rem; padding: .25rem 1rem; font-size: .85rem; background: #dbe5df; }
 .sync-status.offline { background: #fdecc8; }
 .sync-status a { color: #8a1c1c; font-weight: 600; }
 .pin-panel { padding: .5rem 1rem; background: #fff7e0; }
@@ -175,7 +204,7 @@ button.danger { background: var(--danger); border-color: var(--danger); }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 .skeleton {
   border-radius: .35rem;
-  background: linear-gradient(90deg, #e3e8e5 25%, #eef1ef 50%, #e3e8e5 75%);
+  background: linear-gradient(90deg, #d3dbd7 25%, #e0e6e3 50%, #d3dbd7 75%);
   background-size: 200% 100%;
   animation: skeleton-shimmer 1.4s ease-in-out infinite;
 }

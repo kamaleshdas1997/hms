@@ -83,7 +83,7 @@ test("opens without the internet, and saves no pages or personal data", async ({
   await page.goto("/admin/hotels");
   await expect(page.getByRole("heading", { name: "You are offline" })).toBeVisible();
   // The style file came from the device too: this is the page colour.
-  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(245, 247, 245)");
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(233, 238, 235)");
   await expect(page.getByText("Super user")).toHaveCount(0); // nothing of the logged-in page
 
   await context.setOffline(false);
