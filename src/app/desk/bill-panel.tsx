@@ -232,6 +232,7 @@ export function BillPanel({ booking, data }: { booking: BookingRecord; data: Dat
       {bill.issueNote && <p className="notice warning" role="alert">{bill.issueNote}</p>}
       {waiting && <p className="notice">Not sent to the server yet.</p>}
       {message && <p className="notice error" role="alert">{message}</p>}
+      <div className="table-scroll" tabIndex={0}>
       <table aria-label="Bill lines">
         <thead><tr><th>Item</th><th>Qty</th><th>Before GST</th>{registered && <th>GST</th>}<th>Amount</th></tr></thead>
         <tbody>
@@ -244,6 +245,7 @@ export function BillPanel({ booking, data }: { booking: BookingRecord; data: Dat
           ))}
         </tbody>
       </table>
+      </div>
       <table aria-label="Bill totals">
         <tbody>
           <tr><th scope="row">{registered ? "Taxable value" : "Amount"}</th><td>{rupees(totals.basePaise)}</td></tr>

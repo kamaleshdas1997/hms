@@ -97,9 +97,9 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
     <section aria-label="Reports">
       <h2>Reports</h2>
       <p>Revenue is before GST. GST is shown on its own and is never counted as income.</p>
-      <div role="group" aria-label="Period">
+      <div role="group" aria-label="Period" className="tabs">
         {KINDS.map((k) => (
-          <button key={k.kind} type="button" className={kind === k.kind ? undefined : "secondary"} aria-pressed={kind === k.kind} onClick={() => { setKind(k.kind); setDetail(null); if (k.kind === "custom" && !custom.from) setCustom({ from: addDays(today, -29), to: today }); }}>
+          <button key={k.kind} type="button" className="secondary" aria-pressed={kind === k.kind} onClick={() => { setKind(k.kind); setDetail(null); if (k.kind === "custom" && !custom.from) setCustom({ from: addDays(today, -29), to: today }); }}>
             {k.label}
           </button>
         ))}
@@ -117,10 +117,10 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
           {problem && <p className="notice error" role="alert">{problem}</p>}
         </div>
       )}
-      <div role="group" aria-label="Report">
-        <button type="button" className={tab === "figures" ? undefined : "secondary"} aria-pressed={tab === "figures"} onClick={() => setTab("figures")}>Income and occupancy</button>{" "}
-        <button type="button" className={tab === "gst" ? undefined : "secondary"} aria-pressed={tab === "gst"} onClick={() => setTab("gst")}>GST summary</button>{" "}
-        <button type="button" className={tab === "expenses" ? undefined : "secondary"} aria-pressed={tab === "expenses"} onClick={() => setTab("expenses")}>Expenses</button>
+      <div role="group" aria-label="Report" className="tabs">
+        <button type="button" className="secondary" aria-pressed={tab === "figures"} onClick={() => setTab("figures")}>Income and occupancy</button>{" "}
+        <button type="button" className="secondary" aria-pressed={tab === "gst"} onClick={() => setTab("gst")}>GST summary</button>{" "}
+        <button type="button" className="secondary" aria-pressed={tab === "expenses"} onClick={() => setTab("expenses")}>Expenses</button>
       </div>
       {range.from && !rangeProblem(range) && (csvOn ? (
         <p>
@@ -189,12 +189,13 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
                 </section>
               )}
 
-              <div role="group" aria-label="Break down by">
-                <button type="button" className={split === "none" ? undefined : "secondary"} aria-pressed={split === "none"} onClick={() => setSplit("none")}>No breakdown</button>{" "}
-                <button type="button" className={split === "room" ? undefined : "secondary"} aria-pressed={split === "room"} onClick={() => setSplit("room")}>By room</button>{" "}
-                <button type="button" className={split === "type" ? undefined : "secondary"} aria-pressed={split === "type"} onClick={() => setSplit("type")}>By room type</button>
+              <div role="group" aria-label="Break down by" className="tabs">
+                <button type="button" className="secondary" aria-pressed={split === "none"} onClick={() => setSplit("none")}>No breakdown</button>{" "}
+                <button type="button" className="secondary" aria-pressed={split === "room"} onClick={() => setSplit("room")}>By room</button>{" "}
+                <button type="button" className="secondary" aria-pressed={split === "type"} onClick={() => setSplit("type")}>By room type</button>
               </div>
               {split !== "none" && (
+                <div className="table-scroll" tabIndex={0}>
                 <table aria-label={split === "room" ? "By room" : "By room type"}>
                   <thead><tr><th>{split === "room" ? "Room" : "Room type"}</th><th>Nights</th><th>Revenue</th><th>Net income</th></tr></thead>
                   <tbody>
@@ -203,6 +204,7 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
                     ))}
                   </tbody>
                 </table>
+                </div>
               )}
               {split !== "none" && <p>Extra charges such as a late checkout are in the revenue above but in no room.</p>}
             </>
@@ -314,6 +316,7 @@ function GstView({ range, timeZone }: { range: { from: string; to: string }; tim
 
 function RateTable({ title, rows, total, strong }: { title: string; rows: GstSummary["billed"]; total: GstSummary["billedTotal"]; strong?: boolean }) {
   return (
+    <div className="table-scroll" tabIndex={0}>
     <table aria-label={title}>
       <caption>{title}</caption>
       <thead><tr><th>GST rate</th><th>Taxable value</th><th>CGST</th><th>SGST</th><th>GST</th></tr></thead>
@@ -322,5 +325,6 @@ function RateTable({ title, rows, total, strong }: { title: string; rows: GstSum
         <tr><th scope="row">Total</th><td>{strong ? <strong>{rupees(total.taxablePaise)}</strong> : rupees(total.taxablePaise)}</td><td>{rupees(total.cgstPaise)}</td><td>{rupees(total.sgstPaise)}</td><td>{rupees(total.gstPaise)}</td></tr>
       </tbody>
     </table>
+    </div>
   );
 }
