@@ -5,7 +5,7 @@ import { useState } from "react";
 import { newId } from "@/local/ids";
 import { Store } from "@/local/store";
 import { localDb } from "@/local/vault";
-import { bookingTotals, checkOutPatch, isEarlyCheckout, todayView, type BookingRecord, type EarlyCharge } from "@/shared/bookings";
+import { bookingTotals, checkOutPatch, isEarlyCheckout, todayView, totalsOf, type BookingRecord, type EarlyCharge } from "@/shared/bookings";
 import { parseRupees, rupees } from "@/shared/money";
 import { dayOf } from "@/shared/offline";
 import { balance } from "@/shared/payments";
@@ -35,42 +35,67 @@ function TodayBody({ data }: { data: Data }) {
     await new Store(localDb()).save("bookings", { ...b, status: "checked_in", checkedInAt: new Date().toISOString() } as never);
   }
   const stateOfRoom = (b: BookingRecord) => data.roomStatus.find((s) => s.id === b.nights[0]?.roomId)?.status;
-  const line = (b: BookingRecord) => (
-    <div>
-      <strong>{b.guestName}</strong>
-      {b.status === "booked" && stateOfRoom(b) === "dirty" && <span role="alert">Warning: this room is dirty and has not been cleaned yet.</span>}
-      {b.status === "booked" && stateOfRoom(b) === "repair" && <span role="alert">Warning: this room is marked under repair.</span>}
-      <span>Room {roomsOf(b)} · {b.nights.length} {b.nights.length === 1 ? "night" : "nights"}{data.waiting.has(b.id) && " · Not confirmed yet"}</span>
+  const room = (b: BookingRecord) => data.roomStatus.find((s) => s.id === b.nights[0]?.roomId)?.status;
+  const dueOf = (b: BookingRecord) => balance(totalsOf(b).totalPaise, data.payments.filter((p) => p.bookingId === b.id)).duePaise;
+  const chip = (text: string, tone: "info" | "warning" = "info") => <span className={`chip ${tone}`}>{text}</span>;
+  const line = (b: BookingRecord, status: React.ReactNode) => (
+    <div className="today-line">
+      <div>
+        <strong>{b.guestName}</strong>
+        <span>Room {roomsOf(b)} · {b.nights.length} {b.nights.length === 1 ? "night" : "nights"}</span>
+      </div>
+      <div className="today-chips">
+        {status}
+        {data.waiting.has(b.id) && chip("Not confirmed yet", "warning")}
+      </div>
+      {b.status === "booked" && stateOfRoom(b) === "dirty" && <span className="notice warning" role="alert">Warning: this room is dirty and has not been cleaned yet.</span>}
+      {b.status === "booked" && stateOfRoom(b) === "repair" && <span className="notice warning" role="alert">Warning: this room is marked under repair.</span>}
     </div>
   );
+  const arrivalState = (b: BookingRecord) => (room(b) === "dirty" ? chip("Dirty", "warning") : room(b) === "repair" ? chip("Under repair", "warning") : chip("Clean"));
+  const dueChip = (b: BookingRecord) => (dueOf(b) > 0 ? chip(`Due ${rupees(dueOf(b))}`, "warning") : chip("Paid"));
 
   return (
     <section aria-label="Today">
-      <h2>Today</h2>
-      <h3>Arriving ({view.arrivals.length})</h3>
-      {view.arrivals.length === 0 ? <p>Nobody is due to arrive.</p> : (
-        <ul className="list">
-          {view.arrivals.map((b) => (
-            <li key={b.id}>{line(b)}{canEdit && <button type="button" onClick={() => void checkIn(b)}>Check in {b.guestName}</button>}</li>
-          ))}
-        </ul>
-      )}
-      <h3>Leaving ({view.departures.length})</h3>
-      {view.departures.length === 0 ? <p>Nobody is due to leave.</p> : (
-        <ul className="list">
-          {view.departures.map((b) => (
-            <li key={b.id}>{line(b)}{canEdit && <button type="button" onClick={() => setLeaving(b.id)}>Check out {b.guestName}</button>}</li>
-          ))}
-        </ul>
-      )}
-      <h3>Staying ({view.staying.length})</h3>
-      {view.staying.length === 0 ? <p>Nobody else is staying.</p> : (
-        <ul className="list">
-          {view.staying.map((b) => (
-            <li key={b.id}>{line(b)}{canEdit && <button type="button" className="secondary" onClick={() => setLeaving(b.id)}>Check out {b.guestName} early</button>}</li>
-          ))}
-        </ul>
-      )}
+      <div className="title-row">
+        <div>
+          <h2>Today</h2>
+          <p className="today-date">{new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "long", day: "numeric", month: "short", year: "numeric" }).format(new Date())}</p>
+        </div>
+        {canEdit && <button type="button" onClick={() => { window.location.hash = "booking/new"; }}>New booking</button>}
+      </div>
+      <div className="today-grid">
+        <section className="card today-col" aria-label="Arriving">
+          <h3>Arriving ({view.arrivals.length})</h3>
+          {view.arrivals.length === 0 ? <p>Nobody is due to arrive.</p> : (
+            <ul className="list">
+              {view.arrivals.map((b) => (
+                <li key={b.id}>{line(b, arrivalState(b))}{canEdit && <button type="button" aria-label={`Check in ${b.guestName}`} onClick={() => void checkIn(b)}>Check in</button>}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section className="card today-col" aria-label="Leaving">
+          <h3>Leaving ({view.departures.length})</h3>
+          {view.departures.length === 0 ? <p>Nobody is due to leave.</p> : (
+            <ul className="list">
+              {view.departures.map((b) => (
+                <li key={b.id}>{line(b, dueChip(b))}{canEdit && <button type="button" aria-label={`Check out ${b.guestName}`} onClick={() => setLeaving(b.id)}>Check out</button>}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section className="card today-col" aria-label="Staying">
+          <h3>Staying ({view.staying.length})</h3>
+          {view.staying.length === 0 ? <p>Nobody else is staying.</p> : (
+            <ul className="list">
+              {view.staying.map((b) => (
+                <li key={b.id}>{line(b, <span className="chip checked-in">Checked in</span>)}{canEdit && <button type="button" className="secondary" aria-label={`Check out ${b.guestName} early`} onClick={() => setLeaving(b.id)}>Check out early</button>}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
       {leaving && <CheckOut key={leaving} data={data} booking={data.bookings.find((b) => b.id === leaving)!} today={today} done={() => setLeaving(null)} />}
     </section>
   );

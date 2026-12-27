@@ -152,6 +152,19 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
             <p>Nothing was stayed, booked or paid in this period.</p>
           ) : (
             <>
+              <section className="kpi-grid" aria-label="Key figures">
+                <article className="card kpi"><span>Revenue (before GST)</span><strong>{rupees(shown.revenuePaise)}</strong><small>Nights stayed in this period</small></article>
+                <article className="card kpi"><span>Net income</span><strong>{rupees(shown.netIncomePaise)}</strong><small>After {rupees(shown.deductionsPaise)} deductions</small></article>
+                <article className="card kpi"><span>Profit</span><strong>{rupees(shown.profitPaise ?? shown.netIncomePaise)}</strong><small>After {rupees(shown.expenses?.totalPaise ?? 0)} expenses</small></article>
+                <article className="card kpi"><span>Occupancy</span><strong>{percent(shown.occupancyBp)}</strong><small>{shown.nightsStayed} of {shown.nightsAvailable} nights stayed</small></article>
+              </section>
+              <section className="kpi-strip" aria-label="Other figures">
+                <div><span>GST collected (not income)</span><strong>{rupees(shown.gstPaise)}</strong></div>
+                <div><span>Booked, not yet stayed</span><strong>{rupees(shown.bookedNotStayedPaise)}</strong></div>
+                <div><span>Money received</span><strong>{rupees(shown.received.totalPaise)}</strong><small>Cash {rupees(shown.received.byMethod.cash)} · UPI {rupees(shown.received.byMethod.upi)} · Card {rupees(shown.received.byMethod.card)}</small></div>
+                <div><span>Pending dues</span><strong>{rupees(shown.dues.totalPaise)}</strong></div>
+              </section>
+              <h3>All figures</h3>
               <table aria-label="Figures">
                 <tbody>
                   <Row label="Revenue (before GST)" value={rupees(shown.revenuePaise)} open={detail === "revenue"} onOpen={() => setDetail(detail === "revenue" ? null : "revenue")} />

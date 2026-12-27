@@ -7,6 +7,7 @@ import { localDb } from "@/local/vault";
 import { addDays, buildCalendar, STATE_LABEL, type BookingRecord } from "@/shared/bookings";
 import { repairBlocks, type RoomStatusRecord } from "@/shared/room-status";
 import { dayOf, type Snapshot } from "@/shared/offline";
+import { rupees } from "@/shared/money";
 import type { RoomRecord, RoomTypeRecord } from "@/shared/rooms";
 
 const SHORT = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -44,7 +45,12 @@ export function DeskCalendar({ go }: { go: (hash: string) => void }) {
   const dates = Array.from({ length: days }, (_, i) => addDays(from, i));
   return (
     <section aria-label="Calendar">
-      <h2>Calendar</h2>
+      <div className="title-row">
+        <div>
+          <h2>Calendar</h2>
+          <p className="today-date">{data.syncedAt ? `Last synced ${new Date(data.syncedAt).toLocaleString()}.` : "Not synced yet."} Tap any free night (+) to book.</p>
+        </div>
+      </div>
       <div className="cal-controls">
         <button type="button" className="secondary" onClick={() => setOffset(offset - days)}>Earlier</button>
         <button type="button" className="secondary" onClick={() => setOffset(0)}>Today</button>
@@ -52,7 +58,7 @@ export function DeskCalendar({ go }: { go: (hash: string) => void }) {
         <label>
           <span>Days shown </span>
           <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
-            {[7, 14, 30].map((n) => <option key={n} value={n}>{n}</option>)}
+            {[7, 14, 30].map((n) => <option key={n} value={n}>{n} days</option>)}
           </select>
         </label>
         <label>
@@ -64,11 +70,11 @@ export function DeskCalendar({ go }: { go: (hash: string) => void }) {
         </label>
       </div>
       <p className="cal-legend" aria-label="Colours">
+        <strong>Status:</strong>
         {(["free", "booked", "checked_in", "checked_out", "repair"] as const).map((s) => (
-          <span key={s} className={`cal-cell ${s}`}>{STATE_LABEL[s]}</span>
+          <span key={s} className="legend-item"><span className={`swatch ${s}`} aria-hidden="true" />{STATE_LABEL[s]}</span>
         ))}
       </p>
-      <p>{data.syncedAt ? `Last synced ${new Date(data.syncedAt).toLocaleString()}.` : "Not synced yet."}</p>
       {shown.length === 0 ? (
         <p>No rooms to show.</p>
       ) : (
@@ -85,7 +91,7 @@ export function DeskCalendar({ go }: { go: (hash: string) => void }) {
             <tbody>
               {shown.map(({ room, segments }) => (
                 <tr key={room.id}>
-                  <th scope="row" className="cal-room">Room {room.number}</th>
+                  <th scope="row" className="cal-room">Room {room.number}<small>{[data.types.find((t) => t.id === room.roomTypeId)?.name, rupees(room.pricePaise)].filter(Boolean).join(" · ")}</small></th>
                   {segments.map((s) =>
                     s.state === "free" ? (
                       // An empty run is one cell per night, so the person chooses a night.
