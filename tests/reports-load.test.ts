@@ -1,6 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/auth";
-import { listBrackets } from "@/server/gst";
 import { getReport } from "@/server/reports";
 import { createRoomType, createRooms } from "@/server/rooms";
 import { rangeFor } from "@/shared/reports";
@@ -14,9 +13,8 @@ beforeAll(async () => {
   const hotel = await createHotel(await createSuperUser(), "Busy Hotel");
   hotelId = hotel.id;
   owner = await hotel.owner();
-  const { rule } = await listBrackets(owner);
   const type = await createRoomType(owner, { name: "Double" });
-  await createRooms(owner, Array.from({ length: 100 }, (_, i) => ({ number: String(100 + i), roomTypeId: type, pricePaise: 200_000, gstBracketId: rule.belowBracketId })));
+  await createRooms(owner, Array.from({ length: 100 }, (_, i) => ({ number: String(100 + i), roomTypeId: type, pricePaise: 200_000, gstRateBp: 500 })));
   await admin.query(
     `with s as (
        select r.id as room_id, gen_random_uuid() as bid, date '2026-04-01' + (g * 3) as ci

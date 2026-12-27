@@ -3,7 +3,6 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/auth";
 import { createBooking, listBookings, saveBooking } from "@/server/bookings";
 import { withDb } from "@/server/db";
-import { listBrackets } from "@/server/gst";
 import { createRoomType, createRooms } from "@/server/rooms";
 import { applyChanges } from "@/server/sync";
 import { bookingTotals, canTransition, checkOutPatch, isEarlyCheckout, todayView, type BookingData } from "@/shared/bookings";
@@ -18,9 +17,8 @@ let device: { deviceId: string; deviceSecret: string };
 beforeAll(async () => {
   hotel = await createHotel(await createSuperUser(), "Checkin Hotel");
   owner = await hotel.owner();
-  const { rule } = await listBrackets(owner);
   const type = await createRoomType(owner, { name: "Double" });
-  rooms = await createRooms(owner, Array.from({ length: 10 }, (_, i) => ({ number: String(101 + i), roomTypeId: type, pricePaise: 100_000, gstBracketId: rule.belowBracketId })));
+  rooms = await createRooms(owner, Array.from({ length: 10 }, (_, i) => ({ number: String(101 + i), roomTypeId: type, pricePaise: 100_000, gstRateBp: 500 })));
   device = await newDevice(owner);
 });
 

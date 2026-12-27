@@ -3,7 +3,6 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/auth";
 import { clearCache, cached } from "@/server/cache";
 import { countQueries, withDb } from "@/server/db";
-import { listBrackets } from "@/server/gst";
 import { listHotels } from "@/server/hotels";
 import { listPlanOverview, listPlans } from "@/server/plans";
 import { copyDeductions, createRoomType, createRooms, addDeduction, listRooms } from "@/server/rooms";
@@ -15,16 +14,14 @@ import { createHotel, createSuperUser, type TestHotel } from "./helpers";
 let superUser: Actor;
 let hotel: TestHotel;
 let owner: Actor;
-let bracket = "";
 let type = "";
 let serial = 0;
-const room = () => ({ number: `Q${++serial}`, roomTypeId: type, pricePaise: 200_000, gstBracketId: bracket });
+const room = () => ({ number: `Q${++serial}`, roomTypeId: type, pricePaise: 200_000, gstRateBp: 500 });
 
 beforeAll(async () => {
   superUser = await createSuperUser();
   hotel = await createHotel(superUser, "Queries Hotel");
   owner = await hotel.owner();
-  bracket = (await listBrackets(owner)).rule.belowBracketId;
   type = await createRoomType(owner, { name: "Standard" });
 });
 
@@ -63,9 +60,6 @@ describe("the N+1 rule", () => {
 describe("the cache", () => {
   it("serves shared settings without asking the database again", async () => {
     clearCache();
-    await listBrackets(owner);
-    const again = await countQueries(() => listBrackets(owner));
-    expect(again.queries).toBe(0);
     const plans = await listPlans(superUser);
     expect((await countQueries(() => listPlans(superUser))).queries).toBe(0);
     expect(plans.length).toBeGreaterThan(0);
@@ -81,8 +75,8 @@ describe("the cache", () => {
 
   it("is used only for data that is the same for every hotel", () => {
     const users = execFileSync("grep", ["-rlE", "\\bcached\\(|server/cache", "src"], { encoding: "utf8" }).trim().split("\n").sort();
-    // gst.ts: brackets. plans.ts: the plans' own terms. Adding a file here needs the reasoning in cache.ts again.
-    expect(users).toEqual(["src/server/gst.ts", "src/server/plans.ts"]);
+    // plans.ts: the plans' own terms. Adding a file here needs the reasoning in cache.ts again.
+    expect(users).toEqual(["src/server/plans.ts"]);
   });
 
   it("loads with no person and no hotel, so hotel data cannot get into it", async () => {

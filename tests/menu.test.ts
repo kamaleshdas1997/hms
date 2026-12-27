@@ -14,7 +14,6 @@ describe("main menu", () => {
       "Hotels",
       "Add a hotel",
       "Default permissions",
-      "GST brackets",
       "Plans and invoices",
     ]);
   });
@@ -24,7 +23,6 @@ describe("main menu", () => {
       "Hotels",
       "Add a hotel",
       "Default permissions",
-      "GST brackets",
       "Plans and invoices",
       "Home",
       "Front desk",

@@ -89,40 +89,18 @@ export function breakdown(input: PriceInput): PriceBreakdown {
   };
 }
 
-// --- which GST bracket -----------------------------------------------------------------------
+// --- the usual GST rate ----------------------------------------------------------------------
 
-export interface BracketRate {
-  /** The rate in basis points, and the first day (YYYY-MM-DD) it applies. */
-  rateBp: number;
-  effectiveFrom: string;
-}
-export interface GstBracket {
-  id: string;
-  name: string;
-  retired: boolean;
-  rates: BracketRate[];
-}
-export interface SuggestionRule {
-  /** Up to and including this price per room per night, the lower bracket is suggested. */
-  thresholdPaise: Paise;
-  belowBracketId: string;
-  aboveBracketId: string;
-}
+/**
+ * The usual GST on a room per night: 5% up to and including ₹7,500, 18% above. The owner types the rate of each room, so
+ * this only fills in the form and warns on a bill. It never sets or changes a rate by itself.
+ */
+export const USUAL_GST = { thresholdPaise: 750_000, belowBp: 500, aboveBp: 1800 } as const;
 
-/** The rate a bracket has on a day: the latest one that started on or before it. */
-export function rateOn(bracket: Pick<GstBracket, "rates">, day: string): number {
-  let found: BracketRate | undefined;
-  for (const rate of bracket.rates) {
-    if (rate.effectiveFrom <= day && (!found || rate.effectiveFrom > found.effectiveFrom)) found = rate;
-  }
-  if (!found) throw new RangeError("This GST bracket has no rate for that day.");
-  return found.rateBp;
-}
-
-/** The bracket to suggest for a room's price per night. The person may choose another. */
-export function suggestBracket(pricePaise: Paise, rule: SuggestionRule): string {
+/** The rate to suggest for a room's price per night. The owner may type another. */
+export function usualGstRateBp(pricePaise: Paise): number {
   assertWhole("price", pricePaise);
-  return pricePaise <= rule.thresholdPaise ? rule.belowBracketId : rule.aboveBracketId;
+  return pricePaise <= USUAL_GST.thresholdPaise ? USUAL_GST.belowBp : USUAL_GST.aboveBp;
 }
 
 export const rupees = (paise: Paise): string =>

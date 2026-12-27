@@ -43,13 +43,12 @@ export interface Snapshot {
   bills: Room[];
   creditNotes: Room[];
   prices: Room[];
-  gstBrackets: Room[];
   settings: { key: string; value: unknown }[];
   /** How many days the device may work offline without a sync. */
   offlineDays?: number;
 }
 
-export const DATA_TABLES = ["roomTypes", "rooms", "bookings", "guests", "payments", "roomStatus", "bills", "creditNotes", "prices", "gstBrackets"] as const;
+export const DATA_TABLES = ["roomTypes", "rooms", "bookings", "guests", "payments", "roomStatus", "bills", "creditNotes", "prices"] as const;
 export type DataTable = (typeof DATA_TABLES)[number];
 
 /** The day, in the hotel's time zone, `offset` days from `now`. */

@@ -4,7 +4,6 @@ import type { Actor } from "@/server/auth";
 import { saveBooking } from "@/server/bookings";
 import { withDb } from "@/server/db";
 import { exportFormC } from "@/server/form-c";
-import { listBrackets } from "@/server/gst";
 import { listGuests, saveGuest } from "@/server/guests";
 import { createRoomType, createRooms } from "@/server/rooms";
 import { buildNights, type BookingData } from "@/shared/bookings";
@@ -21,9 +20,8 @@ beforeAll(async () => {
   hotel = await createHotel(superUser, "Form C Hotel");
   other = await createHotel(superUser, "Form C Other");
   owner = await hotel.owner();
-  const { rule } = await listBrackets(owner);
   const type = await createRoomType(owner, { name: "Double" });
-  roomId = (await createRooms(owner, [{ number: "101", roomTypeId: type, pricePaise: 200_000, gstBracketId: rule.belowBracketId }]))[0]!;
+  roomId = (await createRooms(owner, [{ number: "101", roomTypeId: type, pricePaise: 200_000, gstRateBp: 500 }]))[0]!;
 });
 
 const run = <T>(actor: Actor, fn: (db: Parameters<Parameters<typeof withDb>[1]>[0]) => Promise<T>) => withDb({ userId: actor.userId, hotelId: actor.hotel!.id }, fn);
@@ -36,7 +34,7 @@ async function stayWith(guestId: string, name: string, checkIn: string, checkOut
   const id = randomUUID();
   const booking: BookingData = {
     id, status: "booked", guestName: name, guestPhone: "1", guestAddress: "", checkIn, checkOut, guests: [{ guestId, main: true }],
-    nights: buildNights({ room: { id: roomId, pricePaise: 200_000, deductions: [] }, bracket: { rates: [{ effectiveFrom: "2017-07-01", rateBp: 500 }] }, settings: { gstRegistered: false, pricesIncludeGst: false }, checkIn, checkOut }),
+    nights: buildNights({ room: { id: roomId, pricePaise: 200_000, gstRateBp: 500, deductions: [] }, settings: { gstRegistered: false, pricesIncludeGst: false }, checkIn, checkOut }),
   };
   await run(actor, (db) => saveBooking(db, actor, booking));
   return id;

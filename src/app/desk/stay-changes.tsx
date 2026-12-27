@@ -25,9 +25,8 @@ export function StayChanges({ booking, data }: { booking: BookingRecord; data: D
   const number = (id: string) => data.rooms.find((r) => r.id === id)?.number ?? "?";
   const pricing = (roomId: string, price: string) => {
     const room = data.rooms.find((r) => r.id === roomId);
-    const bracket = room && data.brackets.find((b) => b.id === room.gstBracketId);
     const charged = price.trim() === "" ? undefined : parseRupees(price);
-    return room && bracket && charged !== null ? { room, bracket, settings, chargedPaise: charged } : null;
+    return room && charged !== null ? { room, settings, chargedPaise: charged } : null;
   };
 
   // Extending: the room of the last night, or another room that is free for the added nights.

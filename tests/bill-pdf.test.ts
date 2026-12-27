@@ -9,10 +9,10 @@ import { buildBillSnapshot } from "@/shared/bills";
 import { buildNights } from "@/shared/bookings";
 
 const fonts = { regular: readFileSync("public/fonts/DejaVuSans-subset.ttf"), bold: readFileSync("public/fonts/DejaVuSans-Bold-subset.ttf") };
-const room = { id: "11111111-1111-4111-8111-111111111111", pricePaise: 200_000, deductions: [] };
+const room = { id: "11111111-1111-4111-8111-111111111111", pricePaise: 200_000, gstRateBp: 500, deductions: [] };
 const stay = (gstRegistered: boolean, nights = 3) => ({
   status: "checked_out" as const, guestName: "Ravi Kumar", guestPhone: "98765 43210", guestAddress: "12 MG Road, Bengaluru", checkIn: "2027-03-12", checkOut: "2027-03-15",
-  nights: buildNights({ room, bracket: { rates: [{ effectiveFrom: "2017-07-01", rateBp: 500 }] }, settings: { gstRegistered, pricesIncludeGst: false }, checkIn: "2027-03-12", checkOut: `2027-03-${12 + nights}` }),
+  nights: buildNights({ room, settings: { gstRegistered, pricesIncludeGst: false }, checkIn: "2027-03-12", checkOut: `2027-03-${12 + nights}` }),
   charges: [{ id: "22222222-2222-4222-8222-222222222222", name: "Late checkout", pricePaise: 50_000, pricesIncludeGst: false, gstRegistered, gstRateBp: 1200 }],
 });
 const make = (registered: boolean, charged = true, lines = 1) =>
