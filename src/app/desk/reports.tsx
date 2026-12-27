@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonPanel } from "@/components/skeleton";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { localDb } from "@/local/vault";
 import { addDays } from "@/shared/bookings";
@@ -84,7 +85,7 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
     void load();
   }, [data?.hotel, canSee, load, tab]);
 
-  if (!data || !data.hotel) return <p>Opening…</p>;
+  if (!data || !data.hotel) return <SkeletonPanel />;
   if (!canSee) return <p className="notice" role="alert">Only the owner can see reports.</p>;
   const shown = report ?? offlineCopy?.report ?? null;
   const tz = data.hotel.timeZone;
@@ -131,7 +132,7 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
       ) : <p>Export to CSV is not part of your plan.</p>)}
       {tab === "expenses" ? <ExpensesView range={range} today={today} /> : tab === "gst" ? <GstView range={range} timeZone={tz} /> : (
         <>
-      {loading && <p role="status">Working out the report…</p>}
+      {loading && <SkeletonPanel label="Working out the report…" />}
       {error && <p className="notice warning" role="alert">{error}</p>}
       {offlineCopy && (
         <p className="notice" role="status">
@@ -263,7 +264,7 @@ function GstView({ range, timeZone }: { range: { from: string; to: string }; tim
   return (
     <section aria-label="GST summary">
       <h3>GST summary</h3>
-      {loading && <p role="status">Working out the summary…</p>}
+      {loading && <SkeletonPanel label="Working out the summary…" />}
       {error && <p className="notice warning" role="alert">{error}</p>}
       {summary && (
         <>

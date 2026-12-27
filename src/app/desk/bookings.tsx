@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonPanel } from "@/components/skeleton";
 import { planAccess, READ_ONLY_MESSAGE } from "@/shared/access";
 import { useMemo, useState } from "react";
 import { useLive } from "@/local/use-live";
@@ -62,7 +63,7 @@ export function useDeskData() {
 
 export function DeskBookings({ view, go }: { view: string; go: (hash: string) => void }) {
   const data = useDeskData();
-  if (!data || !data.hotel) return <p>Opening…</p>;
+  if (!data || !data.hotel) return <SkeletonPanel />;
   const canEdit = data.permissions.includes("booking.edit");
   const today = dayOf(new Date(), data.hotel.timeZone);
   if (view === "new" || view.startsWith("new/") || view.startsWith("edit/")) {

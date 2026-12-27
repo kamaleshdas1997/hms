@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonPanel } from "@/components/skeleton";
 import { useCallback, useEffect, useState } from "react";
 import { newId } from "@/local/ids";
 import { parseRupees, rupees } from "@/shared/money";
@@ -77,7 +78,7 @@ export function ExpensesView({ range, today }: { range: Range; today: string }) 
     return !result.error;
   };
 
-  if (!loaded) return <p role={error ? "alert" : "status"}>{error || "Opening expenses…"}</p>;
+  if (!loaded) return error ? <p role="alert">{error}</p> : <SkeletonPanel label="Opening expenses…" />;
   return (
     <section aria-label="Expenses">
       <h3>Expenses</h3>

@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonPanel } from "@/components/skeleton";
 import { useMemo, useState } from "react";
 import { useLive } from "@/local/use-live";
 import { localDb } from "@/local/vault";
@@ -39,7 +40,7 @@ export function DeskCalendar({ go }: { go: (hash: string) => void }) {
     return buildCalendar(rooms, data.bookings, data.blocks, from, days);
   }, [data, from, days, typeId]);
 
-  if (!data || !data.hotel) return <p>Opening…</p>;
+  if (!data || !data.hotel) return <SkeletonPanel />;
   const dates = Array.from({ length: days }, (_, i) => addDays(from, i));
   return (
     <section aria-label="Calendar">

@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonPanel } from "@/components/skeleton";
 import { useState } from "react";
 import { newId } from "@/local/ids";
 import { Store } from "@/local/store";
@@ -17,7 +18,7 @@ const hhmm = (now: Date, timeZone: string) =>
 /** Arrivals, departures and guests staying today, with check-in and checkout. Works from the device's own copy. */
 export function DeskToday() {
   const data = useDeskData();
-  if (!data || !data.hotel) return <p>Opening…</p>;
+  if (!data || !data.hotel) return <SkeletonPanel />;
   return <TodayBody data={data} />;
 }
 

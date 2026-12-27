@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonPanel } from "@/components/skeleton";
 import { useState } from "react";
 import { Store } from "@/local/store";
 import { localDb } from "@/local/vault";
@@ -16,7 +17,7 @@ export function setRoomState(roomId: string, status: RoomStatusName, extra: { no
 
 export function DeskHousekeeping() {
   const data = useDeskData();
-  if (!data || !data.hotel) return <p>Opening…</p>;
+  if (!data || !data.hotel) return <SkeletonPanel />;
   return <Body data={data} />;
 }
 

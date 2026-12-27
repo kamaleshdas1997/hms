@@ -1,5 +1,5 @@
-import { Loading } from "@/components/state";
+import { SkeletonList } from "@/components/skeleton";
 
 export default function LoadingPage() {
-  return <Loading />;
+  return <SkeletonList />;
 }
