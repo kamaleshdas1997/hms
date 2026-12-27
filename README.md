@@ -81,7 +81,6 @@ Only names are listed here. Real values go in `.env` locally, in the hosting set
 | `SUPABASE_PUBLISHABLE_KEY` | Login | No |
 | `SUPABASE_SECRET_KEY` | Creating users from the server. It bypasses row-level security. | Yes |
 | `SESSION_IDLE_MINUTES` | Minutes without activity before a login ends. 30 if left out. | No |
-| `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` | Deployment, in GitHub Actions only | Yes |
 
 New projects should use the publishable and secret keys. Supabase is [retiring the older `anon` and `service_role` keys](https://supabase.com/docs/guides/api/api-keys).
 
@@ -97,7 +96,7 @@ A guest has a nationality (Indian unless changed). For any other nationality the
 
 ## ID photo retention
 
-How long ID photos are kept is **not decided yet**, so automatic deletion is off. The super user sets the number of days after checkout on the Hotels page (it shows a warning while it is off). `npm run photos:retention` erases expired photos from storage, marks them erased in the list (the guest and bookings stay, with a note), writes an audit entry for each, and exits with an error if any could not be erased; the failed ones are tried again at the next run. `.github/workflows/photo-retention.yml` runs it daily and needs the repository secrets `DIRECT_URL`, `SUPABASE_URL` and `SUPABASE_SECRET_KEY`. Photos still waiting on a device past the period are erased there at the next sync. Copies in backups are not touched by the job: keep the backup period no longer than the retention period, so that they disappear by themselves.
+How long ID photos are kept is **not decided yet**, so automatic deletion is off. The super user sets the number of days after checkout on the Hotels page (it shows a warning while it is off). `npm run photos:retention` erases expired photos from storage, marks them erased in the list (the guest and bookings stay, with a note), writes an audit entry for each, and exits with an error if any could not be erased; the failed ones are tried again at the next run. Run it by hand (or from your own scheduler) with `DIRECT_URL`, `SUPABASE_URL` and `SUPABASE_SECRET_KEY` set; no workflow runs it now. Photos still waiting on a device past the period are erased there at the next sync. Copies in backups are not touched by the job: keep the backup period no longer than the retention period, so that they disappear by themselves.
 
 ## Suspending a hotel and support access
 
@@ -199,60 +198,19 @@ Open the site in Chrome or Edge and choose Install, or on an iPhone open it in S
 
 Locally, reset emails go to the mail catcher at http://127.0.0.1:54324.
 
-## Branches, checks and releases
+## Branches and the database workflow
 
-Work flows **develop → main → release**.
+Work flows **develop → main → release**. All new work goes to `develop`; `main` is what is ready to ship; `release` is where the version is set.
 
-| Branch | What happens there |
-| --- | --- |
-| `develop` | All new work goes here, usually through pull requests. Dependabot opens its pull requests against it. |
-| `main` | What is ready to ship. A push here runs the checks and the deploy, below. |
-| `release` | Versioning. A push here gives the next version (`v0.1.0`, then one patch more each time; a commit message line `Release: minor` or `Release: major` raises it), a git tag and a GitHub release with notes (`.github/workflows/release.yml`, `scripts/next-version.mjs`). Creating the branch does not make a version, the next push does. The tag is not a deploy. |
+There is **one** GitHub Actions workflow, `.github/workflows/deploy-dev.yml`. It runs when a change under `prisma/` (migrations or `schema.prisma`) is pushed to `develop`, and by hand from the Actions tab: `npm run lint`, `prisma validate`, `prisma migrate deploy` on the dev database, then `prisma migrate status`. A push that changes nothing under `prisma/` runs nothing.
 
-CI/CD runs for pull requests into `main` or `develop` and for pushes to `main` (production) and `develop` (dev database), and only for the part that changed (`scripts/changed-areas.mjs`):
+Setup once: in GitHub, Settings, Environments, create `development` with the secret `DIRECT_URL`, the session pooler of a dev Supabase project of its own (port 5432, ending `?schema=hms`). A repository secret of the same name also works. Without it the run fails and says why.
 
-| What changed | What runs |
-| --- | --- |
-| Documents only | Nothing |
-| Migrations, `supabase/` or the database tools | The database tests, then (once deploys are on) the list of migrations, the staging rehearsal, the backup and the migration. No app build, browser test or app deploy. |
-| `prisma/schema.prisma` | Both of the above, because the app is written against its types |
-| App code, tests, packages, config | Lint, types, build, all tests, the browser tests, then the app deploy |
-| `.github/` or the release scripts | A check of the workflow files |
-
-**Deploys are switched off** until the repository variable `DEPLOY_ENABLED` is `true`. Until then every push to `main` runs the checks, says in the run's summary that nothing was deployed and the database was not migrated, and ends green. The daily photo erase job likewise ends with a warning, not a failure, while its three repository secrets are missing. The repository's default branch is a `claude/…` branch, not `main`: change it under Settings, Branches, because scheduled workflows and Dependabot follow the default branch.
-
-## Deployment
-
-GitHub Actions runs these steps ([#57](https://github.com/kamaleshdas1997/hms/issues/57), [#64](https://github.com/kamaleshdas1997/hms/issues/64), [#65](https://github.com/kamaleshdas1997/hms/issues/65)):
-
-1. **Every pull request:** lint, type check, tests, and all migrations against an empty Postgres. A test fails when `schema.prisma` and the migrations disagree.
-2. **Push to `main`:** the same checks (only for what changed, see above), then a list of the migrations this release brings (on the run's page, with a warning for any that can remove data, and a stop if an already-live migration was edited).
-3. **Staging:** the migrations are applied to the staging database first. With no staging database the run says so.
-4. **Approval:** a person approves production, after reading that list.
-5. **Build,** then a **backup** of the `hms` schema to the private `db-backups` bucket (`npm run db:backup`, only when a migration is waiting, kept 14 days; it stops the deploy if it fails), then `npx prisma migrate deploy`. If either fails, nothing is deployed.
-6. **Release** (`scripts/release.mjs`): the new version is uploaded without being made live and checked at its own address, then made live and checked again. If the first check fails it is never made live. If the second fails, the version that was live before is restored and checked. A failed deploy opens a GitHub issue.
-
-Setup once, in GitHub (Settings, Environments), and only then set `DEPLOY_ENABLED` to `true`:
-- **`production`**, with required reviewers. Secrets: `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `DIRECT_URL`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `VERCEL_AUTOMATION_BYPASS_SECRET` (from Vercel, Settings, Deployment Protection, "Protection Bypass for Automation"; needed to check an address that is not live yet). Variable: `PRODUCTION_URL`.
-- **`staging`**: secret `DIRECT_URL` of a second Supabase project. Optional, but then the migrations are not rehearsed.
-- **`development`**: secret `DIRECT_URL` of a dev Supabase project of its own (session pooler, port 5432, `?schema=hms`), never the production one. `.github/workflows/deploy-dev.yml` runs when a change under `prisma/` is pushed to `develop` (and by hand): lint, `prisma validate`, then `npx prisma migrate deploy`. Nothing else runs, no approval, no app deploy.
-
-In Vercel, turn off the project's own Git deploys (`vercel.json` does it) so that only this workflow deploys. The migration rules are in [docs/migrations.md](docs/migrations.md). Nothing here has run against a real Vercel project yet, and neither rollback has been rehearsed, so #57 stays unticked. The backup is a quick way back from a bad migration, not the daily backup of [#19](https://github.com/kamaleshdas1997/hms/issues/19): it lives in the same Supabase project.
+There is no automatic app deploy, staging, production deploy, release tagging or photo-erase job now. The migration rules are in [docs/migrations.md](docs/migrations.md). `npm run photos:retention` still exists and can be run by hand with the same variables as the other database commands.
 
 ## Rollback
 
-Roll back the app first. It is quick and does not touch data. Change the database only if the app rollback is not enough.
-
-### App
-
-A failed deploy restores the previous release by itself. To go back by hand, run the rollback workflow in GitHub Actions and choose the release to restore. On Vercel it runs:
-
-```bash
-vercel rollback <deployment-url>
-```
-
-- After a rollback, Vercel stops putting new deployments live until one is promoted. The deploy workflow promotes its own release, so the next deploy ends the rollback; to end it sooner, run `vercel promote <deployment-url>`.
-- Vercel's free Hobby plan can only go back to [the previous deployment](https://vercel.com/docs/instant-rollback). Paid plans can go back further.
+Roll the app back in your hosting settings. Change the database only if that is not enough.
 
 ### Database
 
