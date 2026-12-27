@@ -199,18 +199,40 @@ Open the site in Chrome or Edge and choose Install, or on an iPhone open it in S
 
 Locally, reset emails go to the mail catcher at http://127.0.0.1:54324.
 
+## Branches, checks and releases
+
+Work flows **develop → main → release**.
+
+| Branch | What happens there |
+| --- | --- |
+| `develop` | All new work goes here, usually through pull requests. Dependabot opens its pull requests against it. |
+| `main` | What is ready to ship. A push here runs the checks and the deploy, below. |
+| `release` | Versioning. A push here gives the next version (`v0.1.0`, then one patch more each time; a commit message line `Release: minor` or `Release: major` raises it), a git tag and a GitHub release with notes (`.github/workflows/release.yml`, `scripts/next-version.mjs`). Creating the branch does not make a version, the next push does. The tag is not a deploy. |
+
+CI/CD runs for pull requests into `main` or `develop` and for pushes to `main`, and only for the part that changed (`scripts/changed-areas.mjs`):
+
+| What changed | What runs |
+| --- | --- |
+| Documents only | Nothing |
+| Migrations, `supabase/` or the database tools | The database tests, then (once deploys are on) the list of migrations, the staging rehearsal, the backup and the migration. No app build, browser test or app deploy. |
+| `prisma/schema.prisma` | Both of the above, because the app is written against its types |
+| App code, tests, packages, config | Lint, types, build, all tests, the browser tests, then the app deploy |
+| `.github/` or the release scripts | A check of the workflow files |
+
+**Deploys are switched off** until the repository variable `DEPLOY_ENABLED` is `true`. Until then every push to `main` runs the checks, says in the run's summary that nothing was deployed and the database was not migrated, and ends green. The daily photo erase job likewise ends with a warning, not a failure, while its three repository secrets are missing. The repository's default branch is a `claude/…` branch, not `main`: change it under Settings, Branches, because scheduled workflows and Dependabot follow the default branch.
+
 ## Deployment
 
 GitHub Actions runs these steps ([#57](https://github.com/kamaleshdas1997/hms/issues/57), [#64](https://github.com/kamaleshdas1997/hms/issues/64), [#65](https://github.com/kamaleshdas1997/hms/issues/65)):
 
 1. **Every pull request:** lint, type check, tests, and all migrations against an empty Postgres. A test fails when `schema.prisma` and the migrations disagree.
-2. **Merge to the production branch:** the same checks, then a list of the migrations this release brings (on the run's page, with a warning for any that can remove data, and a stop if an already-live migration was edited).
+2. **Push to `main`:** the same checks (only for what changed, see above), then a list of the migrations this release brings (on the run's page, with a warning for any that can remove data, and a stop if an already-live migration was edited).
 3. **Staging:** the migrations are applied to the staging database first. With no staging database the run says so.
 4. **Approval:** a person approves production, after reading that list.
 5. **Build,** then a **backup** of the `hms` schema to the private `db-backups` bucket (`npm run db:backup`, only when a migration is waiting, kept 14 days; it stops the deploy if it fails), then `npx prisma migrate deploy`. If either fails, nothing is deployed.
 6. **Release** (`scripts/release.mjs`): the new version is uploaded without being made live and checked at its own address, then made live and checked again. If the first check fails it is never made live. If the second fails, the version that was live before is restored and checked. A failed deploy opens a GitHub issue.
 
-Setup once, in GitHub (Settings, Environments):
+Setup once, in GitHub (Settings, Environments), and only then set `DEPLOY_ENABLED` to `true`:
 - **`production`**, with required reviewers. Secrets: `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `DIRECT_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `VERCEL_AUTOMATION_BYPASS_SECRET` (from Vercel, Settings, Deployment Protection, "Protection Bypass for Automation"; needed to check an address that is not live yet). Variable: `PRODUCTION_URL`.
 - **`staging`**: secret `DIRECT_URL` of a second Supabase project. Optional, but then the migrations are not rehearsed.
 
@@ -256,7 +278,7 @@ The database steps follow [Prisma's guide to down migrations](https://www.prisma
 
 ## Security
 
-See [docs/launch-readiness.md](docs/launch-readiness.md) for the launch checks and what is still open. Every response carries security headers (`src/shared/security-headers.ts`). Login and password pages are limited to 30 posts a minute per address and `/api` to 300 requests a minute; `RATE_LIMIT_AUTH_PER_MINUTE` and `RATE_LIMIT_API_PER_MINUTE` change them. CI runs `npm run audit:deps`. Logs keep error codes and paths, never guest details.
+See [docs/launch-readiness.md](docs/launch-readiness.md) for the launch checks and what is still open. Every response carries security headers (`src/shared/security-headers.ts`). Login and password pages are limited to 30 posts a minute per address and `/api` to 300 requests a minute; sync to 60 a minute per device and exports to 20 a minute per person. The login pages, sync and exports are counted in the database, so the limit holds across copies of the app (`RATE_LIMIT_AUTH_PER_MINUTE`, `RATE_LIMIT_API_PER_MINUTE`, `RATE_LIMIT_SYNC_PER_MINUTE` and `RATE_LIMIT_EXPORT_PER_MINUTE` change them). The queries rule and the small cache of shared settings are in `CLAUDE.md`. CI runs `npm run audit:deps`. Logs keep error codes and paths, never guest details.
 
 This repository is public. Never commit secrets, guest details, ID photos or real hotel data.
 

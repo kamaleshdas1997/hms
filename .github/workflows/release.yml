@@ -1,0 +1,51 @@
+name: Release
+
+# Versioning happens here. The flow is develop -> main -> release: a push to `release` gets the next version, a tag, and
+# a GitHub release with notes. The version goes up by one patch; a commit message line `Release: minor` or `Release: major`
+# raises it (scripts/next-version.mjs). The tag is not a deploy: the app is deployed when a change reaches main.
+# Nothing is committed back to the branch, so release and main never disagree about a version file.
+on:
+  push:
+    branches: [release]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: Version and tag
+    # Creating the branch itself does not make a version: the next push does.
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.created == false }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # needs the tags and the commits since the last one
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Work out the version
+        id: version
+        run: |
+          if git describe --tags --exact-match HEAD >/dev/null 2>&1; then
+            echo "tag=$(git describe --tags --exact-match HEAD)" >> "$GITHUB_OUTPUT"
+            echo "already=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=$(node scripts/next-version.mjs)" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Tag it and publish the release
+        if: steps.version.outputs.already != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git tag "$TAG"
+          git push origin "$TAG"
+          gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes
+          echo "Released $TAG." >> "$GITHUB_STEP_SUMMARY"

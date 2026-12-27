@@ -890,3 +890,76 @@ Final checks before a real hotel puts guest data in the app.
 - The privacy notice and ID retention period are final
 - An automated test runs a full stay offline on two devices, syncs both, and checks bookings, payments, bills and totals
 - Offline use has been tested on a real Android phone, iPhone and front desk PC
+
+### #64 Run Prisma migrations safely in GitHub Actions
+
+Apply database changes to Supabase from the deploy workflow, with a rehearsal and a backup first. Prisma stays the only migration tool.
+
+**Depends on:** #2
+
+**Done when:**
+
+- A pull request fails when the Prisma schema and the migrations do not match
+- The deploy lists the migrations it will apply before a person approves production
+- Migrations are applied to a staging database first when one is set up, and the run says clearly when it is not
+- A backup is taken before production migrations, and a failed backup stops the deploy
+- Backups are kept in private storage, never as a GitHub artifact, and old ones are erased
+- If a migration fails, the app is not deployed
+
+### #65 Check a release before it goes live and roll back by itself
+
+Upload a new version without making it live, check it, then promote it. If it fails once live, the version before it is restored without anyone's help. The rehearsal on a real project stays in #57.
+
+**Depends on:** #57
+
+**Done when:**
+
+- A new version is checked at its own address before any hotel sees it
+- A version that fails that check is never made live
+- If the check fails after going live, the version that was live before is restored and checked
+- A deploy works again after a rollback, with no step by hand
+- The checks confirm that the new version is the one answering
+- A failed deploy opens a GitHub issue that says what happened
+- The scripts that decide this have tests
+
+### #66 Remove N+1 queries and cache shared settings
+
+One question to the database for a list, not one per row. Cache only data that is the same for every hotel.
+
+**Depends on:** #24, #50, #54
+
+**Done when:**
+
+- The Plans page, adding many rooms and copying deductions use the same number of queries however long the list is
+- Two-step login status is read for everyone at once when the database can show it
+- Tests fail if one of these goes back to a query per row
+- GST brackets and plan definitions are cached, and an edit shows at once
+- Bookings, payments, bills, guests, reports and permissions are never cached on the server
+- The rule is written in CLAUDE.md
+
+### #67 Share rate limits between copies of the app
+
+Count requests in the database, so a limit holds however many copies of the app run.
+
+**Depends on:** #5, #10, #49
+
+**Done when:**
+
+- Login, password reset and code attempts are limited per address across copies of the app
+- Sync is limited per person and device, and exports per person
+- Addresses are stored only as hashes, and old counts are erased
+- A refused device keeps its changes and waits as long as the server asks
+- If the counter cannot be reached, people can still work, and the limit in memory still applies
+
+### #68 Show skeleton placeholders while pages load
+
+Grey shapes in the layout of the page that is coming, instead of a line of text.
+
+**Depends on:** #8
+
+**Done when:**
+
+- Admin, hotel, account and front desk pages show a skeleton while they load
+- Lists, forms and the calendar each have a fitting shape
+- Screen readers hear one short loading message and not the shapes
+- The movement stops for people who ask their device for less motion

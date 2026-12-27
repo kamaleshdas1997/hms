@@ -9,6 +9,8 @@ Complete the tasks from top to bottom. A task can start once every task after "n
 - [x] [#1](https://github.com/kamaleshdas1997/hms/issues/1) Set up the React (Next.js), Prisma and Supabase project
 - [x] [#2](https://github.com/kamaleshdas1997/hms/issues/2) Create the core data model with hotel isolation (needs #1)
 - [ ] [#57](https://github.com/kamaleshdas1997/hms/issues/57) Set up deployment and rollback in GitHub Actions (needs #1, #2)
+- [x] [#64](https://github.com/kamaleshdas1997/hms/issues/64) Run Prisma migrations safely in GitHub Actions (needs #2)
+- [x] [#65](https://github.com/kamaleshdas1997/hms/issues/65) Check a release before it goes live and roll back by itself (needs #57)
 - [x] [#3](https://github.com/kamaleshdas1997/hms/issues/3) Build login, logout and session timeout (needs #2)
 - [x] [#4](https://github.com/kamaleshdas1997/hms/issues/4) Force a password change at first login (needs #3)
 - [x] [#5](https://github.com/kamaleshdas1997/hms/issues/5) Add password reset by email and login lockout (needs #3)
@@ -74,3 +76,6 @@ Complete the tasks from top to bottom. A task can start once every task after "n
 - [x] [#53](https://github.com/kamaleshdas1997/hms/issues/53) Build the audit log screen (needs #6, #50, #8)
 - [x] [#54](https://github.com/kamaleshdas1997/hms/issues/54) Add optional two-step login (needs #5)
 - [ ] [#55](https://github.com/kamaleshdas1997/hms/issues/55) Harden security and check launch readiness (needs #32, #33, #49, #34, #40, #18, #14, #15, #17, #19, #51, #52, #53, #54)
+- [x] [#66](https://github.com/kamaleshdas1997/hms/issues/66) Remove N+1 queries and cache shared settings (needs #24, #50, #54)
+- [x] [#67](https://github.com/kamaleshdas1997/hms/issues/67) Share rate limits between copies of the app (needs #5, #10, #49)
+- [x] [#68](https://github.com/kamaleshdas1997/hms/issues/68) Show skeleton placeholders while pages load (needs #8)
