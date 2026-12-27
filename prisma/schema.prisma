@@ -92,7 +92,8 @@ model User {
   @@schema("hms")
 }
 
-/// Platform data, kept by the super user: GST rates are data, so a rate change needs no code.
+/// No longer used: each room now holds its own GST rate (Room.gstRateBp). The three GST tables stay for one release, so
+/// that the previous release still works with this database (docs/migrations.md). Remove them in a later migration.
 model GstBracket {
   id         String    @id @db.Uuid
   name       String    @unique
@@ -166,7 +167,10 @@ model Room {
   roomTypeId   String          @map("room_type_id") @db.Uuid
   /// Price per night in paise: before GST or including it, as the hotel's setting says.
   pricePaise   Int             @map("price_paise")
-  gstBracketId String          @map("gst_bracket_id") @db.Uuid
+  /// The GST rate the owner typed for this room, in basis points: 5% is 500.
+  gstRateBp    Int             @map("gst_rate_bp")
+  /// No longer used, see GstBracket. The database sets it to a bracket with the same rate, or none.
+  gstBracketId String?         @map("gst_bracket_id") @db.Uuid
   /// Override the hotel's times, as "HH:MM". Null means the hotel's.
   checkInTime  String?         @map("check_in_time")
   checkOutTime String?         @map("check_out_time")
@@ -175,7 +179,7 @@ model Room {
   updatedAt    DateTime        @default(now()) @map("updated_at") @db.Timestamptz(6)
   hotel        Hotel           @relation(fields: [hotelId], references: [id])
   roomType     RoomType        @relation(fields: [roomTypeId, hotelId], references: [id, hotelId])
-  gstBracket   GstBracket      @relation(fields: [gstBracketId], references: [id])
+  gstBracket   GstBracket?     @relation(fields: [gstBracketId], references: [id], onDelete: Restrict)
   deductions   RoomDeduction[]
   nights       BookingNight[]
   status       RoomStatus?

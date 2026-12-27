@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { breakdown, rateOn, type GstBracket, type Paise } from "./money";
+import { breakdown, type Paise } from "./money";
 import { deductionPaise, type RoomRecord } from "./rooms";
 import { FOREIGN_KEYS, type ForeignKey } from "./foreign-guest";
 import type { Day } from "./offline";
@@ -147,8 +147,7 @@ export interface PricingSettings {
  * Later changes to the room never touch a booking made from this.
  */
 export function buildNights(args: {
-  room: Pick<RoomRecord, "id" | "pricePaise" | "deductions">;
-  bracket: Pick<GstBracket, "rates">;
+  room: Pick<RoomRecord, "id" | "pricePaise" | "deductions" | "gstRateBp">;
   settings: PricingSettings;
   checkIn: Day;
   checkOut: Day;
@@ -159,16 +158,15 @@ export function buildNights(args: {
 
 /** The same for any list of dates, such as the nights added to a stay that was made longer. */
 export function buildNightsFor(args: {
-  room: Pick<RoomRecord, "id" | "pricePaise" | "deductions">;
-  bracket: Pick<GstBracket, "rates">;
+  room: Pick<RoomRecord, "id" | "pricePaise" | "deductions" | "gstRateBp">;
   settings: PricingSettings;
   dates: Day[];
   chargedPaise?: Paise;
 }): NightRecord[] {
-  const { room, bracket, settings } = args;
+  const { room, settings } = args;
   const charged = args.chargedPaise ?? room.pricePaise;
+  const gstRateBp = room.gstRateBp;
   return args.dates.map((date) => {
-    const gstRateBp = rateOn(bracket, date);
     const base = breakdown({ pricePaise: charged, gstRegistered: settings.gstRegistered, pricesIncludeGst: settings.pricesIncludeGst, gstRateBp }).basePaise;
     return {
       date,
@@ -408,8 +406,7 @@ export const isEarlyCheckout = (booking: Pick<BookingData, "checkOut" | "checkIn
 // ------------------------------------------------------------------------------ extending and moving a stay
 
 interface PricingContext {
-  room: Pick<RoomRecord, "id" | "pricePaise" | "deductions">;
-  bracket: Pick<GstBracket, "rates">;
+  room: Pick<RoomRecord, "id" | "pricePaise" | "deductions" | "gstRateBp">;
   settings: PricingSettings;
   /** A price agreed for the new nights. Without it the room's current price is used. */
   chargedPaise?: Paise;

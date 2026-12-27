@@ -42,7 +42,6 @@ const PAGES: { path: string; owner: "yes"; manager: "yes" | "no" | "any"; super:
   { path: "/admin/hotels", owner: "yes", manager: "no", super: "yes" },
   { path: "/admin/hotels/new", owner: "yes", manager: "no", super: "yes" },
   { path: "/admin/plans", owner: "yes", manager: "no", super: "yes" },
-  { path: "/admin/gst", owner: "yes", manager: "no", super: "yes" },
   { path: "/admin/permissions", owner: "yes", manager: "no", super: "yes" },
 ];
 // Owners are told "no" for the pages that belong to the app owner.

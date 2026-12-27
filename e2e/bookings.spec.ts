@@ -47,8 +47,12 @@ test("a booking is made, found and edited on the front desk without the internet
   await page.goto("/hotel/rooms");
   const one = page.getByRole("form", { name: "Add a room" });
   await one.getByLabel("Room number").fill("101");
+  // The usual rate for the price is filled in, and the owner types another.
+  await expect(one.getByLabel("GST rate (%)")).toHaveValue("5");
+  await one.getByLabel("GST rate (%)").fill("12.5");
   await one.getByRole("button", { name: "Add room" }).click();
   await expect(page.getByText("Room 101", { exact: true })).toBeVisible();
+  await expect(page.getByText("GST 12.5%")).toBeVisible();
 
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();

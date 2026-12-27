@@ -3,7 +3,6 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/auth";
 import { createBooking } from "@/server/bookings";
 import { withDb } from "@/server/db";
-import { listBrackets } from "@/server/gst";
 import { addPaymentEntry, listPayments } from "@/server/payments";
 import { createRoomType, createRooms } from "@/server/rooms";
 import { applyChanges } from "@/server/sync";
@@ -21,9 +20,8 @@ beforeAll(async () => {
   hotel = await createHotel(superUser, "Pay Hotel");
   other = await createHotel(superUser, "Pay Hotel Two");
   owner = await hotel.owner();
-  const { rule } = await listBrackets(owner);
   const type = await createRoomType(owner, { name: "Double" });
-  roomIds = await createRooms(owner, Array.from({ length: 12 }, (_, i) => ({ number: String(101 + i), roomTypeId: type, pricePaise: 100_000, gstBracketId: rule.belowBracketId })));
+  roomIds = await createRooms(owner, Array.from({ length: 12 }, (_, i) => ({ number: String(101 + i), roomTypeId: type, pricePaise: 100_000, gstRateBp: 500 })));
 });
 
 // Each test books its own room: a stay of 2 nights is ₹2,000 (hotel not registered for GST).

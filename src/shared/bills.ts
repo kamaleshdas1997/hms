@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { holdsRoom, bookingTotals, type BookingData, type NightRecord, type NightTotals } from "./bookings";
-import { rateOn, type GstBracket, type Paise, type SuggestionRule } from "./money";
+import { USUAL_GST, usualGstRateBp, type Paise } from "./money";
 
 const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
 
@@ -163,26 +163,21 @@ export interface RateWarning {
   chargedPaise: Paise;
   currentRateBp: number;
   suggestedRateBp: number;
-  bracketName: string;
 }
 
 /**
- * Nights charged above the threshold (₹7,500 unless the hotel's rule says otherwise) that carry the lower rate.
- * The bill still uses the rates saved on the booking: this only warns, and says what the higher bracket charges.
+ * Nights charged above ₹7,500 that carry another rate than the usual one for such prices.
+ * The bill still uses the rates saved on the booking: this only warns, and says what the usual rate is.
  */
-export function rateWarnings(stay: Stay, rule: SuggestionRule | undefined, brackets: Pick<GstBracket, "id" | "name" | "rates">[]): RateWarning[] {
-  if (!rule || !holdsRoom(stay.status)) return [];
-  const above = brackets.find((b) => b.id === rule.aboveBracketId);
-  if (!above) return [];
+export function rateWarnings(stay: Stay): RateWarning[] {
+  if (!holdsRoom(stay.status)) return [];
   const found = new Map<string, RateWarning>();
   for (const n of stay.nights) {
-    if (!n.gstRegistered || n.pricePaise <= rule.thresholdPaise) continue;
-    let suggested: number;
-    try { suggested = rateOn(above, n.date); } catch { continue; }
-    if (suggested === n.gstRateBp) continue;
-    const k = `${n.pricePaise}|${n.gstRateBp}|${suggested}`;
+    const usual = usualGstRateBp(n.pricePaise);
+    if (!n.gstRegistered || n.pricePaise <= USUAL_GST.thresholdPaise || n.gstRateBp === usual) continue;
+    const k = `${n.pricePaise}|${n.gstRateBp}`;
     const prev = found.get(k);
-    found.set(k, prev ? { ...prev, nights: prev.nights + 1 } : { nights: 1, chargedPaise: n.pricePaise, currentRateBp: n.gstRateBp, suggestedRateBp: suggested, bracketName: above.name });
+    found.set(k, prev ? { ...prev, nights: prev.nights + 1 } : { nights: 1, chargedPaise: n.pricePaise, currentRateBp: n.gstRateBp, suggestedRateBp: usual });
   }
   return [...found.values()];
 }

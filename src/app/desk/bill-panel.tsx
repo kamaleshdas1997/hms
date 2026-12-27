@@ -9,7 +9,7 @@ import { billPdf, creditNotePdf } from "@/shared/bill-pdf";
 import { billLines, billTotals, chargesGst, GST_DUTY_REMINDER, gstChoiceProblem, rateWarnings, type BillRecord, type BillSnapshot } from "@/shared/bills";
 import { totalsOf, type BookingRecord } from "@/shared/bookings";
 import { creditLeft, type CreditNoteSnapshot } from "@/shared/credit-notes";
-import { parseRupees, rupees } from "@/shared/money";
+import { parseRupees, rupees, USUAL_GST } from "@/shared/money";
 import { balance, STATUS_LABEL } from "@/shared/payments";
 import type { Data } from "./bookings";
 
@@ -194,8 +194,7 @@ export function BillPanel({ booking, data }: { booking: BookingRecord; data: Dat
   const lines = billLines(booking, charge, (id) => data.rooms.find((r) => r.id === id)?.number ?? "?");
   const entries = data.payments.filter((p) => p.bookingId === booking.id);
   const bal = balance(totals.totalPaise, entries);
-  const rule = data.gstRule;
-  const warnings = registered && charge ? rateWarnings(booking, rule, data.brackets) : [];
+  const warnings = registered && charge ? rateWarnings(booking) : [];
   const editable = bill.status === "draft" && canCreate;
   const waiting = data.waiting.has(bill.id);
   const full = totalsOf(booking).totalPaise;
@@ -287,7 +286,7 @@ export function BillPanel({ booking, data }: { booking: BookingRecord; data: Dat
       )}
       {warnings.map((w) => (
         <p key={`${w.chargedPaise}-${w.currentRateBp}`} className="notice warning" role="alert">
-          {w.nights} {w.nights === 1 ? "night is" : "nights are"} charged {rupees(w.chargedPaise)} a night, which is above the limit for the lower rate. This bill uses {percent(w.currentRateBp)}; the {w.bracketName} rate for such prices is {percent(w.suggestedRateBp)}. Check the GST rate with your accountant.
+          {w.nights} {w.nights === 1 ? "night is" : "nights are"} charged {rupees(w.chargedPaise)} a night, which is above {rupees(USUAL_GST.thresholdPaise)}. This bill uses {percent(w.currentRateBp)}; the usual rate for such prices is {percent(w.suggestedRateBp)}. Check the GST rate with your accountant.
         </p>
       ))}
       {bill.status === "issued" && <CreditNotePanel bill={bill} data={data} />}

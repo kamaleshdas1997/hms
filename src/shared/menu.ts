@@ -22,7 +22,6 @@ export function menuItems({ isSuperUser, role, permissions }: MenuFor): MenuItem
         { href: "/admin/hotels", label: "Hotels" },
         { href: "/admin/hotels/new", label: "Add a hotel" },
         { href: "/admin/permissions", label: "Default permissions" },
-        { href: "/admin/gst", label: "GST brackets" },
         { href: "/admin/plans", label: "Plans and invoices" },
       ]
     : [];

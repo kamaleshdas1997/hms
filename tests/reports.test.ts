@@ -3,7 +3,6 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/auth";
 import { createBooking } from "@/server/bookings";
 import { withDb } from "@/server/db";
-import { listBrackets } from "@/server/gst";
 import { addPaymentEntry } from "@/server/payments";
 import { getReport } from "@/server/reports";
 import { createRoomType, createRooms } from "@/server/rooms";
@@ -35,8 +34,8 @@ const R1 = "11111111-1111-4111-8111-111111111111"; // 101, ₹2,000 at 5%, a 10%
 const R2 = "22222222-2222-4222-8222-222222222222"; // 102, ₹3,000 at 12%
 const nights = (room: string, price: number, rateBp: number, checkIn: string, checkOut: string, deduction = false) =>
   buildNights({
-    room: { id: room, pricePaise: price, deductions: deduction ? [{ id: "d", name: "Site", kind: "percent" as const, value: 1000 }] : [] } as never,
-    bracket: { rates: [{ effectiveFrom: "2017-07-01", rateBp }] }, settings: { gstRegistered: true, pricesIncludeGst: false }, checkIn, checkOut,
+    room: { id: room, pricePaise: price, gstRateBp: rateBp, deductions: deduction ? [{ id: "d", name: "Site", kind: "percent" as const, value: 1000 }] : [] } as never,
+    settings: { gstRegistered: true, pricesIncludeGst: false }, checkIn, checkOut,
   });
 const charge = (name: string, pricePaise: number) => ({ id: randomUUID(), name, pricePaise, pricesIncludeGst: false, gstRegistered: true, gstRateBp: 1200 });
 const A = { id: "a", guestName: "Asha", status: "checked_out", checkIn: "2027-03-30", checkOut: "2027-04-02", nights: nights(R1, 200_000, 500, "2027-03-30", "2027-04-02", true), charges: [charge("Late checkout", 50_000)] };
@@ -119,7 +118,7 @@ describe("the report, against a sample worked out by hand", () => {
   });
 
   it("uses the price saved on the booking and takes GST out of a price that includes it", () => {
-    const incl = { ...A, id: "i", status: "checked_in", charges: [], nights: buildNights({ room: { id: R1, pricePaise: 210_000, deductions: [] } as never, bracket: { rates: [{ effectiveFrom: "2017-07-01", rateBp: 500 }] }, settings: { gstRegistered: true, pricesIncludeGst: true }, checkIn: "2027-04-01", checkOut: "2027-04-02" }) };
+    const incl = { ...A, id: "i", status: "checked_in", charges: [], nights: buildNights({ room: { id: R1, pricePaise: 210_000, gstRateBp: 500, deductions: [] } as never, settings: { gstRegistered: true, pricesIncludeGst: true }, checkIn: "2027-04-01", checkOut: "2027-04-02" }) };
     const r = buildReport({ ...base, bookings: [incl] as never, payments: [], range: { from: "2027-04-01", to: "2027-04-01" } });
     expect(r).toMatchObject({ revenuePaise: 200_000, gstPaise: 10_000 }); // ₹2,100 including GST is ₹2,000 and ₹100
   });
@@ -139,10 +138,9 @@ beforeAll(async () => {
   owner = await hotel.owner();
   manager = await hotel.manager();
   otherOwner = await other.owner();
-  const { rule } = await listBrackets(owner);
   for (const who of [owner, otherOwner]) {
     const type = await createRoomType(who, { name: "Double" });
-    await createRooms(who, [{ number: "101", roomTypeId: type, pricePaise: 200_000, gstBracketId: rule.belowBracketId }]);
+    await createRooms(who, [{ number: "101", roomTypeId: type, pricePaise: 200_000, gstRateBp: 500 }]);
   }
 });
 

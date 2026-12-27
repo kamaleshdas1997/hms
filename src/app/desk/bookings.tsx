@@ -20,12 +20,11 @@ import { PaymentsPanel } from "./payments";
 import { BillPanel } from "./bill-panel";
 import type { BillRecord } from "@/shared/bills";
 import type { CreditNoteRecord } from "@/shared/credit-notes";
-import type { SuggestionRule } from "@/shared/money";
 import { CancelPanel, StayChanges } from "./stay-changes";
 import { balance, STATUS_LABEL, type PaymentRecord } from "@/shared/payments";
 import { findGuests, type GuestRecord } from "@/shared/bookings";
 import { METHODS, METHOD_LABEL, type Method } from "@/shared/payments";
-import { parseRupees, rupees, type GstBracket } from "@/shared/money";
+import { parseRupees, rupees } from "@/shared/money";
 import { dayOf, type Snapshot } from "@/shared/offline";
 import type { HotelProfile } from "@/shared/hotel-profile";
 import type { RoomRecord, RoomTypeRecord } from "@/shared/rooms";
@@ -37,10 +36,9 @@ const STATUS: Record<string, string> = { booked: "Booked", checked_in: "Checked 
 export function useDeskData() {
   return useLive(async () => {
     const db = localDb();
-    const [rooms, bookings, brackets, settings, permissions, hotel, waiting, guests, payments, roomStatus, bills, creditNotes, roomTypes] = await Promise.all([
+    const [rooms, bookings, settings, permissions, hotel, waiting, guests, payments, roomStatus, bills, creditNotes, roomTypes] = await Promise.all([
       db.rooms.toArray() as unknown as Promise<(RoomRecord & { hotelId: string })[]>,
       db.bookings.toArray() as unknown as Promise<BookingRecord[]>,
-      db.gstBrackets.toArray() as unknown as Promise<GstBracket[]>,
       db.meta.get("settings").then((m) => (m?.value ?? []) as Snapshot["settings"]),
       db.meta.get("permissions").then((m) => (m?.value ?? []) as string[]),
       db.meta.get("hotel").then((m) => m?.value as Snapshot["hotel"] | undefined),
@@ -53,11 +51,10 @@ export function useDeskData() {
       db.roomTypes.toArray() as unknown as Promise<RoomTypeRecord[]>,
     ]);
     const profile = settings.find((s) => s.key === "profile")?.value as HotelProfile | undefined;
-    const gstRule = settings.find((s) => s.key === "gstRule")?.value as SuggestionRule | undefined;
     // Whether the plan has ended, worked out on the device so that read-only mode also starts offline.
     const plan = settings.find((s) => s.key === "plan")?.value as { endsOn: string | null; graceDays: number } | undefined;
     const access = plan && hotel ? planAccess(plan, dayOf(new Date(), hotel.timeZone)) : null;
-    return { rooms, roomTypes, bookings, brackets, profile, permissions, hotel, waiting, guests, payments, roomStatus, bills, creditNotes, gstRule, access };
+    return { rooms, roomTypes, bookings, profile, permissions, hotel, waiting, guests, payments, roomStatus, bills, creditNotes, access };
   });
 }
 
@@ -178,7 +175,6 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
   const warnOf = (id: string) => roomWarning(data.roomStatus.find((s) => s.id === id)?.status, checkIn, today);
   const room = data.rooms.find((r) => r.id === roomId);
   const roomChosen = free.find((r) => r.id === roomId);
-  const bracket = room && data.brackets.find((b) => b.id === room.gstBracketId);
   const charged = price.trim() === "" ? (room?.pricePaise ?? 0) : parseRupees(price);
   const validDates = nightsBetween(checkIn, checkOut).length > 0 && checkOut > checkIn;
 
@@ -191,13 +187,13 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
       const last = existing.nights[existing.nights.length - 1]!;
       return reshapeNights(existing.nights, checkIn, checkOut, (dates) => dates.map((date) => ({ ...(date < existing.checkIn ? first : last), date })));
     }
-    if (!room || !bracket || charged === null) return null;
-    const build = (dates: string[]) => buildNightsFor({ room, bracket, settings, dates, chargedPaise: charged });
-    if (!existing) return buildNights({ room, bracket, settings, checkIn, checkOut, chargedPaise: charged });
+    if (!room || charged === null) return null;
+    const build = (dates: string[]) => buildNightsFor({ room, settings, dates, chargedPaise: charged });
+    if (!existing) return buildNights({ room, settings, checkIn, checkOut, chargedPaise: charged });
     const repriced = roomId !== startRoom || charged !== existing.nights[0]!.pricePaise;
     return reshapeNights(existing.nights, checkIn, checkOut, build, !repriced);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [validDates, room, bracket, charged, checkIn, checkOut, roomId, existing, moved, profile.gstRegistered, profile.pricesIncludeGst]);
+  }, [validDates, room, charged, checkIn, checkOut, roomId, existing, moved, profile.gstRegistered, profile.pricesIncludeGst]);
   const totals = nights ? bookingTotals(nights) : null;
 
   async function save(event: React.FormEvent) {

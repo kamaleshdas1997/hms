@@ -11,10 +11,10 @@ let n = 0;
 let db: LocalDb;
 let store: Store;
 const booking = (id: string): BookingRecord => {
-  const room = { id: "r1", pricePaise: 200_000, deductions: [] };
+  const room = { id: "r1", pricePaise: 200_000, gstRateBp: 500, deductions: [] };
   return {
     id, hotelId: "h1", updatedAt: NOW.toISOString(), status: "booked", guestName: "Ravi", guestPhone: "9", guestAddress: "MG Road", checkIn: "2027-03-12", checkOut: "2027-03-14",
-    nights: buildNights({ room, bracket: { rates: [{ effectiveFrom: "2017-07-01", rateBp: 500 }] }, settings: { gstRegistered: true, pricesIncludeGst: false }, checkIn: "2027-03-12", checkOut: "2027-03-14" }),
+    nights: buildNights({ room, settings: { gstRegistered: true, pricesIncludeGst: false }, checkIn: "2027-03-12", checkOut: "2027-03-14" }),
   } as BookingRecord;
 };
 const snapshot = (series: string | null = "B", over: Partial<Snapshot> = {}): Snapshot => ({
@@ -22,7 +22,7 @@ const snapshot = (series: string | null = "B", over: Partial<Snapshot> = {}): Sn
   hotel: { id: "h1", name: "Test Hotel", timeZone: "Asia/Kolkata" },
   user: { id: "u1", name: "Asha", role: "owner" },
   permissions: ["bill.create"],
-  roomTypes: [], rooms: [], bookings: [], guests: [], payments: [], roomStatus: [], bills: [], creditNotes: [], prices: [], gstBrackets: [],
+  roomTypes: [], rooms: [], bookings: [], guests: [], payments: [], roomStatus: [], bills: [], creditNotes: [], prices: [],
   settings: [
     { key: "profile", value: { name: "Test Hotel", address: "1 Main Road", state: "Karnataka", gstin: "29ABCDE1234F1Z5", gstRegistered: true } },
     { key: "billSeries", value: series },

@@ -5,8 +5,6 @@ import { assertReady, assertWritable, scopeOf, type Actor } from "./auth";
 import { withDb, type Db } from "./db";
 import { AppError, ForbiddenError } from "./errors";
 import { assertRoomsFit } from "./limits";
-import { rateOn } from "@/shared/money";
-import { dayOf } from "@/shared/offline";
 import { roomEconomics, deductionPaise, type DeductionRecord, type RoomRecord, type RoomTypeRecord } from "@/shared/rooms";
 
 const TIME = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
@@ -47,7 +45,7 @@ const toType = (t: { id: string; name: string; defaultPricePaise: number | null;
 
 type RoomRow = Prisma.RoomGetPayload<{ include: { deductions: true } }>;
 const toRoom = (r: RoomRow): RoomRecord => ({
-  id: r.id, number: r.number, roomTypeId: r.roomTypeId, pricePaise: r.pricePaise, gstBracketId: r.gstBracketId,
+  id: r.id, number: r.number, roomTypeId: r.roomTypeId, pricePaise: r.pricePaise, gstRateBp: r.gstRateBp,
   checkInTime: r.checkInTime, checkOutTime: r.checkOutTime, hidden: r.hiddenAt !== null,
   deductions: r.deductions.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()).map((d) => ({ id: d.id, name: d.name, kind: d.kind as DeductionRecord["kind"], value: d.value })),
 });
@@ -128,7 +126,8 @@ export interface NewRoom {
   number: string;
   roomTypeId: string;
   pricePaise: number;
-  gstBracketId: string;
+  /** Basis points: 5% is 500. */
+  gstRateBp: number;
   checkInTime?: string | null;
   checkOutTime?: string | null;
 }
@@ -138,39 +137,28 @@ async function lockHotelRooms(db: Db, hotelId: string) {
   await db.$executeRaw`select pg_advisory_xact_lock(hashtextextended(${"rooms:" + hotelId}, 0))`;
 }
 
-async function checkBracket(db: Db, id: string) {
-  const bracket = await db.gstBracket.findUnique({ where: { id } });
-  checkBracketRow(bracket);
-}
-function checkBracketRow(bracket: { name: string; retiredAt: Date | null } | null | undefined) {
-  if (!bracket) throw new AppError("Choose a GST bracket from the list.");
-  if (bracket.retiredAt) throw new AppError(`The ${bracket.name} bracket is retired. Choose another.`);
+const gstRate = (bp: number) => {
+  if (!Number.isInteger(bp) || bp < 0 || bp > 10_000) throw new AppError("Enter the GST rate as a percentage from 0 to 100, like 5 or 12.5.");
+  return bp;
+};
+
+/** The room types that a batch of rooms uses, read once for the whole batch. */
+type TypeLookup = Map<string, { name: string; hiddenAt: Date | null }>;
+async function typesFor(db: Db, rooms: NewRoom[]): Promise<TypeLookup> {
+  const types = await db.roomType.findMany({ where: { id: { in: [...new Set(rooms.map((r) => r.roomTypeId))] } }, select: { id: true, name: true, hiddenAt: true } });
+  return new Map(types.map((t) => [t.id, t]));
 }
 
-/** The room types and brackets that a batch of rooms uses, read once for the whole batch. */
-interface Lookups {
-  types: Map<string, { name: string; hiddenAt: Date | null }>;
-  brackets: Map<string, { name: string; retiredAt: Date | null }>;
-}
-async function lookupsFor(db: Db, rooms: NewRoom[]): Promise<Lookups> {
-  const [types, brackets] = await Promise.all([
-    db.roomType.findMany({ where: { id: { in: [...new Set(rooms.map((r) => r.roomTypeId))] } }, select: { id: true, name: true, hiddenAt: true } }),
-    db.gstBracket.findMany({ where: { id: { in: [...new Set(rooms.map((r) => r.gstBracketId))] } }, select: { id: true, name: true, retiredAt: true } }),
-  ]);
-  return { types: new Map(types.map((t) => [t.id, t])), brackets: new Map(brackets.map((b) => [b.id, b])) };
-}
-
-function prepareRoom(look: Lookups, input: NewRoom, seen: Set<string>) {
+function prepareRoom(types: TypeLookup, input: NewRoom, seen: Set<string>) {
   const number = cleanName(input.number, "room number", 12);
   const numberKey = number.toUpperCase();
   if (seen.has(numberKey)) throw new AppError(`Room number ${number} is used twice.`);
   seen.add(numberKey);
-  const type = look.types.get(input.roomTypeId);
+  const type = types.get(input.roomTypeId);
   if (!type) throw new AppError("Choose a room type from the list.");
   if (type.hiddenAt) throw new AppError(`The ${type.name} room type is hidden. Show it first, or choose another.`);
-  checkBracketRow(look.brackets.get(input.gstBracketId));
   return {
-    number, numberKey, roomTypeId: input.roomTypeId, pricePaise: money(input.pricePaise, "price"), gstBracketId: input.gstBracketId,
+    number, numberKey, roomTypeId: input.roomTypeId, pricePaise: money(input.pricePaise, "price"), gstRateBp: gstRate(input.gstRateBp),
     checkInTime: time(input.checkInTime, "check-in time"), checkOutTime: time(input.checkOutTime, "checkout time"),
   };
 }
@@ -184,14 +172,14 @@ export async function createRooms(actor: Actor, rooms: NewRoom[]): Promise<strin
     await lockHotelRooms(db, hotel.id);
     await assertRoomsFit(db, hotel.id, rooms.length);
     const existing = new Set((await db.room.findMany({ select: { numberKey: true } })).map((r) => r.numberKey));
-    const look = await lookupsFor(db, rooms);
+    const types = await typesFor(db, rooms);
     const seen = new Set<string>();
     const ids: string[] = [];
     const data = [];
     for (const input of rooms) {
       const number = input.number.trim().toUpperCase();
       if (number && existing.has(number)) throw new AppError(`Room number ${input.number.trim()} already exists.`);
-      const prepared = prepareRoom(look, input, seen);
+      const prepared = prepareRoom(types, input, seen);
       const id = randomUUID();
       ids.push(id);
       data.push({ id, hotelId: hotel.id, ...prepared });
@@ -200,7 +188,7 @@ export async function createRooms(actor: Actor, rooms: NewRoom[]): Promise<strin
     await recordAudit(db, {
       actorId: actor.userId, hotelId: hotel.id, action: rooms.length === 1 ? "room.added" : "rooms.added", entityType: "room",
       entityId: ids.length === 1 ? ids[0] : undefined,
-      after: { count: rooms.length, numbers: data.map((d) => d.number), ...(rooms.length === 1 ? { pricePaise: data[0]!.pricePaise } : {}) },
+      after: { count: rooms.length, numbers: data.map((d) => d.number), ...(rooms.length === 1 ? { pricePaise: data[0]!.pricePaise, gstRateBp: data[0]!.gstRateBp } : {}) },
     });
     return ids;
   });
@@ -210,14 +198,13 @@ export async function updateRoom(
   actor: Actor,
   id: string,
   input: Partial<NewRoom> & { hidden?: boolean },
-  now = new Date(),
 ): Promise<void> {
   const hotel = editor(actor);
   await withDb(scopeOf(actor), async (db) => {
     await lockHotelRooms(db, hotel.id);
     const room = await db.room.findUnique({ where: { id }, include: { deductions: true } });
     if (!room) throw new AppError("That room was not found.");
-    const data: Prisma.RoomUpdateManyMutationInput & { roomTypeId?: string; gstBracketId?: string } = { updatedAt: new Date() };
+    const data: Prisma.RoomUpdateManyMutationInput & { roomTypeId?: string } = { updatedAt: new Date() };
     const before: Record<string, unknown> = {};
     const after: Record<string, unknown> = {};
     const set = (key: string, was: unknown, now_: unknown, apply: () => void) => {
@@ -242,18 +229,17 @@ export async function updateRoom(
       price = money(input.pricePaise, "price");
       set("pricePaise", room.pricePaise, price, () => (data.pricePaise = price));
     }
-    let bracketId = room.gstBracketId;
-    if (input.gstBracketId !== undefined && input.gstBracketId !== room.gstBracketId) {
-      await checkBracket(db, input.gstBracketId);
-      bracketId = input.gstBracketId;
-      set("gstBracketId", room.gstBracketId, bracketId, () => (data.gstBracketId = bracketId));
+    let rate = room.gstRateBp;
+    if (input.gstRateBp !== undefined) {
+      rate = gstRate(input.gstRateBp);
+      set("gstRateBp", room.gstRateBp, rate, () => (data.gstRateBp = rate));
     }
     if (input.checkInTime !== undefined) set("checkInTime", room.checkInTime, time(input.checkInTime, "check-in time"), () => (data.checkInTime = time(input.checkInTime, "check-in time")));
     if (input.checkOutTime !== undefined) set("checkOutTime", room.checkOutTime, time(input.checkOutTime, "checkout time"), () => (data.checkOutTime = time(input.checkOutTime, "checkout time")));
     if (input.hidden !== undefined) set("hidden", room.hiddenAt !== null, input.hidden, () => (data.hiddenAt = input.hidden ? new Date() : null));
-    // A new price or bracket must still leave room for the deductions.
-    if (("pricePaise" in after || "gstBracketId" in after) && room.deductions.length) {
-      await assertDeductionsFit(db, hotel.id, price, bracketId, room.deductions as DeductionRecord[], now);
+    // A new price or GST rate must still leave room for the deductions.
+    if (("pricePaise" in after || "gstRateBp" in after) && room.deductions.length) {
+      await assertDeductionsFit(db, hotel.id, { pricePaise: price, gstRateBp: rate }, room.deductions as DeductionRecord[]);
     }
     if (!Object.keys(after).length) return;
     await db.room.updateMany({ where: { id }, data });
@@ -263,15 +249,11 @@ export async function updateRoom(
 
 // ---------------------------------------------------------------------------- deductions
 
-type HotelTerms = { gstRegistered: boolean; pricesIncludeGst: boolean; timeZone: string };
-type BracketRates = { rates: { rateBp: number; effectiveFrom: Date }[] };
+type HotelTerms = { gstRegistered: boolean; pricesIncludeGst: boolean };
 
-async function assertDeductionsFit(db: Db, hotelId: string, pricePaise: number, bracketId: string, deductions: DeductionRecord[], now: Date, known?: { hotel: HotelTerms; bracket: BracketRates }) {
-  const hotel = known?.hotel ?? await db.hotel.findUniqueOrThrow({ where: { id: hotelId }, select: { gstRegistered: true, pricesIncludeGst: true, timeZone: true } });
-  const bracket = known?.bracket ?? await db.gstBracket.findUniqueOrThrow({ where: { id: bracketId }, include: { rates: true } });
-  const today = dayOf(now, hotel.timeZone);
-  const rateBp = rateOn({ rates: bracket.rates.map((r) => ({ rateBp: r.rateBp, effectiveFrom: r.effectiveFrom.toISOString().slice(0, 10) })) }, today);
-  const economics = roomEconomics({ pricePaise, deductions }, hotel, rateBp);
+async function assertDeductionsFit(db: Db, hotelId: string, room: { pricePaise: number; gstRateBp: number }, deductions: DeductionRecord[], known?: HotelTerms) {
+  const hotel = known ?? await db.hotel.findUniqueOrThrow({ where: { id: hotelId }, select: { gstRegistered: true, pricesIncludeGst: true } });
+  const economics = roomEconomics({ ...room, deductions }, hotel);
   if (economics.totalDeductionPaise > economics.price.basePaise) {
     throw new AppError("The deductions add up to more than the room's price before GST. Lower them, or raise the price.");
   }
@@ -285,7 +267,7 @@ const parseDeduction = (input: { name: string; kind: string; value: number }) =>
   return { name, kind: input.kind, value: input.value };
 };
 
-export async function addDeduction(actor: Actor, roomId: string, input: { name: string; kind: string; value: number }, now = new Date()): Promise<void> {
+export async function addDeduction(actor: Actor, roomId: string, input: { name: string; kind: string; value: number }): Promise<void> {
   const hotel = editor(actor);
   const parsed = parseDeduction(input);
   await withDb(scopeOf(actor), async (db) => {
@@ -293,7 +275,7 @@ export async function addDeduction(actor: Actor, roomId: string, input: { name: 
     const room = await db.room.findUnique({ where: { id: roomId }, include: { deductions: true } });
     if (!room) throw new AppError("That room was not found.");
     const all = [...(room.deductions as DeductionRecord[]), { id: "new", ...parsed } as DeductionRecord];
-    await assertDeductionsFit(db, hotel.id, room.pricePaise, room.gstBracketId, all, now);
+    await assertDeductionsFit(db, hotel.id, room, all);
     const id = randomUUID();
     await db.roomDeduction.createMany({ data: { id, hotelId: hotel.id, roomId, ...parsed } });
     await recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "room.deduction_added", entityType: "room", entityId: roomId, after: { number: room.number, ...parsed } });
@@ -311,7 +293,7 @@ export async function removeDeduction(actor: Actor, deductionId: string): Promis
 }
 
 /** Copies a room's deductions to other rooms, adding to what they have. All or none. */
-export async function copyDeductions(actor: Actor, fromRoomId: string, toRoomIds: string[], now = new Date()): Promise<void> {
+export async function copyDeductions(actor: Actor, fromRoomId: string, toRoomIds: string[]): Promise<void> {
   const hotel = editor(actor);
   if (!toRoomIds.length) throw new AppError("Choose the rooms to copy to.");
   await withDb(scopeOf(actor), async (db) => {
@@ -319,11 +301,10 @@ export async function copyDeductions(actor: Actor, fromRoomId: string, toRoomIds
     const from = await db.room.findUnique({ where: { id: fromRoomId }, include: { deductions: true } });
     if (!from) throw new AppError("That room was not found.");
     if (!from.deductions.length) throw new AppError("This room has no deductions to copy.");
-    // All the target rooms, the hotel and the brackets are read once, and the new rows are written together.
+    // All the target rooms and the hotel are read once, and the new rows are written together.
     const targetIds = [...new Set(toRoomIds.filter((x) => x !== fromRoomId))];
     const targets = new Map((await db.room.findMany({ where: { id: { in: targetIds } }, include: { deductions: true } })).map((r) => [r.id, r]));
-    const hotelTerms = await db.hotel.findUniqueOrThrow({ where: { id: hotel.id }, select: { gstRegistered: true, pricesIncludeGst: true, timeZone: true } });
-    const brackets = new Map((await db.gstBracket.findMany({ where: { id: { in: [...new Set([...targets.values()].map((r) => r.gstBracketId))] } }, include: { rates: true } })).map((b) => [b.id, b]));
+    const hotelTerms = await db.hotel.findUniqueOrThrow({ where: { id: hotel.id }, select: { gstRegistered: true, pricesIncludeGst: true } });
     const rows: { id: string; name: string; kind: string; value: number; hotelId: string; roomId: string }[] = [];
     const entries: Parameters<typeof recordAudits>[1] = [];
     for (const id of targetIds) {
@@ -331,7 +312,7 @@ export async function copyDeductions(actor: Actor, fromRoomId: string, toRoomIds
       if (!to) throw new AppError("One of the rooms was not found.");
       const copies = from.deductions.map((d) => ({ id: randomUUID(), name: d.name, kind: d.kind, value: d.value }));
       try {
-        await assertDeductionsFit(db, hotel.id, to.pricePaise, to.gstBracketId, [...(to.deductions as DeductionRecord[]), ...(copies as DeductionRecord[])], now, { hotel: hotelTerms, bracket: brackets.get(to.gstBracketId)! });
+        await assertDeductionsFit(db, hotel.id, to, [...(to.deductions as DeductionRecord[]), ...(copies as DeductionRecord[])], hotelTerms);
       } catch (error) {
         if (error instanceof AppError) throw new AppError(`Room ${to.number}: ${error.message}`);
         throw error;

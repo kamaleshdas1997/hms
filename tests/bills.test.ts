@@ -4,7 +4,6 @@ import type { Actor } from "@/server/auth";
 import { listBills, saveBill, voidDraftBill } from "@/server/bills";
 import { createBooking } from "@/server/bookings";
 import { withDb } from "@/server/db";
-import { listBrackets } from "@/server/gst";
 import { createRoomType, createRooms } from "@/server/rooms";
 import { applyChanges } from "@/server/sync";
 import { billLines, billTotals, chargesGst, rateWarnings } from "@/shared/bills";
@@ -28,10 +27,9 @@ beforeAll(async () => {
   await admin.query("update hms.hotels set gst_registered = true, gstin = '29ABCDE1234F1Z5', state = 'Karnataka' where id = $1", [reg.id]);
   owner = await reg.owner();
   plainOwner = await plain.owner();
-  const { rule } = await listBrackets(owner);
   for (const [who, store] of [[owner, (x: string[]) => (rooms = x)], [plainOwner, (x: string[]) => (plainRooms = x)]] as const) {
     const type = await createRoomType(who, { name: "Double" });
-    store(await createRooms(who, Array.from({ length: 10 }, (_, i) => ({ number: String(101 + i), roomTypeId: type, pricePaise: 200_000, gstBracketId: rule.belowBracketId }))));
+    store(await createRooms(who, Array.from({ length: 10 }, (_, i) => ({ number: String(101 + i), roomTypeId: type, pricePaise: 200_000, gstRateBp: 500 }))));
   }
   device = await newDevice(owner);
 });
@@ -44,8 +42,8 @@ const without = (actor: Actor, code: string) => ({ ...actor, permissions: new Se
 const bill = (bookingId: string, over: Record<string, unknown> = {}) => ({ id: randomUUID(), bookingId, gstApplied: true, gstRemovedReason: "", ...over });
 
 describe("bill amounts", () => {
-  const room = { id: "11111111-1111-4111-8111-111111111111", pricePaise: 200_000, deductions: [] };
-  const nights = buildNights({ room, bracket: { rates: [{ rateBp: 500, effectiveFrom: "2020-01-01" }] }, settings: { gstRegistered: true, pricesIncludeGst: false }, checkIn: "2027-05-01", checkOut: "2027-05-04" });
+  const room = { id: "11111111-1111-4111-8111-111111111111", pricePaise: 200_000, gstRateBp: 500, deductions: [] };
+  const nights = buildNights({ room, settings: { gstRegistered: true, pricesIncludeGst: false }, checkIn: "2027-05-01", checkOut: "2027-05-04" });
   const stayOf = (extra = {}) => ({ status: "booked" as const, nights, ...extra });
 
   it("start from the prices and GST rates saved on the booking", () => {
@@ -73,17 +71,15 @@ describe("bill amounts", () => {
 });
 
 describe("the ₹7,500 warning", () => {
-  const above = { id: "above", name: "Above ₹7,500", rates: [{ rateBp: 1800, effectiveFrom: "2020-01-01" }] };
-  const rule = { thresholdPaise: 750_000, belowBracketId: "below", aboveBracketId: "above" };
   const night = (pricePaise: number, rate = 500, date = "2027-05-01") => ({ date, roomId: "r", pricePaise, listedPricePaise: pricePaise, pricesIncludeGst: false, gstRegistered: true, gstRateBp: rate, deductions: [] });
   it("appears when the charged price crosses the limit, and says what the other rate is", () => {
-    const w = rateWarnings({ status: "booked", nights: [night(800_000), night(800_000, 500, "2027-05-02"), night(700_000, 500, "2027-05-03")] }, rule, [above]);
-    expect(w).toEqual([{ nights: 2, chargedPaise: 800_000, currentRateBp: 500, suggestedRateBp: 1800, bracketName: "Above ₹7,500" }]);
+    const w = rateWarnings({ status: "booked", nights: [night(800_000), night(800_000, 500, "2027-05-02"), night(700_000, 500, "2027-05-03")] });
+    expect(w).toEqual([{ nights: 2, chargedPaise: 800_000, currentRateBp: 500, suggestedRateBp: 1800 }]);
   });
   it("stays quiet at the limit, with the right rate already, or when the hotel is not registered", () => {
-    expect(rateWarnings({ status: "booked", nights: [night(750_000)] }, rule, [above])).toEqual([]);
-    expect(rateWarnings({ status: "booked", nights: [night(800_000, 1800)] }, rule, [above])).toEqual([]);
-    expect(rateWarnings({ status: "booked", nights: [{ ...night(800_000), gstRegistered: false }] }, rule, [above])).toEqual([]);
+    expect(rateWarnings({ status: "booked", nights: [night(750_000)] })).toEqual([]);
+    expect(rateWarnings({ status: "booked", nights: [night(800_000, 1800)] })).toEqual([]);
+    expect(rateWarnings({ status: "booked", nights: [{ ...night(800_000), gstRegistered: false }] })).toEqual([]);
   });
 });
 

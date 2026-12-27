@@ -3,14 +3,14 @@
 import { roomAction } from "@/app/actions";
 import { ActionForm } from "@/components/action-form";
 import { Field, SubmitButton } from "@/components/form";
+import { GstRateField } from "../gst-rate-field";
 import { describeDeduction, type RoomRecord, type RoomTypeRecord } from "@/shared/rooms";
 
 export function RoomEditor({
-  room, types, brackets, pricesIncludeGst, others,
+  room, types, pricesIncludeGst, others,
 }: {
   room: RoomRecord;
   types: RoomTypeRecord[];
-  brackets: { id: string; name: string }[];
   pricesIncludeGst: boolean;
   others: { id: string; number: string }[];
 }) {
@@ -31,14 +31,7 @@ export function RoomEditor({
         </div>
         <Field label="Price per night (₹)" name="price" defaultValue={String(room.pricePaise / 100)} inputMode="decimal"
           hint={pricesIncludeGst ? "This price already includes GST." : "This price is before GST. GST is added on top."} />
-        <div className="field">
-          <label>
-            <span>GST bracket</span>
-            <select name="gstBracketId" defaultValue={room.gstBracketId}>
-              {brackets.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-            </select>
-          </label>
-        </div>
+        <GstRateField defaultValue={String(room.gstRateBp / 100)} />
         <Field label="Check-in time (empty: the hotel&apos;s)" name="checkInTime" type="time" defaultValue={room.checkInTime ?? ""} required={false} />
         <Field label="Checkout time (empty: the hotel&apos;s)" name="checkOutTime" type="time" defaultValue={room.checkOutTime ?? ""} required={false} />
         <SubmitButton>Save room</SubmitButton>

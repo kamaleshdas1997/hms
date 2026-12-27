@@ -6,7 +6,6 @@ import { createBooking, listBookings } from "@/server/bookings";
 import { issueCreditNote } from "@/server/credit-notes";
 import { withDb } from "@/server/db";
 import { getGstSummary } from "@/server/gst-summary";
-import { listBrackets } from "@/server/gst";
 import { createRoomType, createRooms } from "@/server/rooms";
 import { applyChanges } from "@/server/sync";
 import { financialYear, formatBillNumber } from "@/shared/bill-number";
@@ -108,9 +107,8 @@ beforeAll(async () => {
   await admin.query("update hms.hotels set gst_registered = true, gstin = '29ABCDE1234F1Z5', state = 'Karnataka' where id = $1", [hotel.id]);
   owner = await hotel.owner();
   manager = await hotel.manager();
-  const { rule } = await listBrackets(owner);
   const type = await createRoomType(owner, { name: "Double" });
-  rooms = await createRooms(owner, Array.from({ length: 4 }, (_, i) => ({ number: String(101 + i), roomTypeId: type, pricePaise: 200_000, gstBracketId: rule.belowBracketId })));
+  rooms = await createRooms(owner, Array.from({ length: 4 }, (_, i) => ({ number: String(101 + i), roomTypeId: type, pricePaise: 200_000, gstRateBp: 500 })));
   device = await newDevice(owner);
   series = (await admin.query("select bill_series from hms.devices where id = $1", [device.deviceId])).rows[0].bill_series;
 });

@@ -9,4 +9,4 @@
 - Never edit a migration that has been applied. Undo it with a new migration.
 - This repository is public. Never commit secrets, guest data or real hotel data.
 - No N+1 queries. A list or a batch costs the same number of database queries however many rows it has: read all the rows you need with one `findMany` (`where: { id: { in: ids } }`) or one `include`, and write them with one `createMany`. Never `await` a query inside a loop over rows. A test that counts queries (`countQueries` in `src/server/db.ts`, see `tests/queries.test.ts`) goes with each new list or batch.
-- Cache only data that is the same for every hotel (`src/server/cache.ts`: GST brackets and the plans' own terms). Never cache a hotel's bookings, payments, bills, guests, reports, permissions or plan.
+- Cache only data that is the same for every hotel (`src/server/cache.ts`: the plans' own terms). Never cache a hotel's bookings, payments, bills, guests, reports, permissions or plan.

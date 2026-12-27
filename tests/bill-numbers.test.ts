@@ -5,7 +5,6 @@ import { listBills, saveBill } from "@/server/bills";
 import { createBooking } from "@/server/bookings";
 import { withDb } from "@/server/db";
 import { registerDevice, removeDevice } from "@/server/devices";
-import { listBrackets } from "@/server/gst";
 import { createRoomType, createRooms } from "@/server/rooms";
 import { buildSnapshot } from "@/server/snapshot";
 import { applyChanges } from "@/server/sync";
@@ -54,9 +53,8 @@ beforeAll(async () => {
   other = await createHotel(superUser, "Number Hotel Two");
   await admin.query("update hms.hotels set gst_registered = true, gstin = '29ABCDE1234F1Z5', state = 'Karnataka' where id = $1", [hotel.id]);
   owner = await hotel.owner();
-  const { rule } = await listBrackets(owner);
   const type = await createRoomType(owner, { name: "Double" });
-  rooms = await createRooms(owner, Array.from({ length: 12 }, (_, i) => ({ number: String(101 + i), roomTypeId: type, pricePaise: 200_000, gstBracketId: rule.belowBracketId })));
+  rooms = await createRooms(owner, Array.from({ length: 12 }, (_, i) => ({ number: String(101 + i), roomTypeId: type, pricePaise: 200_000, gstRateBp: 500 })));
 });
 
 describe("each device's series", () => {

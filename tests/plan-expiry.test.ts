@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/auth";
 import { createBooking } from "@/server/bookings";
-import { listBrackets } from "@/server/gst";
 import { loadPlanAccess } from "@/server/plan-state";
 import { listPlans, setHotelPlan, updatePlan } from "@/server/plans";
 import { createRoomType, createRooms } from "@/server/rooms";
@@ -49,7 +48,6 @@ let superUser: Actor;
 let hotel: TestHotel;
 let rooms: string[] = [];
 let type = "";
-let below = "";
 const back = (days: number) => dayOf(new Date(), "Asia/Kolkata", days);
 const plan = (endsOn: string | null, planCode = "growth") => setHotelPlan(superUser, { hotelId: hotel.id, planCode, startsOn: back(-400), endsOn });
 const owner = () => hotel.owner();
@@ -58,9 +56,8 @@ beforeAll(async () => {
   superUser = await createSuperUser();
   hotel = await createHotel(superUser, "Expiry Hotel");
   const o = await owner();
-  below = (await listBrackets(o)).rule.belowBracketId;
   type = await createRoomType(o, { name: "Double" });
-  rooms = await createRooms(o, Array.from({ length: 4 }, (_, i) => ({ number: String(101 + i), roomTypeId: type, pricePaise: 200_000, gstBracketId: below })));
+  rooms = await createRooms(o, Array.from({ length: 4 }, (_, i) => ({ number: String(101 + i), roomTypeId: type, pricePaise: 200_000, gstRateBp: 500 })));
 });
 
 describe("a hotel whose plan has ended", () => {
@@ -84,7 +81,7 @@ describe("a hotel whose plan has ended", () => {
     await plan(back(-30));
     const o = await owner();
     expect(o.plan).toMatchObject({ state: "readonly" });
-    await expect(createRooms(o, [{ number: "900", roomTypeId: type, pricePaise: 1, gstBracketId: below }])).rejects.toThrow("read-only");
+    await expect(createRooms(o, [{ number: "900", roomTypeId: type, pricePaise: 1, gstRateBp: 500 }])).rejects.toThrow("read-only");
     await expect(addManager(o, { name: "New", email: newEmail() })).rejects.toThrow("read-only");
     await expect(changeExpenses(o, { action: "add_category", id: randomUUID(), name: "Late" })).rejects.toThrow("read-only");
     await expect(updateProfile(o, {})).rejects.toThrow("read-only");
@@ -116,7 +113,7 @@ describe("a hotel whose plan has ended", () => {
     // Renewing restores full use at once.
     await plan(back(400));
     expect((await owner()).plan!.state).toBe("active");
-    await createRooms(await owner(), [{ number: "901", roomTypeId: type, pricePaise: 1, gstBracketId: below }]);
+    await createRooms(await owner(), [{ number: "901", roomTypeId: type, pricePaise: 1, gstRateBp: 500 }]);
   });
 
   it("is never held back for the super user, and the grace days are the plan's to change", async () => {

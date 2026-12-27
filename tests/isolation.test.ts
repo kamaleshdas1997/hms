@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/auth";
 import { applyChanges, registerSyncTable } from "@/server/sync";
-import { listBrackets } from "@/server/gst";
 import { addDeduction, createRooms, createRoomType } from "@/server/rooms";
 import { createBooking, saveBooking } from "@/server/bookings";
 import { listBills, saveBill } from "@/server/bills";
@@ -36,11 +35,10 @@ registerSyncTable("isolation_test", { permission: "booking.edit", apply: async (
 beforeAll(async () => {
   superUser = await createSuperUser();
   [a, b] = await Promise.all([createHotel(superUser, "Hotel A"), createHotel(superUser, "Hotel B")]);
-  const { rule } = await listBrackets(superUser);
   for (const hotel of [a, b]) {
     const owner = await hotel.owner();
     const typeId = await createRoomType(owner, { name: "Isolation type" });
-    const [roomId] = await createRooms(owner, [{ number: "1", roomTypeId: typeId, pricePaise: 100_000, gstBracketId: rule.belowBracketId }]);
+    const [roomId] = await createRooms(owner, [{ number: "1", roomTypeId: typeId, pricePaise: 100_000, gstRateBp: 500 }]);
     await addDeduction(owner, roomId!, { name: "Commission", kind: "percent", value: 1000 });
     await createBooking(owner, { id: randomUUID(), roomId: roomId!, checkIn: "2027-01-01", checkOut: "2027-01-03", guestName: "G", guestPhone: "1" });
     await withDb({ userId: owner.userId, hotelId: hotel.id }, (db) => setRoomStatus(db, owner, { id: roomId, status: "dirty", changedAt: new Date().toISOString() }));
@@ -57,7 +55,7 @@ beforeAll(async () => {
       await saveBooking(db, owner, {
         id: randomUUID(), status: "booked", guestName: "G", guestPhone: "1", guestAddress: "", checkIn: "2027-01-10", checkOut: "2027-01-11",
         guests: [{ guestId, main: true }],
-        nights: buildNights({ room: { id: roomId!, pricePaise: 100_000, deductions: [] }, bracket: { rates: [{ effectiveFrom: "2017-07-01", rateBp: 500 }] }, settings: { gstRegistered: false, pricesIncludeGst: false }, checkIn: "2027-01-10", checkOut: "2027-01-11" }),
+        nights: buildNights({ room: { id: roomId!, pricePaise: 100_000, gstRateBp: 500, deductions: [] }, settings: { gstRegistered: false, pricesIncludeGst: false }, checkIn: "2027-01-10", checkOut: "2027-01-11" }),
       });
     });
     const [category] = await listCategories(owner);
@@ -193,19 +191,18 @@ describe("isolation between hotels", () => {
   it("refuses rooms in hotel B, and a room of hotel A pointing at a type of hotel B", async () => {
     const owner = await a.owner();
     const denied = /row-level security/;
-    const { rule } = await listBrackets(superUser);
     const [typeB] = (await read(await b.owner(), b.id, "select id from hms.room_types")).map((r) => String(r.id));
     for (const claimed of [a.id, b.id]) {
       await expect(
         write(owner, claimed, "insert into hms.room_types (id, hotel_id, name, name_key) values ($1::uuid, $2::uuid, 'x', 'x')", [randomUUID(), b.id]),
       ).rejects.toThrow(denied);
       await expect(
-        write(owner, claimed, "insert into hms.rooms (id, hotel_id, number, number_key, room_type_id, price_paise, gst_bracket_id) values ($1::uuid, $2::uuid, '9', '9', $3::uuid, 1, $4::uuid)", [randomUUID(), b.id, typeB!, rule.belowBracketId]),
+        write(owner, claimed, "insert into hms.rooms (id, hotel_id, number, number_key, room_type_id, price_paise, gst_rate_bp) values ($1::uuid, $2::uuid, '9', '9', $3::uuid, 1, 500)", [randomUUID(), b.id, typeB!]),
       ).rejects.toThrow(denied);
     }
     // The type belongs to hotel B, so the database refuses the link even from hotel A's own insert.
     await expect(
-      write(owner, a.id, "insert into hms.rooms (id, hotel_id, number, number_key, room_type_id, price_paise, gst_bracket_id) values ($1::uuid, $2::uuid, '9', '9', $3::uuid, 1, $4::uuid)", [randomUUID(), a.id, typeB!, rule.belowBracketId]),
+      write(owner, a.id, "insert into hms.rooms (id, hotel_id, number, number_key, room_type_id, price_paise, gst_rate_bp) values ($1::uuid, $2::uuid, '9', '9', $3::uuid, 1, 500)", [randomUUID(), a.id, typeB!]),
     ).rejects.toThrow(/foreign key|violates/);
   });
 
