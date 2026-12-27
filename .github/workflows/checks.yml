@@ -58,7 +58,7 @@ jobs:
         with:
           node-version: 22
       - run: |
-          python3 -c "import glob, yaml; [yaml.safe_load(open(f)) for f in glob.glob('.github/workflows/*.yml')]"
+          for f in .github/workflows/*.yml; do npx --yes js-yaml@4.1.0 "$f" > /dev/null; done
           for f in scripts/*.mjs; do node --check "$f"; done
 
   code:

@@ -209,7 +209,7 @@ Work flows **develop → main → release**.
 | `main` | What is ready to ship. A push here runs the checks and the deploy, below. |
 | `release` | Versioning. A push here gives the next version (`v0.1.0`, then one patch more each time; a commit message line `Release: minor` or `Release: major` raises it), a git tag and a GitHub release with notes (`.github/workflows/release.yml`, `scripts/next-version.mjs`). Creating the branch does not make a version, the next push does. The tag is not a deploy. |
 
-CI/CD runs for pull requests into `main` or `develop` and for pushes to `main`, and only for the part that changed (`scripts/changed-areas.mjs`):
+CI/CD runs for pull requests into `main` or `develop` and for pushes to `main` (production) and `develop` (dev database), and only for the part that changed (`scripts/changed-areas.mjs`):
 
 | What changed | What runs |
 | --- | --- |
@@ -235,6 +235,7 @@ GitHub Actions runs these steps ([#57](https://github.com/kamaleshdas1997/hms/is
 Setup once, in GitHub (Settings, Environments), and only then set `DEPLOY_ENABLED` to `true`:
 - **`production`**, with required reviewers. Secrets: `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `DIRECT_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `VERCEL_AUTOMATION_BYPASS_SECRET` (from Vercel, Settings, Deployment Protection, "Protection Bypass for Automation"; needed to check an address that is not live yet). Variable: `PRODUCTION_URL`.
 - **`staging`**: secret `DIRECT_URL` of a second Supabase project. Optional, but then the migrations are not rehearsed.
+- **`development`**: secret `DIRECT_URL` of a dev Supabase project of its own (session pooler, port 5432, `?schema=hms`), never the staging or production one. `.github/workflows/deploy-dev.yml` runs on every push to `develop` (and by hand): the checks, then `npx prisma migrate deploy` on that database, only when a migration or database file changed. No approval, no app deploy. Without the secret it warns and ends green.
 
 In Vercel, turn off the project's own Git deploys (`vercel.json` does it) so that only this workflow deploys. The migration rules are in [docs/migrations.md](docs/migrations.md). Nothing here has run against a real Vercel project yet, and neither rollback has been rehearsed, so #57 stays unticked. The backup is a quick way back from a bad migration, not the daily backup of [#19](https://github.com/kamaleshdas1997/hms/issues/19): it lives in the same Supabase project.
 
