@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { NoAccess, Shell } from "@/components/shell";
 import { listHotels } from "@/server/hotels";
-import { getSubscription, listInvoices, listPlanChanges, listPlans } from "@/server/plans";
+import { listInvoices, listPlanOverview, listPlans } from "@/server/plans";
 import { requireActor } from "@/server/request";
 import { PlanForms } from "./plan-forms";
 
@@ -11,7 +11,8 @@ export default async function PlansPage() {
   const actor = await requireActor();
   if (!actor.isSuperUser) return <Shell actor={actor}><NoAccess /></Shell>;
   const [plans, hotels, invoices] = await Promise.all([listPlans(actor), listHotels(actor), listInvoices(actor)]);
-  const rows = await Promise.all(hotels.map(async (h) => ({ id: h.id, name: h.name, subscription: await getSubscription(actor, h.id), history: await listPlanChanges(actor, h.id) })));
+  const overview = await listPlanOverview(actor, hotels.map((h) => h.id));
+  const rows = hotels.map((h) => ({ id: h.id, name: h.name, ...overview.get(h.id)! }));
   return (
     <Shell actor={actor}>
       <h1>Plans and invoices</h1>

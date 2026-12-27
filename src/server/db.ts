@@ -18,12 +18,21 @@ export interface DbScope {
   support?: boolean;
 }
 
-const globals = globalThis as { hmsPrisma?: Promise<PrismaClient> };
+const globals = globalThis as { hmsPrisma?: Promise<PrismaClient>; hmsQueries?: number };
+
+/** How many queries `work` sends to the database, for tests that keep a list from costing a query per row. Not for use while other work runs. */
+export async function countQueries<T>(work: () => Promise<T>): Promise<{ result: T; queries: number }> {
+  const before = globals.hmsQueries ?? 0;
+  const result = await work();
+  return { result, queries: (globals.hmsQueries ?? 0) - before };
+}
 
 async function connect(): Promise<PrismaClient> {
   const prisma = new PrismaClient({
     adapter: new PrismaPg({ connectionString: env("DATABASE_URL") }),
+    log: [{ emit: "event", level: "query" }],
   });
+  prisma.$on("query", () => { globals.hmsQueries = (globals.hmsQueries ?? 0) + 1; });
   try {
     const [login] = await prisma.$queryRaw<{ unsafe: boolean }[]>`
       select r.rolsuper or r.rolbypassrls or exists (

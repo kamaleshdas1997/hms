@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import { recordAudit } from "./audit";
 import { assertReady, assertSuperUser, scopeOf, type Actor } from "./auth";
+import { cached, clearCache } from "./cache";
 import { withDb, type Db } from "./db";
 import { AppError, ForbiddenError } from "./errors";
 import { addDays } from "@/shared/bookings";
@@ -20,9 +21,10 @@ const toPlan = (p: PlanRow): PlanRecord => ({
   reportMonths: p.reportMonths, features: p.features, graceDays: p.graceDays,
 });
 
+/** The plans' own terms are the same for every hotel and change only when the super user edits them, so they are cached (see cache.ts). */
 export async function listPlans(actor: Actor): Promise<PlanRecord[]> {
   assertReady(actor);
-  return (await withDb({ userId: actor.userId }, (db) => db.plan.findMany({ orderBy: { sortOrder: "asc" } }))).map(toPlan);
+  return cached("plans", async () => (await withDb({}, (db) => db.plan.findMany({ orderBy: { sortOrder: "asc" } }))).map(toPlan));
 }
 
 /**
@@ -45,7 +47,7 @@ export async function updatePlan(actor: Actor, input: unknown): Promise<PlanReco
     const after = (await db.plan.findUnique({ where: { code: p.code } }))!;
     await recordAudit(db, { actorId: actor.userId, action: "plan.changed", entityType: "plan", entityId: p.code, before: toPlan(before) as never, after: toPlan(after) as never });
     return toPlan(after);
-  });
+  }).finally(clearCache);
 }
 
 export interface SubscriptionView {
@@ -54,9 +56,15 @@ export interface SubscriptionView {
 }
 export interface SubscriptionChangeView { id: string; planCode: string; startsOn: string; endsOn: string | null; terms: Terms; note: string; changedAt: string }
 
+type SubscriptionRow = Prisma.SubscriptionGetPayload<{ include: { plan: true } }>;
+
 export async function readSubscription(db: Db, hotelId: string): Promise<SubscriptionView | null> {
   const s = await db.subscription.findUnique({ where: { hotelId }, include: { plan: true } });
-  if (!s) return null;
+  return s ? toSubscription(s) : null;
+}
+
+function toSubscription(s: SubscriptionRow): SubscriptionView {
+  const hotelId = s.hotelId;
   const overrides: Overrides = { pricePaise: s.priceOverridePaise, roomLimit: s.roomLimitOverride, staffLimit: s.staffLimitOverride, reportMonths: s.reportMonthsOverride };
   return {
     hotelId, terms: termsOf(toPlan(s.plan), overrides), overrides, startedOn: dayOf(s.startedAt),
@@ -65,6 +73,24 @@ export async function readSubscription(db: Db, hotelId: string): Promise<Subscri
     trialEndsOn: s.trialEndsAt ? dayOf(s.trialEndsAt) : null,
   };
 }
+
+/** The plans and the plan histories of many hotels, for the super user's page: two queries however many hotels there are. */
+export async function listPlanOverview(actor: Actor, hotelIds: string[]): Promise<Map<string, { subscription: SubscriptionView | null; history: SubscriptionChangeView[] }>> {
+  assertSuperUser(actor);
+  const [subs, changes] = await withDb({ userId: actor.userId }, (db) => Promise.all([
+    db.subscription.findMany({ where: { hotelId: { in: hotelIds } }, include: { plan: true } }),
+    db.subscriptionChange.findMany({ where: { hotelId: { in: hotelIds } }, orderBy: [{ changedAt: "desc" }, { id: "asc" }] }),
+  ]));
+  const overview = new Map(hotelIds.map((id) => [id, { subscription: null as SubscriptionView | null, history: [] as SubscriptionChangeView[] }]));
+  for (const sub of subs) overview.get(sub.hotelId)!.subscription = toSubscription(sub);
+  for (const r of changes) overview.get(r.hotelId)!.history.push(toChange(r));
+  return overview;
+}
+
+const toChange = (r: Prisma.SubscriptionChangeGetPayload<object>): SubscriptionChangeView => ({
+  id: r.id, planCode: r.planCode, startsOn: dayOf(r.startsOn), endsOn: r.endsOn ? dayOf(r.endsOn) : null,
+  terms: r.terms as unknown as Terms, note: r.note, changedAt: r.changedAt.toISOString(),
+});
 
 /** The plan of a hotel. The super user can read any hotel's; an owner can read their own hotel's. */
 export async function getSubscription(actor: Actor, hotelId: string): Promise<SubscriptionView | null> {
@@ -79,10 +105,7 @@ export async function listPlanChanges(actor: Actor, hotelId: string): Promise<Su
   const rows = await withDb(actor.isSuperUser ? { userId: actor.userId } : scopeOf(actor), (db) =>
     db.subscriptionChange.findMany({ where: { hotelId }, orderBy: [{ changedAt: "desc" }, { id: "asc" }] }),
   );
-  return rows.map((r) => ({
-    id: r.id, planCode: r.planCode, startsOn: dayOf(r.startsOn), endsOn: r.endsOn ? dayOf(r.endsOn) : null,
-    terms: r.terms as unknown as Terms, note: r.note, changedAt: r.changedAt.toISOString(),
-  }));
+  return rows.map(toChange);
 }
 
 /**

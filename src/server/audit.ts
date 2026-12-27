@@ -26,12 +26,18 @@ function withoutSecrets(value: unknown): unknown {
   );
 }
 
+const json = (value?: Record<string, unknown>) => value && (withoutSecrets(value) as Prisma.InputJsonObject);
+
 /** Every change goes through here, in the same transaction as the change itself. */
 export async function recordAudit(db: Db, entry: AuditEntry): Promise<void> {
-  const json = (value?: Record<string, unknown>) =>
-    value && (withoutSecrets(value) as Prisma.InputJsonObject);
+  await recordAudits(db, [entry]);
+}
+
+/** Many entries in one query, for a change that touches many rows. */
+export async function recordAudits(db: Db, entries: AuditEntry[]): Promise<void> {
+  if (!entries.length) return;
   await db.auditEntry.createMany({
-    data: {
+    data: entries.map((entry) => ({
       id: randomUUID(),
       hotelId: entry.hotelId,
       actorUserId: entry.actorId,
@@ -40,6 +46,6 @@ export async function recordAudit(db: Db, entry: AuditEntry): Promise<void> {
       entityId: entry.entityId,
       before: json(entry.before),
       after: json(entry.after),
-    },
+    })),
   });
 }

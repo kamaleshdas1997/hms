@@ -166,9 +166,14 @@ export async function resetMfaFor(actor: Actor, targetUserId: string): Promise<v
   );
 }
 
-/** Which of these people have two-step login on, for the screens that offer a reset. Asks Supabase, which keeps the factors. */
+/**
+ * Which of these people have two-step login on, for the screens that offer a reset. Supabase keeps the factors and has no
+ * call for many people at once, so this asks once per person, all together, and never twice for the same person. It is a call to
+ * another service, not a query, and the screens that use it list one hotel's managers or the hotels' owners.
+ */
 export async function peopleWithMfa(ids: string[]): Promise<Set<string>> {
-  if (ids.length === 0) return new Set();
-  const found = await Promise.all(ids.map(async (id) => ((await adminAuth().mfa.listFactors({ userId: id })).data?.factors ?? []).some((f) => f.status === "verified") ? id : null));
+  const people = [...new Set(ids)];
+  if (people.length === 0) return new Set();
+  const found = await Promise.all(people.map(async (id) => ((await adminAuth().mfa.listFactors({ userId: id })).data?.factors ?? []).some((f) => f.status === "verified") ? id : null));
   return new Set(found.filter((id): id is string => id !== null));
 }

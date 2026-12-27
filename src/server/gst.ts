@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { recordAudit } from "./audit";
 import { assertSuperUser, type Actor } from "./auth";
+import { cached, clearCache } from "./cache";
 import { withDb, type Db } from "./db";
 import { AppError } from "./errors";
 import { dayOf } from "@/shared/offline";
@@ -22,9 +23,14 @@ async function readRule(db: Db): Promise<SuggestionRule> {
   return { thresholdPaise: Number(rule.thresholdPaise), belowBracketId: rule.belowBracketId, aboveBracketId: rule.aboveBracketId };
 }
 
-/** Everyone who is logged in can read the brackets: bills and devices need them. */
+/**
+ * Everyone who is logged in can read the brackets: bills and devices need them. They are the same for every hotel and change
+ * only when the super user edits them, and every device download and booking page needs them, so they are cached (see cache.ts).
+ * The edits below read the database itself and clear the cache once saved.
+ */
 export async function listBrackets(actor: Actor): Promise<{ brackets: GstBracket[]; rule: SuggestionRule }> {
-  return withDb({ userId: actor.userId }, async (db) => ({ brackets: await readBrackets(db), rule: await readRule(db) }));
+  void actor;
+  return cached("gst", () => withDb({}, async (db) => ({ brackets: await readBrackets(db), rule: await readRule(db) })));
 }
 
 const percent = (rateBp: number) => {
@@ -47,7 +53,7 @@ export async function addBracket(actor: Actor, input: { name: string; rateBp: nu
     await db.gstBracket.createMany({ data: { id, name } });
     await db.gstRate.createMany({ data: { id: randomUUID(), bracketId: id, rateBp: input.rateBp, effectiveFrom: new Date(input.effectiveFrom) } });
     await recordAudit(db, { actorId: actor.userId, action: "gst.bracket_added", entityType: "gst_bracket", entityId: id, after: { name, rateBp: input.rateBp, effectiveFrom: input.effectiveFrom } });
-  });
+  }).finally(clearCache);
 }
 
 /** A rate change is a new rate with a start date. Earlier rates stay, so past bills keep theirs. */
@@ -63,7 +69,7 @@ export async function addRate(actor: Actor, input: { bracketId: string; rateBp: 
     if (latest && input.effectiveFrom <= latest) throw new AppError(`The new rate must start after ${latest}, when the current rate starts.`);
     await db.gstRate.createMany({ data: { id: randomUUID(), bracketId: bracket.id, rateBp: input.rateBp, effectiveFrom: new Date(input.effectiveFrom) } });
     await recordAudit(db, { actorId: actor.userId, action: "gst.rate_added", entityType: "gst_bracket", entityId: bracket.id, after: { name: bracket.name, rateBp: input.rateBp, effectiveFrom: input.effectiveFrom } });
-  });
+  }).finally(clearCache);
 }
 
 /** A bracket in use is retired, not erased. A retired bracket is not offered for new rooms. */
@@ -77,7 +83,7 @@ export async function setRetired(actor: Actor, bracketId: string, retired: boole
     const { count } = await db.gstBracket.updateMany({ where: { id: bracketId }, data: { retiredAt: retired ? new Date() : null } });
     if (count !== 1) throw new AppError("That bracket was not found.");
     await recordAudit(db, { actorId: actor.userId, action: retired ? "gst.bracket_retired" : "gst.bracket_restored", entityType: "gst_bracket", entityId: bracketId });
-  });
+  }).finally(clearCache);
 }
 
 export async function setRule(actor: Actor, input: SuggestionRule): Promise<void> {
@@ -93,5 +99,5 @@ export async function setRule(actor: Actor, input: SuggestionRule): Promise<void
     const before = await readRule(db);
     await db.gstRule.updateMany({ data: { thresholdPaise: BigInt(input.thresholdPaise), belowBracketId: input.belowBracketId, aboveBracketId: input.aboveBracketId, updatedAt: new Date() } });
     await recordAudit(db, { actorId: actor.userId, action: "gst.rule_changed", entityType: "gst_rule", before: { ...before }, after: { ...input } });
-  });
+  }).finally(clearCache);
 }
