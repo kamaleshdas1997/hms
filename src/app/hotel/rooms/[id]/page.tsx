@@ -39,7 +39,6 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
       <RoomEditor
         room={room}
         types={types}
-        pricesIncludeGst={profile.pricesIncludeGst}
         others={rooms.filter((r) => r.id !== room.id).map((r) => ({ id: r.id, number: r.number }))}
       />
     </>

@@ -11,11 +11,8 @@ import { Button, Labeled, Notice, TableScroll } from "@/components/ui";
 
 interface Props {
   types: RoomTypeRecord[];
-  pricesIncludeGst: boolean;
   existing: string[];
 }
-
-const priceHint = (includes: boolean) => (includes ? "This price already includes GST." : "This price is before GST. GST is added on top.");
 
 /** The type, price and GST fields. The type fills in its usual price, and the price fills in the usual GST rate until the owner types one. */
 function useRoomFields({ types }: Props) {
@@ -47,7 +44,7 @@ function Fields({ props, f }: { props: Props; f: ReturnType<typeof useRoomFields
           </select>
         </label>
       </Labeled>
-      <Field label="Price per night (₹)" name="price" value={f.price} onChange={(e) => f.setPrice(e.target.value)} inputMode="decimal" hint={priceHint(props.pricesIncludeGst)} />
+      <Field label="Price per night (₹)" name="price" value={f.price} onChange={(e) => f.setPrice(e.target.value)} inputMode="decimal" hint="Before GST. GST is added on top." />
       <GstRateField value={f.gstRate} onChange={(e) => f.setRate(e.target.value)} />
     </>
   );

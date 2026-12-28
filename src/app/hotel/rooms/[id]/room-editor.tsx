@@ -8,11 +8,10 @@ import { describeDeduction, type RoomRecord, type RoomTypeRecord } from "@/share
 import { Labeled, List, Switch } from "@/components/ui";
 
 export function RoomEditor({
-  room, types, pricesIncludeGst, others,
+  room, types, others,
 }: {
   room: RoomRecord;
   types: RoomTypeRecord[];
-  pricesIncludeGst: boolean;
   others: { id: string; number: string }[];
 }) {
   return (
@@ -31,7 +30,7 @@ export function RoomEditor({
           </label>
         </Labeled>
         <Field label="Price per night (₹)" name="price" defaultValue={String(room.pricePaise / 100)} inputMode="decimal"
-          hint={pricesIncludeGst ? "This price already includes GST." : "This price is before GST. GST is added on top."} />
+          hint="Before GST. GST is added on top." />
         <GstRateField defaultValue={String(room.gstRateBp / 100)} />
         <Field label="Check-in time (empty: the hotel&apos;s)" name="checkInTime" type="time" defaultValue={room.checkInTime ?? ""} required={false} />
         <Field label="Checkout time (empty: the hotel&apos;s)" name="checkOutTime" type="time" defaultValue={room.checkOutTime ?? ""} required={false} />

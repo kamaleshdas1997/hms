@@ -34,15 +34,6 @@ export function ProfileForm({ profile }: { profile: StoredProfile }) {
         label="GSTIN" name="gstin" defaultValue={profile.gstin ?? ""} required={registered} maxLength={15}
         hint={registered ? "Required: 15 letters and numbers, like 29ABCDE1234F1Z5." : "Not needed while the hotel is not GST registered. Bills will have no GST."}
       />
-      <Labeled as="div">
-        <label>
-          <span>Room prices</span>
-          <select name="pricesIncludeGst" defaultValue={profile.pricesIncludeGst ? "yes" : "no"}>
-            <option value="no">Are before GST (GST is added)</option>
-            <option value="yes">Already include GST</option>
-          </select>
-        </label>
-      </Labeled>
       <Field label="Website" name="website" type="url" defaultValue={profile.website ?? ""} required={false} />
       <Field label="Hotel email" name="contactEmail" type="email" defaultValue={profile.contactEmail ?? ""} required={false} />
       <Field label="Currency" name="currency" defaultValue={profile.currency} maxLength={3} />

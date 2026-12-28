@@ -6,7 +6,7 @@ import { newId } from "@/local/ids";
 import { Store } from "@/local/store";
 import { localDb } from "@/local/vault";
 import { billPdf, creditNotePdf } from "@/shared/bill-pdf";
-import { billLines, billTotals, chargesGst, GST_DUTY_REMINDER, gstChoiceProblem, rateWarnings, type BillRecord, type BillSnapshot } from "@/shared/bills";
+import { billLines, billTotals, chargesGst, GST_DUTY_REMINDER, rateWarnings, type BillRecord, type BillSnapshot } from "@/shared/bills";
 import { totalsOf, type BookingRecord } from "@/shared/bookings";
 import { creditLeft, type CreditNoteSnapshot } from "@/shared/credit-notes";
 import { parseRupees, rupees, USUAL_GST } from "@/shared/money";
@@ -142,7 +142,7 @@ function CreditNotePanel({ bill, data }: { bill: BillRecord; data: Data }) {
 
 /**
  * The bill of a stay, worked out from the prices, extra charges and GST rates saved on the booking. It is prepared on
- * the device, so it works offline. GST is charged unless it is taken off for this bill, which needs a permission and a reason.
+ * the device, so it works offline. The "GST bill" box makes it a GST bill (ticked) or a bill without GST (unticked); unticking needs a permission.
  */
 export function BillPanel({ booking, data }: { booking: BookingRecord; data: Data }) {
   const all = data.bills.filter((b) => b.bookingId === booking.id && b.status !== "void").sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -151,8 +151,6 @@ export function BillPanel({ booking, data }: { booking: BookingRecord; data: Dat
   const registered = data.profile?.gstRegistered ?? false;
   const canCreate = data.permissions.includes("bill.create");
   const canRemove = data.permissions.includes("bill.remove_gst");
-  const [unticking, setUnticking] = useState(false);
-  const [reason, setReason] = useState("");
   const [message, setMessage] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [clockWarning, setClockWarning] = useState("");
@@ -208,14 +206,6 @@ export function BillPanel({ booking, data }: { booking: BookingRecord; data: Dat
     setMessage(result.message);
   };
 
-  async function untick(event: React.FormEvent) {
-    event.preventDefault();
-    const problem = gstChoiceProblem(registered, { gstApplied: false, gstRemovedReason: reason }, canRemove);
-    if (problem) return setMessage(problem);
-    await save({ gstApplied: false, gstRemovedReason: reason.trim() });
-    setUnticking(false); setReason(""); setMessage("");
-  }
-
   return (
     <Card as="section" aria-label="Bill">
       {earlier}
@@ -261,29 +251,15 @@ export function BillPanel({ booking, data }: { booking: BookingRecord; data: Dat
       {registered && (
         <div>
           <Switch>
-            <span>Charge GST on this bill</span>
+            <span>GST bill</span>
             <input
               type="checkbox" checked={charge} disabled={!editable || (charge && !canRemove)}
-              onChange={(e) => (e.target.checked ? void save({ gstApplied: true, gstRemovedReason: "" }) : setUnticking(true))}
+              onChange={(e) => void save(e.target.checked ? { gstApplied: true, gstRemovedReason: "" } : { gstApplied: false })}
             />
           </Switch>
-          {charge && !canRemove && <Notice>You do not have permission to take GST off a bill.</Notice>}
-          {!charge && (
-            <Notice tone="warning" role="alert">
-              GST was taken off by {bill.gstRemovedByName || "someone"}{bill.gstRemovedAt && ` on ${new Date(bill.gstRemovedAt).toLocaleString("en-IN")}`}. Reason: {bill.gstRemovedReason}.
-              {" "}{GST_DUTY_REMINDER}
-              {totals.totalPaise !== full && ` The stay would have been ${rupees(full)} with GST.`}
-            </Notice>
-          )}
+          <small>{charge ? "Ticked: GST is added to this bill." : `Not ticked: this bill has no GST. ${GST_DUTY_REMINDER}`}</small>
+          {charge && !canRemove && <Notice>You do not have permission to make a bill without GST.</Notice>}
         </div>
-      )}
-      {unticking && (
-        <form onSubmit={untick} aria-label="Take GST off this bill">
-          <Notice tone="warning">{GST_DUTY_REMINDER}</Notice>
-          <Labeled as="div"><label><span>Why is GST being taken off?</span><input value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} /></label></Labeled>
-          <Button type="submit">Take GST off</Button>{" "}
-          <Button variant="secondary" type="button" onClick={() => { setUnticking(false); setMessage(""); }}>Keep GST</Button>
-        </form>
       )}
       {warnings.map((w) => (
         <Notice tone="warning" key={`${w.chargedPaise}-${w.currentRateBp}`} role="alert">

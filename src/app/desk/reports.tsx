@@ -98,7 +98,9 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
     <section aria-label="Reports">
       <h2>Reports</h2>
       <p>Revenue is before GST. GST is shown on its own and is never counted as income.</p>
-      <div role="group" aria-label="Period" className="tabs">
+      <Card className="mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+      <div role="group" aria-label="Period" className="tabs mb-0">
         {KINDS.map((k) => (
           <Button variant="secondary" key={k.kind} type="button" aria-pressed={kind === k.kind} onClick={() => { setKind(k.kind); setDetail(null); if (k.kind === "custom" && !custom.from) setCustom({ from: addDays(today, -29), to: today }); }}>
             {k.label}
@@ -106,31 +108,35 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
         ))}
       </div>
       {kind !== "custom" ? (
-        <p className="actions">
+        <div className="flex flex-wrap items-center gap-3">
           <Button variant="secondary" type="button" onClick={() => setAnchor(shift(kind, day, -1))}>Earlier</Button>{" "}
           <strong>{range.from === range.to ? formatDay(range.from) : `${formatDay(range.from)} to ${formatDay(range.to)}`}</strong>{" "}
           <Button variant="secondary" type="button" onClick={() => setAnchor(shift(kind, day, 1))}>Later</Button>
-        </p>
+        </div>
       ) : (
-        <div>
+        <div className="flex basis-full flex-wrap items-end gap-x-4">
           <Labeled as="div"><label><span>First day</span><input type="date" value={custom.from} onChange={(e) => setCustom({ ...custom, from: e.target.value })} /></label></Labeled>
           <Labeled as="div"><label><span>Last day</span><input type="date" value={custom.to} onChange={(e) => setCustom({ ...custom, to: e.target.value })} /></label></Labeled>
           {problem && <Notice tone="error" role="alert">{problem}</Notice>}
         </div>
       )}
-      <div role="group" aria-label="Report" className="tabs">
+      </div>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-line pt-4">
+      <div role="group" aria-label="Report" className="tabs mb-0">
         <Button variant="secondary" type="button" aria-pressed={tab === "figures"} onClick={() => setTab("figures")}>Income and occupancy</Button>{" "}
         <Button variant="secondary" type="button" aria-pressed={tab === "gst"} onClick={() => setTab("gst")}>GST summary</Button>{" "}
         <Button variant="secondary" type="button" aria-pressed={tab === "expenses"} onClick={() => setTab("expenses")}>Expenses</Button>
       </div>
       {range.from && !rangeProblem(range) && (csvOn ? (
-        <p>
+        <p className="m-0 flex flex-wrap items-center gap-3 text-sm text-muted">
           <a className={buttonClass("secondary")} href={`/api/reports/export?type=${tab === "figures" ? "report" : tab}&from=${range.from}&to=${range.to}`} download>
             Download {tab === "figures" ? "income report" : tab === "gst" ? "GST summary" : "expenses"} as CSV
           </a>{" "}
           <span>Opens in Excel. Needs internet.</span>
         </p>
-      ) : <p>Export to CSV is not part of your plan.</p>)}
+      ) : <p className="m-0 text-sm text-muted">Export to CSV is not part of your plan.</p>)}
+      </div>
+      </Card>
       {tab === "expenses" ? <ExpensesView range={range} today={today} /> : tab === "gst" ? <GstView range={range} timeZone={tz} /> : (
         <>
       {loading && <SkeletonPanel label="Working out the report…" />}
@@ -142,7 +148,7 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
       )}
       {shown && (
         <>
-          <p>Made {when(shown.madeAt)} from what the devices had sent by then.</p>
+          <p className="mb-3 text-sm text-muted">Made {when(shown.madeAt)} from what the devices had sent by then.</p>
           {shown.staleDevices.length > 0 && (
             <Notice tone="warning" role="alert">
               <p>These devices have not synced for more than a day, so what they hold is not in these figures:</p>
@@ -150,14 +156,14 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
             </Notice>
           )}
           {shown.bookings.length === 0 && shown.received.entries === 0 && shown.bookedNotStayedPaise === 0 ? (
-            <p>Nothing was stayed, booked or paid in this period.</p>
+            <Card><p className="m-0 text-muted">Nothing was stayed, booked or paid in this period.</p></Card>
           ) : (
             <>
               <section className="kpi-grid" aria-label="Key figures">
-                <Card as="article" className="kpi"><span>Revenue (before GST)</span><strong>{rupees(shown.revenuePaise)}</strong><small>Nights stayed in this period</small></Card>
-                <Card as="article" className="kpi"><span>Net income</span><strong>{rupees(shown.netIncomePaise)}</strong><small>After {rupees(shown.deductionsPaise)} deductions</small></Card>
-                <Card as="article" className="kpi"><span>Profit</span><strong>{rupees(shown.profitPaise ?? shown.netIncomePaise)}</strong><small>After {rupees(shown.expenses?.totalPaise ?? 0)} expenses</small></Card>
-                <Card as="article" className="kpi"><span>Occupancy</span><strong>{percent(shown.occupancyBp)}</strong><small>{shown.nightsStayed} of {shown.nightsAvailable} nights stayed</small></Card>
+                <Card as="article" className="kpi mb-0"><span>Revenue (before GST)</span><strong>{rupees(shown.revenuePaise)}</strong><small>Nights stayed in this period</small></Card>
+                <Card as="article" className="kpi mb-0"><span>Net income</span><strong>{rupees(shown.netIncomePaise)}</strong><small>After {rupees(shown.deductionsPaise)} deductions</small></Card>
+                <Card as="article" className="kpi mb-0"><span>Profit</span><strong>{rupees(shown.profitPaise ?? shown.netIncomePaise)}</strong><small>After {rupees(shown.expenses?.totalPaise ?? 0)} expenses</small></Card>
+                <Card as="article" className="kpi mb-0"><span>Occupancy</span><strong>{percent(shown.occupancyBp)}</strong><small>{shown.nightsStayed} of {shown.nightsAvailable} nights stayed</small></Card>
               </section>
               <section className="kpi-strip" aria-label="Other figures">
                 <div><span>GST collected (not income)</span><strong>{rupees(shown.gstPaise)}</strong></div>
@@ -166,7 +172,8 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
                 <div><span>Pending dues</span><strong>{rupees(shown.dues.totalPaise)}</strong></div>
               </section>
               <h3>All figures</h3>
-              <table aria-label="Figures">
+              <Card className="overflow-hidden p-0">
+              <table aria-label="Figures" className="figures m-0">
                 <tbody>
                   <Row label="Revenue (before GST)" value={rupees(shown.revenuePaise)} open={detail === "revenue"} onOpen={() => setDetail(detail === "revenue" ? null : "revenue")} />
                   <tr><th scope="row">Deductions</th><td>{rupees(shown.deductionsPaise)}</td></tr>
@@ -182,6 +189,7 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
                   <Row label="Pending dues" value={rupees(shown.dues.totalPaise)} open={detail === "dues"} onOpen={() => setDetail(detail === "dues" ? null : "dues")} />
                 </tbody>
               </table>
+              </Card>
 
               {detail && (
                 <section aria-label="Behind this figure">
@@ -203,7 +211,7 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
                 </section>
               )}
 
-              <div role="group" aria-label="Break down by" className="tabs">
+              <div role="group" aria-label="Break down by" className="tabs mt-6">
                 <Button variant="secondary" type="button" aria-pressed={split === "none"} onClick={() => setSplit("none")}>No breakdown</Button>{" "}
                 <Button variant="secondary" type="button" aria-pressed={split === "room"} onClick={() => setSplit("room")}>By room</Button>{" "}
                 <Button variant="secondary" type="button" aria-pressed={split === "type"} onClick={() => setSplit("type")}>By room type</Button>
@@ -220,7 +228,7 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
                 </table>
                 </TableScroll>
               )}
-              {split !== "none" && <p>Extra charges such as a late checkout are in the revenue above but in no room.</p>}
+              {split !== "none" && <p className="text-sm text-muted">Extra charges such as a late checkout are in the revenue above but in no room.</p>}
             </>
           )}
         </>
