@@ -6,7 +6,7 @@ import { newId } from "@/local/ids";
 import { parseRupees, rupees } from "@/shared/money";
 import type { ExpenseCategoryRecord, ExpenseRecord } from "@/shared/expenses";
 import type { Range } from "@/shared/reports";
-import { Button, Labeled, List, Notice } from "@/components/ui";
+import { Button, Chip, Labeled, List, Notice, StatCard, StatGrid, TableScroll } from "@/components/ui";
 
 const formatDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const plain = (paise: number) => (paise / 100).toFixed(2);
@@ -98,17 +98,31 @@ export function ExpensesView({ range, today }: { range: Range; today: string }) 
         {editing && <>{" "}<Button variant="secondary" type="button" onClick={() => { setEditing(null); setForm({ categoryId, spentOn: today, amount: "", note: "" }); }}>Cancel</Button></>}
       </form>
 
-      <h4>In this period: {rupees(total)}</h4>
+      <StatGrid>
+        <StatCard label="Spent in this period" value={rupees(total)} note={`${expenses.filter((e) => !e.hidden).length} ${expenses.filter((e) => !e.hidden).length === 1 ? "expense" : "expenses"}`} />
+      </StatGrid>
       {expenses.length === 0 ? <p>No expenses were entered for this period.</p> : (
-        <List aria-label="Expense list">
-          {expenses.map((e) => (
-            <li key={e.id}>
-              <span>{e.hidden ? <s>{formatDay(e.spentOn)}: {e.categoryName}, {rupees(e.amountPaise)}</s> : <>{formatDay(e.spentOn)}: {e.categoryName}, {rupees(e.amountPaise)}</>}{e.note ? `. ${e.note}` : ""}{e.hidden ? " (hidden)" : ""}</span>
-              {!e.hidden && <Button variant="secondary" type="button" onClick={() => { setEditing(e.id); setForm({ categoryId: e.categoryId, spentOn: e.spentOn, amount: plain(e.amountPaise), note: e.note }); }}>Correct</Button>}{" "}
-              <Button variant="secondary" type="button" onClick={() => void act({ action: "update_expense", id: e.id, hidden: !e.hidden }, e.hidden ? "Expense brought back." : "Expense hidden.")}>{e.hidden ? "Bring back" : "Hide"}</Button>
-            </li>
-          ))}
-        </List>
+        <TableScroll tabIndex={0}>
+          <table aria-label="Expense list">
+            <thead><tr><th>Date</th><th>Category</th><th>Note</th><th>Amount</th><th /></tr></thead>
+            <tbody>
+              {expenses.map((e) => (
+                <tr key={e.id} className={e.hidden ? "text-muted-foreground line-through" : undefined}>
+                  <td>{formatDay(e.spentOn)}</td>
+                  <td>{e.categoryName}{e.hidden && <> <Chip tone="neutral">Hidden</Chip></>}</td>
+                  <td>{e.note}</td>
+                  <td>{rupees(e.amountPaise)}</td>
+                  <td>
+                    <div className="flex flex-wrap justify-end gap-2">
+                      {!e.hidden && <Button variant="secondary" type="button" onClick={() => { setEditing(e.id); setForm({ categoryId: e.categoryId, spentOn: e.spentOn, amount: plain(e.amountPaise), note: e.note }); }}>Correct</Button>}
+                      <Button variant="secondary" type="button" onClick={() => void act({ action: "update_expense", id: e.id, hidden: !e.hidden }, e.hidden ? "Expense brought back." : "Expense hidden.")}>{e.hidden ? "Bring back" : "Hide"}</Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
       )}
 
       <h4>Categories</h4>

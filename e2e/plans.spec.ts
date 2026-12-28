@@ -37,14 +37,24 @@ test("the super user changes a hotel's plan, keeps a history, and makes and sett
 
   // A plan's limits are data. Only the desktop run edits one, so that the two runs do not race on the same plan.
   if (info.project.name === "desktop") {
-    const enterprise = page.getByRole("form", { name: "Plan Enterprise" });
+    // A plan is edited in a side panel that opens from its card.
+    const editEnterprise = async () => {
+      const form = page.getByRole("form", { name: "Plan Enterprise" });
+      if (!(await form.isVisible())) await page.getByRole("button", { name: "Edit Enterprise" }).click();
+      return form;
+    };
+    const enterprise = await editEnterprise();
     await enterprise.getByLabel("Months of report history (enterprise)").fill("24");
     await enterprise.getByRole("button", { name: "Save Enterprise" }).click();
-    const months = () => page.getByRole("form", { name: "Plan Enterprise" }).getByLabel("Months of report history (enterprise)");
-    await expect(async () => { await page.reload(); await expect(months()).toHaveValue("24", { timeout: 1_000 }); }).toPass({ timeout: 15_000 });
-    await page.getByRole("form", { name: "Plan Enterprise" }).getByLabel("Months of report history (enterprise)").fill("");
+    await expect(page.getByText("Saved.")).toBeVisible();
+    await page.keyboard.press("Escape");
+    const months = async () => (await editEnterprise()).getByLabel("Months of report history (enterprise)");
+    await expect(async () => { await page.reload(); await expect(await months()).toHaveValue("24", { timeout: 1_000 }); }).toPass({ timeout: 15_000 });
+    await (await months()).fill("");
     await page.getByRole("form", { name: "Plan Enterprise" }).getByRole("button", { name: "Save Enterprise" }).click();
-    await expect(async () => { await page.reload(); await expect(months()).toHaveValue("", { timeout: 1_000 }); }).toPass({ timeout: 15_000 });
+    await page.keyboard.press("Escape");
+    await expect(async () => { await page.reload(); await expect(await months()).toHaveValue("", { timeout: 1_000 }); }).toPass({ timeout: 15_000 });
+    await page.keyboard.press("Escape");
   }
 
   // Move the hotel to Growth with start and end dates.

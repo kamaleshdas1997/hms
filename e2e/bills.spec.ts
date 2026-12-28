@@ -200,8 +200,9 @@ test("a GST bill starts with GST on, and unticking GST bill leaves who and when"
   await costs.getByLabel("Amount (₹)").fill("1500");
   await costs.getByLabel("Note").fill("Power bill");
   await costs.getByRole("button", { name: "Add expense" }).click();
-  const costList = costs.getByRole("list", { name: "Expense list" });
-  await expect(costList).toContainText("Electricity, ₹1,500");
+  const costList = costs.getByRole("table", { name: "Expense list" });
+  await expect(costList).toContainText("Electricity");
+  await expect(costList).toContainText("₹1,500");
   await costList.getByRole("button", { name: "Correct" }).click();
   await costs.getByLabel("Amount (₹)").fill("1200");
   await costs.getByRole("button", { name: "Save correction" }).click();
@@ -214,7 +215,7 @@ test("a GST bill starts with GST on, and unticking GST bill leaves who and when"
   await expect(figures.getByRole("row", { name: /^Profit/ })).toContainText("₹-1,200");
   await reports.getByRole("button", { name: "Expenses", exact: true }).click();
   await costList.getByRole("button", { name: "Hide" }).click();
-  await expect(costList).toContainText("(hidden)");
+  await expect(costList).toContainText("Hidden");
   await reports.getByRole("button", { name: "Income and occupancy" }).click();
   await expect(figures.getByRole("row", { name: /^Expenses/ })).toContainText("₹0", { timeout: 30_000 });
 

@@ -44,6 +44,7 @@ export function OnboardForm({ plans, owners }: OnboardingChoices) {
   return (
     <Card as="form" action={action}>
       <FormError message={state.error} />
+      <h2>Hotel</h2>
       <Field label="Hotel name" {...bind("hotelName")} />
       <Labeled>
         <span>Subscription plan</span>
@@ -56,6 +57,7 @@ export function OnboardForm({ plans, owners }: OnboardingChoices) {
           ))}
         </select>
       </Labeled>
+      <h2>Owner</h2>
       {owners.length > 0 && (
         <Labeled>
           <span>Owner</span>

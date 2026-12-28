@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, type InputHTMLAttributes, type ReactNode } from "react";
+import { toast } from "sonner";
 import { useFormStatus } from "react-dom";
 import { Button, Notice, inputClass, type ButtonVariant } from "./ui";
 
@@ -63,6 +64,14 @@ export function TemporaryPassword({ email, password }: { email: string; password
       </dd>
       <dd>
         Copy it now. It is shown only once, and it must be changed at the first login.
+      </dd>
+      <dd>
+        <Button
+          type="button" variant="secondary"
+          onClick={() => void navigator.clipboard.writeText(password).then(() => toast.success("Copied."), () => toast.error("Could not copy. Select it and copy by hand."))}
+        >
+          Copy the password
+        </Button>
       </dd>
     </dl>
   );

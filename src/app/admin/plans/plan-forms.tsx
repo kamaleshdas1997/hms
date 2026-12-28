@@ -3,15 +3,17 @@
 import { useActionState } from "react";
 import { plansAction } from "@/app/actions";
 import { Field, FormError, SubmitButton } from "@/components/form";
+import { useSavedToast } from "@/components/use-saved-toast";
 import { PLAN_FEATURES, type PlanRecord } from "@/shared/plans";
 import { rupees } from "@/shared/money";
 import type { InvoiceView, SubscriptionChangeView, SubscriptionView } from "@/server/plans";
-import { Card, Labeled, List, Switch } from "@/components/ui";
+import { Button, Card, Chip, FormSheet, Labeled, List, Switch } from "@/components/ui";
 
 interface HotelRow { id: string; name: string; subscription: SubscriptionView | null; history: SubscriptionChangeView[] }
 
 function Act({ children, label, card = false }: { children: React.ReactNode; label: string; card?: boolean }) {
   const [state, action] = useActionState(plansAction, {});
+  useSavedToast(typeof state.done === "number" ? state.done : undefined);
   const body = (
     <>
       <FormError message={state.error} />
@@ -37,9 +39,21 @@ export function PlanForms({ plans, hotels, invoices }: { plans: PlanRecord[]; ho
     <>
       <h2>Plans</h2>
       <p>Leave a limit empty for no limit, and the price empty for a price agreed with each hotel.</p>
+      <div className="mb-6 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
       {plans.map((p) => (
-        <Act key={p.code} label={`Plan ${p.name}`} card>
-          <h3>{p.name}</h3>
+        <Card key={p.code} as="article" className="mb-0 flex flex-col gap-3" aria-label={`${p.name} plan`}>
+          <div className="flex items-start justify-between gap-2">
+            <h3 className="m-0">{p.name}</h3>
+            <Chip tone="neutral">{p.pricePaise === null ? "By agreement" : `${rupees(p.pricePaise)} a month`}</Chip>
+          </div>
+          <ul className="m-0 list-none p-0 text-sm text-muted-foreground">
+            <li>Rooms: {limit(p.roomLimit)}</li>
+            <li>Staff: {limit(p.staffLimit)}</li>
+            <li>Reports: {p.reportMonths === null ? "all history" : `${p.reportMonths} months`}</li>
+            {p.trialDays ? <li>Trial: {p.trialDays} days</li> : null}
+          </ul>
+          <FormSheet trigger={<Button variant="secondary" className="mt-auto">Edit {p.name}</Button>} title={`Edit ${p.name}`} description="Prices, limits and features are data. A change is for the future.">
+        <Act label={`Plan ${p.name}`}>
           <input type="hidden" name="do" value="plan" />
           <input type="hidden" name="code" value={p.code} />
           <Field label={`Name (${p.code})`} name="name" defaultValue={p.name} maxLength={40} />
@@ -54,7 +68,10 @@ export function PlanForms({ plans, hotels, invoices }: { plans: PlanRecord[]; ho
           ))}
           <SubmitButton variant="secondary">Save {p.name}</SubmitButton>
         </Act>
+          </FormSheet>
+        </Card>
       ))}
+      </div>
 
       <h2>Hotels</h2>
       <List>
