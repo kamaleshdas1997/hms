@@ -6,16 +6,13 @@ import { ActionForm } from "@/components/action-form";
 import { Field, SubmitButton } from "@/components/form";
 import { GstRateField } from "./gst-rate-field";
 import { parseRupees, usualGstRateBp } from "@/shared/money";
-import type { RoomTypeRecord } from "@/shared/rooms";
-import { Button, Labeled, Notice, TableScroll } from "@/components/ui";
+import { parseRoomNumbers, type RoomTypeRecord } from "@/shared/rooms";
+import { Button, Labeled, Notice, Switch, TableScroll } from "@/components/ui";
 
 interface Props {
   types: RoomTypeRecord[];
-  pricesIncludeGst: boolean;
   existing: string[];
 }
-
-const priceHint = (includes: boolean) => (includes ? "This price already includes GST." : "This price is before GST. GST is added on top.");
 
 /** The type, price and GST fields. The type fills in its usual price, and the price fills in the usual GST rate until the owner types one. */
 function useRoomFields({ types }: Props) {
@@ -47,14 +44,13 @@ function Fields({ props, f }: { props: Props; f: ReturnType<typeof useRoomFields
           </select>
         </label>
       </Labeled>
-      <Field label="Price per night (₹)" name="price" value={f.price} onChange={(e) => f.setPrice(e.target.value)} inputMode="decimal" hint={priceHint(props.pricesIncludeGst)} />
+      <Field label="Price per night (₹)" name="price" value={f.price} onChange={(e) => f.setPrice(e.target.value)} inputMode="decimal" hint="Before GST. GST is added on top." />
       <GstRateField value={f.gstRate} onChange={(e) => f.setRate(e.target.value)} />
     </>
   );
 }
 
 export function AddRoomForms(props: Props) {
-  if (!props.types.length) return <p>Add a room type first (Room types in the menu), then rooms.</p>;
   return (
     <>
       <h2>Add a room</h2>
@@ -83,9 +79,15 @@ function Bulk(props: Props) {
   const f = useRoomFields(props);
   const [count, setCount] = useState("10");
   const [start, setStart] = useState("101");
+  const [custom, setCustom] = useState(false);
+  const [list, setList] = useState("");
   const [rows, setRows] = useState<{ number: string; price: string }[] | null>(null);
 
   const make = () => {
+    if (custom) {
+      setRows(parseRoomNumbers(list).slice(0, 500).map((number) => ({ number, price: f.price })));
+      return;
+    }
     const n = Math.max(0, Math.min(500, Number.parseInt(count, 10) || 0));
     const first = Number.parseInt(start, 10);
     const prefix = start.replace(/\d+$/, "");
@@ -117,8 +119,24 @@ function Bulk(props: Props) {
       <input type="hidden" name="do" value="bulk" />
       <input type="hidden" name="rows" value={JSON.stringify(rows ?? [])} />
       <Fields props={props} f={f} />
-      <Field label="How many rooms" name="count" type="number" min={1} max={500} value={count} onChange={(e) => setCount(e.target.value)} />
-      <Field label="First room number" name="start" value={start} onChange={(e) => setStart(e.target.value)} hint="Like 101. The rest count up from it." />
+      <Switch>
+        <span>Type my own room numbers</span>
+        <input type="checkbox" checked={custom} onChange={(e) => { setCustom(e.target.checked); setRows(null); }} />
+      </Switch>
+      {custom ? (
+        <Labeled as="div">
+          <label>
+            <span>Room numbers</span>
+            <textarea name="numbers" rows={3} value={list} onChange={(e) => setList(e.target.value)} placeholder="101, 102, 201A, G-1" />
+          </label>
+          <small>Separate them with commas or new lines. You can paste a list.</small>
+        </Labeled>
+      ) : (
+        <>
+          <Field label="How many rooms" name="count" type="number" min={1} max={500} value={count} onChange={(e) => setCount(e.target.value)} />
+          <Field label="First room number" name="start" value={start} onChange={(e) => setStart(e.target.value)} hint="Like 101. The rest count up from it." />
+        </>
+      )}
       <Button variant="secondary" type="button" onClick={make}>Preview rooms</Button>
       {rows && (
         <>

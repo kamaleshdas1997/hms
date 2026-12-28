@@ -7,6 +7,7 @@ import { SyncStatus } from "./sync-status";
 import { useOffline, type Who } from "./use-offline";
 import { unlocked } from "./vault";
 import { AuthPage, Button, Notice } from "@/components/ui";
+import { SHOW_OFFLINE } from "@/shared/features";
 
 /** The PIN forms. Used on every logged-in page (with `who`) and on the front desk page (without). */
 export function PinPanel({ who, children }: { who?: Who; children?: ReactNode }) {
@@ -117,7 +118,7 @@ export function PinPanel({ who, children }: { who?: Who; children?: ReactNode })
 export function OfflineAccess({ who }: { who: Who }) {
   return (
     <PinPanel who={who}>
-      <SyncStatus />
+      {SHOW_OFFLINE && <SyncStatus />}
     </PinPanel>
   );
 }

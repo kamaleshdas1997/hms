@@ -53,3 +53,8 @@ export function roomEconomics(
   const totalDeductionPaise = deductions.reduce((sum, d) => sum + d.paise, 0);
   return { price, deductions, totalDeductionPaise, netIncomePaise: price.basePaise - totalDeductionPaise };
 }
+
+/** Room numbers typed or pasted as a list, separated by commas, semicolons or new lines. Empty entries are dropped. */
+export function parseRoomNumbers(text: string): string[] {
+  return text.split(/[,;\r\n]+/).map((n) => n.trim()).filter(Boolean);
+}

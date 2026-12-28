@@ -101,10 +101,9 @@ export const GST_DUTY_REMINDER =
 export const chargesGst = (hotelRegistered: boolean, bill: Pick<BillData, "gstApplied">): boolean => hotelRegistered && bill.gstApplied;
 
 /** The words of a refusal, or null when the choice is fine. */
-export function gstChoiceProblem(hotelRegistered: boolean, bill: Pick<BillData, "gstApplied" | "gstRemovedReason">, canRemove: boolean): string | null {
+export function gstChoiceProblem(hotelRegistered: boolean, bill: Pick<BillData, "gstApplied">, canRemove: boolean): string | null {
   if (!hotelRegistered || bill.gstApplied) return null;
-  if (!canRemove) return "You do not have permission to take GST off a bill.";
-  if (!bill.gstRemovedReason.trim()) return "Give a reason for taking GST off this bill.";
+  if (!canRemove) return "You do not have permission to make a bill without GST.";
   return null;
 }
 

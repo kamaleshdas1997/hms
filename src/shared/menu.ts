@@ -1,3 +1,4 @@
+import { SHOW_OFFLINE } from "./features";
 import { canEditManagerPermissions, type HotelRole, type Permission } from "./permissions";
 
 export interface MenuItem {
@@ -36,9 +37,8 @@ export function menuItems({ isSuperUser, role, permissions }: MenuFor): MenuItem
     { href: "/desk", label: "Front desk", group: "Front desk", quick: true, show: role !== null },
     { href: "/hotel/settings", label: "Hotel details", group: "Hotel setup", show: permissions.has("hotel.edit") },
     { href: "/hotel/rooms", label: "Rooms", group: "Hotel setup", quick: true, show: role !== null },
-    { href: "/hotel/room-types", label: "Room types", group: "Hotel setup", show: permissions.has("room.edit") },
-    { href: "/hotel/devices", label: "Devices", group: "Hotel setup", show: role !== null },
-    { href: "/hotel/review", label: "Held changes", group: "Records", show: canEditManagerPermissions(role) },
+    { href: "/hotel/devices", label: "Devices", group: "Hotel setup", show: role !== null && SHOW_OFFLINE },
+    { href: "/hotel/review", label: "Held changes", group: "Records", show: canEditManagerPermissions(role) && SHOW_OFFLINE },
     { href: "/hotel/history", label: "History of changes", group: "Records", show: permissions.has("report.view") },
     { href: "/hotel/plan", label: "Plan and use", group: "Records", show: permissions.has("report.view") },
     { href: "/hotel/managers", label: "Managers", group: "People", show: permissions.has("staff.manage") },

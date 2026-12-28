@@ -1,22 +1,6 @@
-import type { Metadata } from "next";
-import { NoAccess } from "@/components/shell";
-import { Empty } from "@/components/state";
-import { listRoomTypes } from "@/server/rooms";
-import { requireActor } from "@/server/request";
-import { RoomTypeForms } from "./room-type-forms";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Room types" };
-
-export default async function RoomTypesPage() {
-  const actor = await requireActor();
-  if (!actor.hotel || !actor.permissions.has("room.edit")) return <NoAccess />;
-  const types = await listRoomTypes(actor);
-  return (
-    <>
-      <h1>Room types</h1>
-      <p>A type, like Single or Suite, can hold a usual price that new rooms start from. Types are hidden, never erased.</p>
-      {types.length === 0 && <Empty>No room types yet. Add the first one below.</Empty>}
-      <RoomTypeForms types={types} />
-    </>
-  );
+/** Room types now live on the Rooms page. */
+export default function RoomTypesPage() {
+  redirect("/hotel/rooms");
 }

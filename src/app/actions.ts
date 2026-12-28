@@ -254,7 +254,7 @@ export async function saveProfileAction(_: FormState<number>, form: FormData): P
       gstRegistered: form.get("gstRegistered") === "on", gstin: text(form, "gstin"), website: text(form, "website"),
       contactEmail: text(form, "contactEmail"), currency: text(form, "currency"), timeZone: text(form, "timeZone"),
       checkInTime: text(form, "checkInTime"), checkOutTime: text(form, "checkOutTime"),
-      pricesIncludeGst: text(form, "pricesIncludeGst") === "yes",
+      pricesIncludeGst: false, // room prices are always before GST; the room carries the GST rate
     });
     return Date.now();
   });
@@ -337,6 +337,7 @@ export async function roomTypeAction(_: FormState<number>, form: FormData): Prom
     return Date.now();
   });
   revalidatePath("/hotel/room-types");
+  revalidatePath("/hotel/rooms");
   return result;
 }
 

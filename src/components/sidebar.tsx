@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { MenuItem } from "@/shared/menu";
 import { cx } from "@/components/ui";
+import { SHOW_OFFLINE } from "@/shared/features";
 
 /** The link for the page you are on. For a page below a link (a room's page) the nearest link is the one. */
 function currentHref(items: MenuItem[], pathname: string): string | undefined {
@@ -65,16 +66,18 @@ export function Sidebar({ title, items, children }: { title: string; items: Menu
       >
         <div className="flex items-center justify-between gap-3 px-4 py-3 md:px-5 md:pb-2 md:pt-5">
           <strong className="text-base font-semibold leading-6 text-ink">{title}</strong>
-          <ConnectionChip />
+          {SHOW_OFFLINE && <ConnectionChip />}
         </div>
         <div
           id={bodyId}
           className={cx("min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 pb-4 pt-2", open ? "flex" : "hidden md:flex")}
         >
           {children}
-          <p className="m-0 rounded-lg bg-accent-50 px-3 py-2.5 text-xs leading-5 text-accent-900">
-            <strong className="block text-xs">Offline-ready</strong> All changes save to this device first.
-          </p>
+          {SHOW_OFFLINE && (
+            <p className="m-0 rounded-lg bg-accent-50 px-3 py-2.5 text-xs leading-5 text-accent-900">
+              <strong className="block text-xs">Offline-ready</strong> All changes save to this device first.
+            </p>
+          )}
         </div>
       </aside>
       <div
@@ -123,7 +126,7 @@ export function SideNav({ items }: { items: MenuItem[] }) {
       {items.map((item, i) => (
         <span key={item.href} className="flex flex-col">
           {item.group !== items[i - 1]?.group && (
-            <span className={cx("px-3 pb-1 text-xs font-semibold uppercase tracking-wider text-muted", i > 0 && "pt-4")}>{item.group}</span>
+            <span className={cx("px-3 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground", i > 0 && "pt-4")}>{item.group}</span>
           )}
           <Link href={item.href} aria-current={item.href === here ? "page" : undefined} className={cx(linkBase, item.href === here && linkCurrent)}>
             {item.label}

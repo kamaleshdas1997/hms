@@ -18,6 +18,7 @@ import { DeskHousekeeping } from "./housekeeping";
 import { DeskReports } from "./reports";
 import { ONLINE_ONLY, type Snapshot } from "@/shared/offline";
 import { CLOCK_WARNING_SECONDS } from "@/shared/sync";
+import { SHOW_OFFLINE } from "@/shared/features";
 import { AuthPage, Button, LinkButton, Notice, Tabs } from "@/components/ui";
 
 interface View {
@@ -79,18 +80,20 @@ function DeskBody() {
       <div className="mb-5 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="min-w-0">
           <h1 className="m-0">Front desk: {view.hotel.name}</h1>
-          <p
-            role="status"
-            data-testid="connection"
-            className={`mt-2 mb-0 inline-block rounded-full px-3 py-1 text-sm font-medium ${online ? "bg-accent-100 text-accent-900" : "border border-warn-300 bg-warn-50 text-warn-800"}`}
-          >
-            {online ? "Online. Changes are sent to the server." : "Offline. Changes are saved on this device and sent when the internet returns."}
-          </p>
+          {SHOW_OFFLINE && (
+            <p
+              role="status"
+              data-testid="connection"
+              className={`mt-2 mb-0 inline-block rounded-full px-3 py-1 text-sm font-medium ${online ? "bg-accent-100 text-accent-900" : "border border-warn-300 bg-warn-50 text-warn-800"}`}
+            >
+              {online ? "Online. Changes are sent to the server." : "Offline. Changes are saved on this device and sent when the internet returns."}
+            </p>
+          )}
         </div>
         <LinkButton href="/hotel" variant="secondary">Back to the hotel pages</LinkButton>
       </div>
-      {warning && <Notice role="alert">{warning}</Notice>}
-      {sync && Math.abs(sync.clockSkewSeconds) > CLOCK_WARNING_SECONDS && (
+      {SHOW_OFFLINE && warning && <Notice role="alert">{warning}</Notice>}
+      {SHOW_OFFLINE && sync && Math.abs(sync.clockSkewSeconds) > CLOCK_WARNING_SECONDS && (
         <Notice role="alert">
           This device&apos;s clock is {Math.round(Math.abs(sync.clockSkewSeconds) / 60)} minutes {sync.clockSkewSeconds > 0 ? "behind" : "ahead of"} the server&apos;s.
           The times of changes made here are marked as unreliable. Please correct the date and time.
@@ -118,11 +121,10 @@ function DeskBody() {
       <ul className="mb-8 grid list-none gap-3 p-0 sm:grid-cols-2 lg:grid-cols-4 [&>li]:rounded-xl [&>li]:border [&>li]:border-line [&>li]:bg-surface [&>li]:p-4 [&>li]:shadow-card">
         <li>{view.rooms} rooms on this device</li>
         <li>{view.bookings} bookings on this device</li>
-        <li data-testid="waiting">{sync?.waiting ?? 0} changes waiting to be sent</li>
-        <li>Data from {new Date(view.syncedAt).toLocaleString()}</li>
+        {SHOW_OFFLINE && <li data-testid="waiting">{sync?.waiting ?? 0} changes waiting to be sent</li>}
+        {SHOW_OFFLINE && <li>Data from {new Date(view.syncedAt).toLocaleString()}</li>}
       </ul>
-      <h2>Needs the internet</h2>
-      <p>{ONLINE_ONLY.join(", ")}.</p>
+      {SHOW_OFFLINE && <><h2>Needs the internet</h2><p>{ONLINE_ONLY.join(", ")}.</p></>}
       </>}
     </main>
   );

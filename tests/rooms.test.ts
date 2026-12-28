@@ -216,3 +216,11 @@ describe("deductions and net income", () => {
     expect(rows.map((r) => r.action)).toEqual(["room.deduction_added", "room.deduction_removed"]);
   });
 });
+
+describe("a typed list of room numbers", () => {
+  it("is split on commas, semicolons and new lines, and empty entries are dropped", async () => {
+    const { parseRoomNumbers } = await import("@/shared/rooms");
+    expect(parseRoomNumbers("101, 102;201A\n G-1 ,, ")).toEqual(["101", "102", "201A", "G-1"]);
+    expect(parseRoomNumbers("  ")).toEqual([]);
+  });
+});

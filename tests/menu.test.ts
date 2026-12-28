@@ -28,9 +28,6 @@ describe("main menu", () => {
       "Front desk",
       "Hotel details",
       "Rooms",
-      "Room types",
-      "Devices",
-      "Held changes",
       "History of changes",
       "Plan and use",
       "Managers",
@@ -44,9 +41,6 @@ describe("main menu", () => {
       "Front desk",
       "Hotel details",
       "Rooms",
-      "Room types",
-      "Devices",
-      "Held changes",
       "History of changes",
       "Plan and use",
       "Managers",
@@ -57,7 +51,7 @@ describe("main menu", () => {
   it("hides what a manager has no permission for", () => {
     expect(
       labels({ isSuperUser: false, role: "manager", permissions: new Set(DEFAULT_MANAGER_PERMISSIONS) }),
-    ).toEqual(["Home", "Front desk", "Rooms", "Devices"]);
+    ).toEqual(["Home", "Front desk", "Rooms"]);
   });
 
   it("shows Managers to a manager who is given that permission, but never the permissions page", () => {
@@ -66,7 +60,6 @@ describe("main menu", () => {
       "Home",
       "Front desk",
       "Rooms",
-      "Devices",
       "Managers",
     ]);
   });
