@@ -11,9 +11,9 @@ export function Tabs({ className, ...props }: ComponentProps<"nav">) {
       {...props}
       className={cx(
         "mb-5 flex flex-wrap gap-2",
-        "[&_[aria-current=page]]:border-accent-600 [&_[aria-current=page]]:bg-accent-600 [&_[aria-current=page]]:text-white",
-        "[&_[aria-pressed=true]]:border-accent-600 [&_[aria-pressed=true]]:bg-accent-600 [&_[aria-pressed=true]]:text-white",
-        "[&_[aria-current=true]]:border-accent-600 [&_[aria-current=true]]:bg-accent-600 [&_[aria-current=true]]:text-white",
+        "[&_[aria-current=page]]:border-primary [&_[aria-current=page]]:bg-primary [&_[aria-current=page]]:text-primary-foreground",
+        "[&_[aria-pressed=true]]:border-primary [&_[aria-pressed=true]]:bg-primary [&_[aria-pressed=true]]:text-primary-foreground",
+        "[&_[aria-current=true]]:border-primary [&_[aria-current=true]]:bg-primary [&_[aria-current=true]]:text-primary-foreground",
         className,
       )}
     />

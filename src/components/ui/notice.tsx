@@ -4,7 +4,7 @@ import { cx } from "./cx";
 export type Tone = "info" | "warning" | "error";
 
 const tones: Record<Tone, string> = {
-  info: "border-accent-100 bg-accent-50 text-accent-900",
+  info: "border-line bg-wash text-ink",
   warning: "border-warn-300 bg-warn-50 text-warn-800",
   error: "border-danger-200 bg-danger-50 text-danger-700",
 };

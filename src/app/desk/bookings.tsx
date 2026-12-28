@@ -485,7 +485,7 @@ function BookingHeader({ booking, data }: { booking: BookingRecord; data: Data }
     <Card as="section" className="booking-head" aria-label="Booking summary">
       <div className="min-w-0">
         <p className="booking-name flex flex-wrap items-center gap-2"><strong>{booking.guestName}</strong> <Chip tone={tone}>{STATUS[booking.status]}</Chip></p>
-        <p className="mt-1 text-sm text-muted">Room {roomNumbers} · {formatDay(booking.checkIn)} to {formatDay(booking.checkOut)} ({booking.nights.length} {booking.nights.length === 1 ? "night" : "nights"})</p>
+        <p className="mt-1 text-sm text-muted-foreground">Room {roomNumbers} · {formatDay(booking.checkIn)} to {formatDay(booking.checkOut)} ({booking.nights.length} {booking.nights.length === 1 ? "night" : "nights"})</p>
       </div>
       <dl className="booking-figures">
         <div><dt>Booking total</dt><dd>{rupees(total)}</dd></div>

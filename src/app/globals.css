@@ -6,31 +6,36 @@
 @import "./desk.css" layer(components);
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
 
 @theme {
   --font-sans: var(--font-inter, system-ui), ui-sans-serif, system-ui, sans-serif;
 
   /* Surfaces and lines: airy white and grey. */
-  --color-canvas: #f7f8f7;
+  --color-canvas: #fafafa;
   --color-surface: #ffffff;
-  --color-wash: #f0f2f1;
-  --color-line: #e4e7e5;
-  --color-edge: #8f9a95; /* the outline of a field: 3:1 against white */
-  --color-ink: #111816;
-  --color-muted: #59635f;
+  --color-wash: #f5f5f5;
+  --color-line: #e5e5e5;
+  --color-edge: #8a8a8a; /* the outline of a field: 3:1 against white */
+  --color-ink: #0a0a0a;
 
-  /* One accent. */
-  --color-accent-50: #ecf7f2;
-  --color-accent-100: #d5efe5;
-  --color-accent-600: #0f7a5a;
-  --color-accent-700: #0b634a;
-  --color-accent-900: #063a2c;
+  /* Neutral black and white. The name "accent" stays so older screens keep working while they move to shadcn. */
+  --color-accent-50: #f5f5f5;
+  --color-accent-100: #e5e5e5;
+  --color-accent-600: #171717;
+  --color-accent-700: #0a0a0a;
+  --color-accent-900: #0a0a0a;
 
   /* Meaning, always with a word beside it. */
   --color-danger-50: #fef3f2;
   --color-danger-200: #f5b8b2;
   --color-danger-600: #b42318;
   --color-danger-700: #912018;
+  --color-ok-50: #ecfdf3;
+  --color-ok-200: #a6e4be;
+  --color-ok-800: #05603a;
   --color-warn-50: #fffaeb;
   --color-warn-300: #e8c25a;
   --color-warn-800: #6b4300;
@@ -40,6 +45,67 @@
   --radius-xl: 1rem;
   --shadow-card: 0 1px 2px rgb(16 24 20 / .06);
   --shadow-pop: 0 8px 24px rgb(16 24 20 / .12);
+}
+
+/* shadcn/ui, neutral. The same tokens, in the names its components use. */
+:root {
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.45 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.505 0.19 27);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.62 0 0); /* the outline of a field: 3:1 against white */
+  --ring: oklch(0.205 0 0);
+  --sidebar: oklch(1 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.205 0 0);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --radius-sm: calc(var(--radius) - 4px);
 }
 
 /*
@@ -73,17 +139,18 @@
     width: 100%;
     min-height: 2.75rem;
     padding: .5rem .75rem;
-    border: 1px solid var(--color-edge);
-    border-radius: var(--radius-lg);
+    border: 1px solid var(--input);
+    border-radius: var(--radius-md);
+    box-shadow: 0 1px 2px rgb(0 0 0 / .05);
     background: var(--color-surface);
     box-shadow: none;
     color: var(--color-ink);
     font: inherit;
   }
-  input::placeholder, textarea::placeholder { color: var(--color-muted); }
+  input::placeholder, textarea::placeholder { color: var(--color-muted-foreground); }
   input:not([type="checkbox"], [type="radio"]):focus, select:focus, textarea:focus {
-    border-color: var(--color-accent-600);
-    outline: 3px solid var(--color-accent-100);
+    border-color: var(--ring);
+    outline: 3px solid color-mix(in oklab, var(--ring) 30%, transparent);
     outline-offset: 0;
   }
   input:disabled, select:disabled { background: var(--color-wash); }

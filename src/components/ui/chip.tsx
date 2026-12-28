@@ -4,10 +4,10 @@ import { cx } from "./cx";
 export type ChipTone = "neutral" | "good" | "warning" | "danger";
 
 const tones: Record<ChipTone, string> = {
-  neutral: "bg-wash text-muted",
-  good: "bg-accent-100 text-accent-900",
+  neutral: "border border-line bg-wash text-muted-foreground",
+  good: "border border-ok-200 bg-ok-50 text-ok-800",
   warning: "border border-warn-300 bg-warn-50 text-warn-800",
-  danger: "bg-danger-50 text-danger-700",
+  danger: "border border-danger-200 bg-danger-50 text-danger-700",
 };
 
 /** A short status. It is always a word, never a colour alone. */

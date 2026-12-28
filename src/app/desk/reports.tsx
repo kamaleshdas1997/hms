@@ -128,13 +128,13 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
         <Button variant="secondary" type="button" aria-pressed={tab === "expenses"} onClick={() => setTab("expenses")}>Expenses</Button>
       </div>
       {range.from && !rangeProblem(range) && (csvOn ? (
-        <p className="m-0 flex flex-wrap items-center gap-3 text-sm text-muted">
+        <p className="m-0 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
           <a className={buttonClass("secondary")} href={`/api/reports/export?type=${tab === "figures" ? "report" : tab}&from=${range.from}&to=${range.to}`} download>
             Download {tab === "figures" ? "income report" : tab === "gst" ? "GST summary" : "expenses"} as CSV
           </a>{" "}
           <span>Opens in Excel. Needs internet.</span>
         </p>
-      ) : <p className="m-0 text-sm text-muted">Export to CSV is not part of your plan.</p>)}
+      ) : <p className="m-0 text-sm text-muted-foreground">Export to CSV is not part of your plan.</p>)}
       </div>
       </Card>
       {tab === "expenses" ? <ExpensesView range={range} today={today} /> : tab === "gst" ? <GstView range={range} timeZone={tz} /> : (
@@ -148,7 +148,7 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
       )}
       {shown && (
         <>
-          <p className="mb-3 text-sm text-muted">Made {when(shown.madeAt)} from what the devices had sent by then.</p>
+          <p className="mb-3 text-sm text-muted-foreground">Made {when(shown.madeAt)} from what the devices had sent by then.</p>
           {shown.staleDevices.length > 0 && (
             <Notice tone="warning" role="alert">
               <p>These devices have not synced for more than a day, so what they hold is not in these figures:</p>
@@ -156,7 +156,7 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
             </Notice>
           )}
           {shown.bookings.length === 0 && shown.received.entries === 0 && shown.bookedNotStayedPaise === 0 ? (
-            <Card><p className="m-0 text-muted">Nothing was stayed, booked or paid in this period.</p></Card>
+            <Card><p className="m-0 text-muted-foreground">Nothing was stayed, booked or paid in this period.</p></Card>
           ) : (
             <>
               <section className="kpi-grid" aria-label="Key figures">
@@ -228,7 +228,7 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
                 </table>
                 </TableScroll>
               )}
-              {split !== "none" && <p className="text-sm text-muted">Extra charges such as a late checkout are in the revenue above but in no room.</p>}
+              {split !== "none" && <p className="text-sm text-muted-foreground">Extra charges such as a late checkout are in the revenue above but in no room.</p>}
             </>
           )}
         </>

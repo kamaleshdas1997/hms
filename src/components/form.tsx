@@ -17,7 +17,7 @@ export function Field({
         <input required aria-describedby={hint && hintId} className={inputClass} {...input} />
       </label>
       {hint && (
-        <small id={hintId} className="mt-1 block text-muted">
+        <small id={hintId} className="mt-1 block text-muted-foreground">
           {hint}
         </small>
       )}
@@ -52,7 +52,7 @@ export function FormError({ message }: { message?: string }) {
 
 export function TemporaryPassword({ email, password }: { email: string; password: string }) {
   return (
-    <dl className="mb-4 rounded-lg border border-line bg-wash p-4 [&_dd]:m-0 [&_dd]:mb-3 [&_dt]:text-sm [&_dt]:text-muted">
+    <dl className="mb-4 rounded-lg border border-line bg-wash p-4 [&_dd]:m-0 [&_dd]:mb-3 [&_dt]:text-sm [&_dt]:text-muted-foreground">
       <dt>Email</dt>
       <dd>{email}</dd>
       <dt>Temporary password</dt>

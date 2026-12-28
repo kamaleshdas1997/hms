@@ -1,11 +1,12 @@
 "use client";
 
-import { useActionState, type ReactNode } from "react";
+import { useActionState, useEffect, type ReactNode } from "react";
+import { toast } from "sonner";
 import type { FormState } from "@/server/request";
 import { FormError } from "./form";
-import { Card, Notice } from "@/components/ui";
+import { Card } from "@/components/ui";
 
-/** A form that runs a server action, shows its error, and says "Saved." when it worked. */
+/** A form that runs a server action, shows its error, and shows a "Saved." message when it worked. */
 export function ActionForm({
   action, label, children, className, card = false, saved = true,
 }: {
@@ -18,11 +19,13 @@ export function ActionForm({
   saved?: boolean;
 }) {
   const [state, run] = useActionState(action, {});
+  useEffect(() => {
+    if (saved && state.done) toast.success("Saved.");
+  }, [saved, state.done]);
   const body = (
     <>
       <FormError message={state.error} />
       {children}
-      {saved && state.done && <Notice role="status">Saved.</Notice>}
     </>
   );
   return card ? (

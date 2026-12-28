@@ -5,7 +5,7 @@ import { AuthPage } from "@/components/ui";
 // their own. Forms use Field, SubmitButton and FormError in ./form.tsx.
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <p className="text-muted">{children}</p>;
+  return <p className="text-muted-foreground">{children}</p>;
 }
 
 export function Loading({ children = "Loading…" }: { children?: ReactNode }) {
