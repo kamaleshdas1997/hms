@@ -6,6 +6,7 @@ import { listManagers } from "@/server/staff";
 import { formatDate } from "@/shared/format";
 import { ResetTwoStep } from "@/components/reset-two-step";
 import { AddManagerForm, RemoveManagerForm } from "./manager-forms";
+import { List } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Managers" };
 
@@ -22,7 +23,7 @@ export default async function ManagersPage() {
       {managers.length === 0 ? (
         <Empty>No managers yet.</Empty>
       ) : (
-        <ul className="list">
+        <List>
           {managers.map((m) => (
             <li key={m.id}>
               <div>
@@ -37,7 +38,7 @@ export default async function ManagersPage() {
               {m.id !== actor.userId && <RemoveManagerForm userId={m.id} name={m.name} />}
             </li>
           ))}
-        </ul>
+        </List>
       )}
       <h2>Add a manager</h2>
       <AddManagerForm key={actor.hotel.id} />

@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { confirmMfaAction, disableMfaAction, startMfaAction } from "@/app/actions";
 import { Field, FormError, SubmitButton } from "@/components/form";
+import { Button, Card } from "@/components/ui";
 
 type Setup = { factorId: string; qrCode: string; secret: string };
 
@@ -14,11 +15,11 @@ export function SecurityForms({ enabled, recoveryLeft }: { enabled: boolean; rec
 
   if (confirmed.done) {
     return (
-      <section className="card" role="status" aria-label="Recovery codes">
+      <Card as="section" role="status" aria-label="Recovery codes">
         <h2>Two-step login is on</h2>
         <p>Keep these recovery codes somewhere safe. <strong>They are shown only now.</strong> Each works once, if you lose your phone.</p>
         <ul aria-label="Recovery codes list">{confirmed.done.map((c) => <li key={c}><code>{c}</code></li>)}</ul>
-      </section>
+      </Card>
     );
   }
   if (enabled) {
@@ -26,12 +27,12 @@ export function SecurityForms({ enabled, recoveryLeft }: { enabled: boolean; rec
       <>
         <p role="status">Two-step login is <strong>on</strong>. {recoveryLeft} recovery {recoveryLeft === 1 ? "code is" : "codes are"} left.</p>
         <h2>Switch it off</h2>
-        <form action={turnOff} className="card" aria-label="Switch off two-step login">
+        <Card as="form" action={turnOff} aria-label="Switch off two-step login">
           <FormError message={off.error} />
           <Field label="Your password" name="password" type="password" autoComplete="current-password" />
           <Field label="Current 6-digit code" name="code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" />
-          <SubmitButton className="danger">Switch off two-step login</SubmitButton>
-        </form>
+          <SubmitButton variant="danger">Switch off two-step login</SubmitButton>
+        </Card>
       </>
     );
   }
@@ -39,7 +40,7 @@ export function SecurityForms({ enabled, recoveryLeft }: { enabled: boolean; rec
     return (
       <>
         <FormError message={startError} />
-        <button
+        <Button
           type="button"
           onClick={async () => {
             const r = await startMfaAction();
@@ -48,12 +49,12 @@ export function SecurityForms({ enabled, recoveryLeft }: { enabled: boolean; rec
           }}
         >
           Switch on two-step login
-        </button>
+        </Button>
       </>
     );
   }
   return (
-    <form action={confirm} className="card" aria-label="Confirm two-step login">
+    <Card as="form" action={confirm} aria-label="Confirm two-step login">
       <h2>Scan, then confirm</h2>
       <p>Scan this picture with an authenticator app (Google Authenticator, Microsoft Authenticator, Authy), then type the 6-digit code it shows.</p>
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -63,6 +64,6 @@ export function SecurityForms({ enabled, recoveryLeft }: { enabled: boolean; rec
       <input type="hidden" name="factorId" value={setup.factorId} />
       <Field label="6-digit code" name="code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" />
       <SubmitButton>Confirm and switch on</SubmitButton>
-    </form>
+    </Card>
   );
 }

@@ -12,6 +12,7 @@ import type { ReportReply } from "@/server/reports";
 import type { GstSummary } from "@/shared/gst-summary";
 import { useDeskData } from "./bookings";
 import { ExpensesView } from "./expenses";
+import { Button, Card, Labeled, List, Notice, TableScroll, buttonClass } from "@/components/ui";
 
 const KINDS: { kind: RangeKind; label: string }[] = [
   { kind: "day", label: "Day" }, { kind: "week", label: "Week" }, { kind: "month", label: "Month" }, { kind: "year", label: "Financial year" }, { kind: "custom", label: "Custom" },
@@ -86,7 +87,7 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
   }, [data?.hotel, canSee, load, tab]);
 
   if (!data || !data.hotel) return <SkeletonPanel />;
-  if (!canSee) return <p className="notice" role="alert">Only the owner can see reports.</p>;
+  if (!canSee) return <Notice role="alert">Only the owner can see reports.</Notice>;
   const shown = report ?? offlineCopy?.report ?? null;
   const tz = data.hotel.timeZone;
   const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { timeZone: tz, day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
@@ -99,32 +100,32 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
       <p>Revenue is before GST. GST is shown on its own and is never counted as income.</p>
       <div role="group" aria-label="Period" className="tabs">
         {KINDS.map((k) => (
-          <button key={k.kind} type="button" className="secondary" aria-pressed={kind === k.kind} onClick={() => { setKind(k.kind); setDetail(null); if (k.kind === "custom" && !custom.from) setCustom({ from: addDays(today, -29), to: today }); }}>
+          <Button variant="secondary" key={k.kind} type="button" aria-pressed={kind === k.kind} onClick={() => { setKind(k.kind); setDetail(null); if (k.kind === "custom" && !custom.from) setCustom({ from: addDays(today, -29), to: today }); }}>
             {k.label}
-          </button>
+          </Button>
         ))}
       </div>
       {kind !== "custom" ? (
         <p className="actions">
-          <button type="button" className="secondary" onClick={() => setAnchor(shift(kind, day, -1))}>Earlier</button>{" "}
+          <Button variant="secondary" type="button" onClick={() => setAnchor(shift(kind, day, -1))}>Earlier</Button>{" "}
           <strong>{range.from === range.to ? formatDay(range.from) : `${formatDay(range.from)} to ${formatDay(range.to)}`}</strong>{" "}
-          <button type="button" className="secondary" onClick={() => setAnchor(shift(kind, day, 1))}>Later</button>
+          <Button variant="secondary" type="button" onClick={() => setAnchor(shift(kind, day, 1))}>Later</Button>
         </p>
       ) : (
         <div>
-          <div className="field"><label><span>First day</span><input type="date" value={custom.from} onChange={(e) => setCustom({ ...custom, from: e.target.value })} /></label></div>
-          <div className="field"><label><span>Last day</span><input type="date" value={custom.to} onChange={(e) => setCustom({ ...custom, to: e.target.value })} /></label></div>
-          {problem && <p className="notice error" role="alert">{problem}</p>}
+          <Labeled as="div"><label><span>First day</span><input type="date" value={custom.from} onChange={(e) => setCustom({ ...custom, from: e.target.value })} /></label></Labeled>
+          <Labeled as="div"><label><span>Last day</span><input type="date" value={custom.to} onChange={(e) => setCustom({ ...custom, to: e.target.value })} /></label></Labeled>
+          {problem && <Notice tone="error" role="alert">{problem}</Notice>}
         </div>
       )}
       <div role="group" aria-label="Report" className="tabs">
-        <button type="button" className="secondary" aria-pressed={tab === "figures"} onClick={() => setTab("figures")}>Income and occupancy</button>{" "}
-        <button type="button" className="secondary" aria-pressed={tab === "gst"} onClick={() => setTab("gst")}>GST summary</button>{" "}
-        <button type="button" className="secondary" aria-pressed={tab === "expenses"} onClick={() => setTab("expenses")}>Expenses</button>
+        <Button variant="secondary" type="button" aria-pressed={tab === "figures"} onClick={() => setTab("figures")}>Income and occupancy</Button>{" "}
+        <Button variant="secondary" type="button" aria-pressed={tab === "gst"} onClick={() => setTab("gst")}>GST summary</Button>{" "}
+        <Button variant="secondary" type="button" aria-pressed={tab === "expenses"} onClick={() => setTab("expenses")}>Expenses</Button>
       </div>
       {range.from && !rangeProblem(range) && (csvOn ? (
         <p>
-          <a className="button secondary" href={`/api/reports/export?type=${tab === "figures" ? "report" : tab}&from=${range.from}&to=${range.to}`} download>
+          <a className={buttonClass("secondary")} href={`/api/reports/export?type=${tab === "figures" ? "report" : tab}&from=${range.from}&to=${range.to}`} download>
             Download {tab === "figures" ? "income report" : tab === "gst" ? "GST summary" : "expenses"} as CSV
           </a>{" "}
           <span>Opens in Excel. Needs internet.</span>
@@ -133,30 +134,30 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
       {tab === "expenses" ? <ExpensesView range={range} today={today} /> : tab === "gst" ? <GstView range={range} timeZone={tz} /> : (
         <>
       {loading && <SkeletonPanel label="Working out the report…" />}
-      {error && <p className="notice warning" role="alert">{error}</p>}
+      {error && <Notice tone="warning" role="alert">{error}</Notice>}
       {offlineCopy && (
-        <p className="notice" role="status">
+        <Notice role="status">
           Showing the last report you opened, for {formatDay(offlineCopy.report.range.from)} to {formatDay(offlineCopy.report.range.to)}, as it was on {when(offlineCopy.report.madeAt)}.
-        </p>
+        </Notice>
       )}
       {shown && (
         <>
           <p>Made {when(shown.madeAt)} from what the devices had sent by then.</p>
           {shown.staleDevices.length > 0 && (
-            <div className="notice warning" role="alert">
+            <Notice tone="warning" role="alert">
               <p>These devices have not synced for more than a day, so what they hold is not in these figures:</p>
               <ul>{shown.staleDevices.map((d, i) => <li key={i}>{d.name} ({d.userName}), last seen {when(d.lastSeenAt)}</li>)}</ul>
-            </div>
+            </Notice>
           )}
           {shown.bookings.length === 0 && shown.received.entries === 0 && shown.bookedNotStayedPaise === 0 ? (
             <p>Nothing was stayed, booked or paid in this period.</p>
           ) : (
             <>
               <section className="kpi-grid" aria-label="Key figures">
-                <article className="card kpi"><span>Revenue (before GST)</span><strong>{rupees(shown.revenuePaise)}</strong><small>Nights stayed in this period</small></article>
-                <article className="card kpi"><span>Net income</span><strong>{rupees(shown.netIncomePaise)}</strong><small>After {rupees(shown.deductionsPaise)} deductions</small></article>
-                <article className="card kpi"><span>Profit</span><strong>{rupees(shown.profitPaise ?? shown.netIncomePaise)}</strong><small>After {rupees(shown.expenses?.totalPaise ?? 0)} expenses</small></article>
-                <article className="card kpi"><span>Occupancy</span><strong>{percent(shown.occupancyBp)}</strong><small>{shown.nightsStayed} of {shown.nightsAvailable} nights stayed</small></article>
+                <Card as="article" className="kpi"><span>Revenue (before GST)</span><strong>{rupees(shown.revenuePaise)}</strong><small>Nights stayed in this period</small></Card>
+                <Card as="article" className="kpi"><span>Net income</span><strong>{rupees(shown.netIncomePaise)}</strong><small>After {rupees(shown.deductionsPaise)} deductions</small></Card>
+                <Card as="article" className="kpi"><span>Profit</span><strong>{rupees(shown.profitPaise ?? shown.netIncomePaise)}</strong><small>After {rupees(shown.expenses?.totalPaise ?? 0)} expenses</small></Card>
+                <Card as="article" className="kpi"><span>Occupancy</span><strong>{percent(shown.occupancyBp)}</strong><small>{shown.nightsStayed} of {shown.nightsAvailable} nights stayed</small></Card>
               </section>
               <section className="kpi-strip" aria-label="Other figures">
                 <div><span>GST collected (not income)</span><strong>{rupees(shown.gstPaise)}</strong></div>
@@ -185,30 +186,30 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
               {detail && (
                 <section aria-label="Behind this figure">
                   <h3>{{ revenue: "Bookings behind revenue", nights: "Bookings behind the nights", received: "Money entries", dues: "Bookings with dues" }[detail]}</h3>
-                  <ul className="list">
+                  <List>
                     {detail === "revenue" && shown.bookings.filter((b) => b.revenuePaise > 0).map((b) => (
-                      <li key={b.id}><span>{b.guestName}: {b.checkIn} to {b.checkOut} ({b.nights} {b.nights === 1 ? "night" : "nights"}), {rupees(b.revenuePaise)}</span><button type="button" className="secondary" onClick={() => go(`booking/edit/${b.id}`)}>Open {b.guestName}</button></li>
+                      <li key={b.id}><span>{b.guestName}: {b.checkIn} to {b.checkOut} ({b.nights} {b.nights === 1 ? "night" : "nights"}), {rupees(b.revenuePaise)}</span><Button variant="secondary" type="button" onClick={() => go(`booking/edit/${b.id}`)}>Open {b.guestName}</Button></li>
                     ))}
                     {detail === "nights" && nightsList.map((b) => (
-                      <li key={b.id}><span>{b.guestName}: {b.nights} {b.nights === 1 ? "night" : "nights"} in this period</span><button type="button" className="secondary" onClick={() => go(`booking/edit/${b.id}`)}>Open {b.guestName}</button></li>
+                      <li key={b.id}><span>{b.guestName}: {b.nights} {b.nights === 1 ? "night" : "nights"} in this period</span><Button variant="secondary" type="button" onClick={() => go(`booking/edit/${b.id}`)}>Open {b.guestName}</Button></li>
                     ))}
                     {detail === "received" && shown.received.lines.map((l) => (
-                      <li key={l.id}><span>{formatDay(l.paidOn)}: {l.guestName || "a booking"}, {l.kind} by {METHOD_LABEL[l.method]}, {rupees(l.effectPaise)}</span><button type="button" className="secondary" onClick={() => go(`booking/edit/${l.bookingId}`)}>Open {l.guestName || "booking"}</button></li>
+                      <li key={l.id}><span>{formatDay(l.paidOn)}: {l.guestName || "a booking"}, {l.kind} by {METHOD_LABEL[l.method]}, {rupees(l.effectPaise)}</span><Button variant="secondary" type="button" onClick={() => go(`booking/edit/${l.bookingId}`)}>Open {l.guestName || "booking"}</Button></li>
                     ))}
                     {detail === "dues" && shown.dues.bookings.map((d) => (
-                      <li key={d.bookingId}><span>{d.guestName}: {rupees(d.duePaise)} due</span><button type="button" className="secondary" onClick={() => go(`booking/edit/${d.bookingId}`)}>Open {d.guestName}</button></li>
+                      <li key={d.bookingId}><span>{d.guestName}: {rupees(d.duePaise)} due</span><Button variant="secondary" type="button" onClick={() => go(`booking/edit/${d.bookingId}`)}>Open {d.guestName}</Button></li>
                     ))}
-                  </ul>
+                  </List>
                 </section>
               )}
 
               <div role="group" aria-label="Break down by" className="tabs">
-                <button type="button" className="secondary" aria-pressed={split === "none"} onClick={() => setSplit("none")}>No breakdown</button>{" "}
-                <button type="button" className="secondary" aria-pressed={split === "room"} onClick={() => setSplit("room")}>By room</button>{" "}
-                <button type="button" className="secondary" aria-pressed={split === "type"} onClick={() => setSplit("type")}>By room type</button>
+                <Button variant="secondary" type="button" aria-pressed={split === "none"} onClick={() => setSplit("none")}>No breakdown</Button>{" "}
+                <Button variant="secondary" type="button" aria-pressed={split === "room"} onClick={() => setSplit("room")}>By room</Button>{" "}
+                <Button variant="secondary" type="button" aria-pressed={split === "type"} onClick={() => setSplit("type")}>By room type</Button>
               </div>
               {split !== "none" && (
-                <div className="table-scroll" tabIndex={0}>
+                <TableScroll tabIndex={0}>
                 <table aria-label={split === "room" ? "By room" : "By room type"}>
                   <thead><tr><th>{split === "room" ? "Room" : "Room type"}</th><th>Nights</th><th>Revenue</th><th>Net income</th></tr></thead>
                   <tbody>
@@ -217,7 +218,7 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
                     ))}
                   </tbody>
                 </table>
-                </div>
+                </TableScroll>
               )}
               {split !== "none" && <p>Extra charges such as a late checkout are in the revenue above but in no room.</p>}
             </>
@@ -234,7 +235,7 @@ function Row({ label, value, open, onOpen }: { label: string; value: string; ope
   return (
     <tr>
       <th scope="row">{label}</th>
-      <td><button type="button" className="secondary" aria-expanded={open} onClick={onOpen}>{value}</button></td>
+      <td><Button variant="ghost" className="figure-link" type="button" aria-expanded={open} onClick={onOpen}>{value}</Button></td>
     </tr>
   );
 }
@@ -280,11 +281,11 @@ function GstView({ range, timeZone }: { range: { from: string; to: string }; tim
     <section aria-label="GST summary">
       <h3>GST summary</h3>
       {loading && <SkeletonPanel label="Working out the summary…" />}
-      {error && <p className="notice warning" role="alert">{error}</p>}
+      {error && <Notice tone="warning" role="alert">{error}</Notice>}
       {summary && (
         <>
-          <p className="notice" role="note">{summary.notice}</p>
-          {offline && <p className="notice" role="status">Showing the last summary you opened, for {formatDay(summary.range.from)} to {formatDay(summary.range.to)}, as it was on {when(summary.madeAt)}.</p>}
+          <Notice role="note">{summary.notice}</Notice>
+          {offline && <Notice role="status">Showing the last summary you opened, for {formatDay(summary.range.from)} to {formatDay(summary.range.to)}, as it was on {when(summary.madeAt)}.</Notice>}
           <p>Made {when(summary.madeAt)}. {summary.billCount} {summary.billCount === 1 ? "bill" : "bills"} issued in this period.{" "}
             {summary.matchesBills ? "The table adds up to the bills." : <strong>The table does not add up to the bills: ask for help before using it.</strong>}</p>
           {summary.billCount === 0 && summary.creditNotes.length === 0 ? <p>No bills or credit notes were issued in this period.</p> : (
@@ -295,13 +296,13 @@ function GstView({ range, timeZone }: { range: { from: string; to: string }; tim
               {summary.creditNotes.length > 0 && (
                 <section aria-label="Credit notes">
                   <h4>Credit notes in this period</h4>
-                  <ul className="list">{summary.creditNotes.map((n) => <li key={n.number}>{n.number} for bill {n.billNumber}, {formatDay(n.issuedOn)}: {rupees(n.totalPaise)} (GST {rupees(n.gstPaise)}). {n.reason}</li>)}</ul>
+                  <List>{summary.creditNotes.map((n) => <li key={n.number}>{n.number} for bill {n.billNumber}, {formatDay(n.issuedOn)}: {rupees(n.totalPaise)} (GST {rupees(n.gstPaise)}). {n.reason}</li>)}</List>
                 </section>
               )}
               <section aria-label="Bills without GST">
                 <h4>Bills with GST taken off</h4>
                 {summary.gstRemoved.length === 0 ? <p>None.</p> : (
-                  <ul className="list">{summary.gstRemoved.map((b) => <li key={b.number}>{b.number}, {formatDay(b.issuedOn)}, {b.guestName}, {rupees(b.totalPaise)}. Taken off by {b.byName}: {b.reason}</li>)}</ul>
+                  <List>{summary.gstRemoved.map((b) => <li key={b.number}>{b.number}, {formatDay(b.issuedOn)}, {b.guestName}, {rupees(b.totalPaise)}. Taken off by {b.byName}: {b.reason}</li>)}</List>
                 )}
                 <p>Taking GST off a bill does not remove the duty to pay it.</p>
               </section>
@@ -310,12 +311,12 @@ function GstView({ range, timeZone }: { range: { from: string; to: string }; tim
                 {summary.series.map((g) => (
                   <div key={`${g.series}-${g.fy}`}>
                     <h5>Series {g.series}, year {g.fy}{g.deviceNames.length ? ` (${g.deviceNames.join(", ")})` : ""}</h5>
-                    <ul className="list">
+                    <List>
                       {g.bills.map((b) => (
                         <li key={b.number}>{b.number}, {formatDay(b.issuedOn)}, {rupees(b.totalPaise)}{b.cancelled ? ", cancelled by credit note" : ""}{b.late ? ", made out of order: check the device clock" : ""}</li>
                       ))}
-                    </ul>
-                    {g.missing.length > 0 && <p className="notice warning" role="alert">Not found on the server: {g.missing.join(", ")}. A device may not have synced yet.</p>}
+                    </List>
+                    {g.missing.length > 0 && <Notice tone="warning" role="alert">Not found on the server: {g.missing.join(", ")}. A device may not have synced yet.</Notice>}
                   </div>
                 ))}
               </section>
@@ -329,7 +330,7 @@ function GstView({ range, timeZone }: { range: { from: string; to: string }; tim
 
 function RateTable({ title, rows, total, strong }: { title: string; rows: GstSummary["billed"]; total: GstSummary["billedTotal"]; strong?: boolean }) {
   return (
-    <div className="table-scroll" tabIndex={0}>
+    <TableScroll tabIndex={0}>
     <table aria-label={title}>
       <caption>{title}</caption>
       <thead><tr><th>GST rate</th><th>Taxable value</th><th>CGST</th><th>SGST</th><th>GST</th></tr></thead>
@@ -338,6 +339,6 @@ function RateTable({ title, rows, total, strong }: { title: string; rows: GstSum
         <tr><th scope="row">Total</th><td>{strong ? <strong>{rupees(total.taxablePaise)}</strong> : rupees(total.taxablePaise)}</td><td>{rupees(total.cgstPaise)}</td><td>{rupees(total.sgstPaise)}</td><td>{rupees(total.gstPaise)}</td></tr>
       </tbody>
     </table>
-    </div>
+    </TableScroll>
   );
 }

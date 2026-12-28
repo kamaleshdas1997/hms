@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { saveManagerPermissionsAction } from "@/app/actions";
 import { FormError, SubmitButton } from "@/components/form";
 import { MANAGER_PERMISSIONS, type Permission } from "@/shared/permissions";
+import { Button, Card, Notice, Switch } from "@/components/ui";
 
 const AREAS = [...new Set(MANAGER_PERMISSIONS.map((p) => p.area))];
 
@@ -28,18 +29,18 @@ export function PermissionsForm({ saved }: { saved: Permission[] }) {
     <>
       <FormError message={state.error} />
       {state.done && !changed && (
-        <p className="notice" role="status">Saved.</p>
+        <Notice role="status">Saved.</Notice>
       )}
       <form action={action}>
         {MANAGER_PERMISSIONS.filter((p) => isOn(p.code)).map((p) => (
           <input key={p.code} type="hidden" name="permission" value={p.code} />
         ))}
         {AREAS.map((area) => (
-          <fieldset key={area} className="card">
+          <Card as="fieldset" key={area}>
             <legend>{area}</legend>
             {MANAGER_PERMISSIONS.filter((p) => p.area === area).map((p) => (
               <div key={p.code}>
-                <label className="switch">
+                <Switch>
                   <span>Manager can {p.can}</span>
                   <input
                     type="checkbox"
@@ -47,30 +48,32 @@ export function PermissionsForm({ saved }: { saved: Permission[] }) {
                     checked={isOn(p.code)}
                     onChange={(e) => setChanges({ ...changes, [p.code]: e.target.checked })}
                   />
-                </label>
+                </Switch>
                 {p.warning && isOn(p.code) && !saved.includes(p.code) && (
-                  <p className="notice warning" role="alert">{p.warning}</p>
+                  <Notice tone="warning" role="alert">{p.warning}</Notice>
                 )}
               </div>
             ))}
-          </fieldset>
+          </Card>
         ))}
         <SubmitButton>Save changes</SubmitButton>
       </form>
+      <div className="mt-3">
       {askingReset ? (
-        <form action={action} className="card">
+        <Card as="form" action={action}>
           <p>This replaces your choices with the set a new hotel starts with.</p>
           <input type="hidden" name="intent" value="reset" />
-          <SubmitButton className="danger">Yes, reset</SubmitButton>{" "}
-          <button type="button" className="secondary" onClick={() => setAskingReset(false)}>
+          <SubmitButton variant="danger">Yes, reset</SubmitButton>{" "}
+          <Button variant="secondary" type="button" onClick={() => setAskingReset(false)}>
             Keep my choices
-          </button>
-        </form>
+          </Button>
+        </Card>
       ) : (
-        <button className="secondary" onClick={() => setAskingReset(true)}>
+        <Button variant="secondary" onClick={() => setAskingReset(true)}>
           Reset to default
-        </button>
+        </Button>
       )}
+      </div>
     </>
   );
 }

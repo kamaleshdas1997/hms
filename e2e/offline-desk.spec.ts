@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync } from "../tests/exec";
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { openMenu } from "./menu";
@@ -171,7 +171,7 @@ test("the front desk opens without the internet, also after a restart", async ({
   // The owner sees the device, and can remove it.
   await page.goto("/hotel/devices");
   await expect(page.getByRole("heading", { name: "Devices" })).toBeVisible();
-  await expect(page.locator("ul.list > li")).toHaveCount(1);
+  await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(1);
   await page.getByRole("button", { name: /^Remove / }).click();
   await page.getByRole("button", { name: "Remove device" }).click();
   await expect(page.getByText(/removed/).first()).toBeVisible();

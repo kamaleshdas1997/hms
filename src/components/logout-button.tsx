@@ -2,13 +2,14 @@
 
 import { useFormStatus } from "react-dom";
 import { listUsers, lock, unlocked } from "@/local/vault";
+import { Button } from "./ui";
 
-function Button() {
+function PendingButton() {
   const { pending } = useFormStatus();
   return (
-    <button type="submit" className="secondary" disabled={pending}>
+    <Button type="submit" variant="secondary" className="w-full" disabled={pending}>
       Log out
-    </button>
+    </Button>
   );
 }
 
@@ -31,7 +32,7 @@ export function LogoutButton({ action }: { action: () => Promise<void> }) {
         form.requestSubmit();
       }}
     >
-      <Button />
+      <PendingButton />
     </form>
   );
 }

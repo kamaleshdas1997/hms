@@ -9,6 +9,7 @@ import { ResetTwoStep } from "@/components/reset-two-step";
 import { listHotels } from "@/server/hotels";
 import { requireActor } from "@/server/request";
 import { formatDate } from "@/shared/format";
+import { List, buttonClass } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Hotels" };
 
@@ -20,13 +21,13 @@ export default async function HotelsPage() {
     <>
       <div className="title-row">
         <h1>Hotels</h1>
-        <Link href="/admin/hotels/new" className="button">Add a hotel</Link>
+        <Link href="/admin/hotels/new" className={buttonClass()}>Add a hotel</Link>
       </div>
       <RetentionSetting days={retentionDays} />
       {hotels.length === 0 ? (
         <Empty>No hotels yet. Add the first one to give its owner a login.</Empty>
       ) : (
-        <ul className="list">
+        <List>
           {hotels.map((h) => (
             <li key={h.id}>
               <div>
@@ -41,7 +42,7 @@ export default async function HotelsPage() {
               <HotelActions id={h.id} name={h.name} suspended={h.status === "suspended"} />
             </li>
           ))}
-        </ul>
+        </List>
       )}
     </>
   );

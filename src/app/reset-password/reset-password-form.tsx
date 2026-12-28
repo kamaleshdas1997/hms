@@ -5,11 +5,12 @@ import { useActionState } from "react";
 import { resetPasswordAction } from "@/app/actions";
 import { Field, FormError, SubmitButton } from "@/components/form";
 import { PASSWORD_RULE } from "@/shared/validation";
+import { Card } from "@/components/ui";
 
 export function ResetPasswordForm({ token }: { token: string }) {
   const [state, action] = useActionState(resetPasswordAction, {});
   return (
-    <form action={action} className="card">
+    <Card as="form" action={action}>
       <FormError message={state.error} />
       <input type="hidden" name="token" value={token} />
       <Field label="New password" name="next" type="password" autoComplete="new-password" hint={PASSWORD_RULE} />
@@ -20,6 +21,6 @@ export function ResetPasswordForm({ token }: { token: string }) {
           <Link href="/forgot-password">Ask for a new link</Link>
         </p>
       )}
-    </form>
+    </Card>
   );
 }

@@ -11,6 +11,7 @@ import { dayOf } from "@/shared/offline";
 import { balance } from "@/shared/payments";
 import { useDeskData, type Data } from "./bookings";
 import { setRoomState } from "./housekeeping";
+import { Button, Card, Labeled, List, Notice, Switch } from "@/components/ui";
 
 const hhmm = (now: Date, timeZone: string) =>
   new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hour12: false }).format(now);
@@ -62,39 +63,39 @@ function TodayBody({ data }: { data: Data }) {
           <h2>Today</h2>
           <p className="today-date">{new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "long", day: "numeric", month: "short", year: "numeric" }).format(new Date())}</p>
         </div>
-        {canEdit && <button type="button" onClick={() => { window.location.hash = "booking/new"; }}>New booking</button>}
+        {canEdit && <Button type="button" onClick={() => { window.location.hash = "booking/new"; }}>New booking</Button>}
       </div>
       <div className="today-grid">
-        <section className="card today-col" aria-label="Arriving">
+        <Card as="section" className="today-col" aria-label="Arriving">
           <h3>Arriving ({view.arrivals.length})</h3>
           {view.arrivals.length === 0 ? <p>Nobody is due to arrive.</p> : (
-            <ul className="list">
+            <List>
               {view.arrivals.map((b) => (
-                <li key={b.id}>{line(b, arrivalState(b))}{canEdit && <button type="button" aria-label={`Check in ${b.guestName}`} onClick={() => void checkIn(b)}>Check in</button>}</li>
+                <li key={b.id}>{line(b, arrivalState(b))}{canEdit && <Button type="button" aria-label={`Check in ${b.guestName}`} onClick={() => void checkIn(b)}>Check in</Button>}</li>
               ))}
-            </ul>
+            </List>
           )}
-        </section>
-        <section className="card today-col" aria-label="Leaving">
+        </Card>
+        <Card as="section" className="today-col" aria-label="Leaving">
           <h3>Leaving ({view.departures.length})</h3>
           {view.departures.length === 0 ? <p>Nobody is due to leave.</p> : (
-            <ul className="list">
+            <List>
               {view.departures.map((b) => (
-                <li key={b.id}>{line(b, dueChip(b))}{canEdit && <button type="button" aria-label={`Check out ${b.guestName}`} onClick={() => setLeaving(b.id)}>Check out</button>}</li>
+                <li key={b.id}>{line(b, dueChip(b))}{canEdit && <Button type="button" aria-label={`Check out ${b.guestName}`} onClick={() => setLeaving(b.id)}>Check out</Button>}</li>
               ))}
-            </ul>
+            </List>
           )}
-        </section>
-        <section className="card today-col" aria-label="Staying">
+        </Card>
+        <Card as="section" className="today-col" aria-label="Staying">
           <h3>Staying ({view.staying.length})</h3>
           {view.staying.length === 0 ? <p>Nobody else is staying.</p> : (
-            <ul className="list">
+            <List>
               {view.staying.map((b) => (
-                <li key={b.id}>{line(b, <span className="chip checked-in">Checked in</span>)}{canEdit && <button type="button" className="secondary" aria-label={`Check out ${b.guestName} early`} onClick={() => setLeaving(b.id)}>Check out early</button>}</li>
+                <li key={b.id}>{line(b, <span className="chip checked-in">Checked in</span>)}{canEdit && <Button variant="secondary" type="button" aria-label={`Check out ${b.guestName} early`} onClick={() => setLeaving(b.id)}>Check out early</Button>}</li>
               ))}
-            </ul>
+            </List>
           )}
-        </section>
+        </Card>
       </div>
       {leaving && <CheckOut key={leaving} data={data} booking={data.bookings.find((b) => b.id === leaving)!} today={today} done={() => setLeaving(null)} />}
     </section>
@@ -135,21 +136,21 @@ function CheckOut({ data, booking, today, done }: { data: Data; booking: Booking
   }
 
   return (
-    <section className="card" aria-label={`Check out ${booking.guestName}`}>
+    <Card as="section" aria-label={`Check out ${booking.guestName}`}>
       <h3>Check out {booking.guestName}</h3>
-      {error && <p className="notice error" role="alert">{error}</p>}
+      {error && <Notice tone="error" role="alert">{error}</Notice>}
       {early && (
         <fieldset className="plain">
           <legend>This is an early checkout. The unused nights are given up so the room is free again. How is the guest charged?</legend>
-          <label className="switch"><span>Only the nights stayed</span><input type="radio" name="early" checked={mode === "nights-stayed"} onChange={() => setMode("nights-stayed")} /></label>
-          <label className="switch"><span>All the booked nights</span><input type="radio" name="early" checked={mode === "all-nights"} onChange={() => setMode("all-nights")} /></label>
+          <Switch><span>Only the nights stayed</span><input type="radio" name="early" checked={mode === "nights-stayed"} onChange={() => setMode("nights-stayed")} /></Switch>
+          <Switch><span>All the booked nights</span><input type="radio" name="early" checked={mode === "all-nights"} onChange={() => setMode("all-nights")} /></Switch>
         </fieldset>
       )}
       {isLate && (
-        <div className="field">
-          {nextGuest && <p className="notice warning" role="alert">This room is booked for a guest arriving today.</p>}
+        <Labeled as="div">
+          {nextGuest && <Notice tone="warning" role="alert">This room is booked for a guest arriving today.</Notice>}
           <label><span>Late checkout charge (₹), if any</span><input value={late} inputMode="decimal" onChange={(e) => setLate(e.target.value)} /></label>
-        </div>
+        </Labeled>
       )}
       <table aria-label="Bill so far">
         <tbody>
@@ -158,9 +159,9 @@ function CheckOut({ data, booking, today, done }: { data: Data; booking: Booking
           <tr><th scope="row">{bal.duePaise < 0 ? "Paid in advance" : "Still due"}</th><td><strong>{rupees(Math.abs(bal.duePaise))}</strong></td></tr>
         </tbody>
       </table>
-      {bal.duePaise > 0 && <label className="switch"><span>Check out although money is still due</span><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} /></label>}
-      <button type="button" onClick={() => void confirm()}>Confirm checkout</button>{" "}
-      <button type="button" className="secondary" onClick={done}>Not now</button>
-    </section>
+      {bal.duePaise > 0 && <Switch><span>Check out although money is still due</span><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} /></Switch>}
+      <Button type="button" onClick={() => void confirm()}>Confirm checkout</Button>{" "}
+      <Button variant="secondary" type="button" onClick={done}>Not now</Button>
+    </Card>
   );
 }

@@ -6,6 +6,7 @@ import { onboardHotelAction } from "@/app/actions";
 import { Field, FormError, SubmitButton, TemporaryPassword } from "@/components/form";
 import type { OnboardingChoices } from "@/server/hotels";
 import { formatPlanPrice } from "@/shared/format";
+import { Card, Labeled, buttonClass } from "@/components/ui";
 
 export function OnboardForm({ plans, owners }: OnboardingChoices) {
   const [state, action] = useActionState(onboardHotelAction, {});
@@ -28,23 +29,23 @@ export function OnboardForm({ plans, owners }: OnboardingChoices) {
   if (state.done) {
     const { hotelName, ownerEmail, temporaryPassword } = state.done;
     return (
-      <section className="card" role="status">
+      <Card as="section" role="status">
         <h2>{hotelName} is ready</h2>
         {temporaryPassword ? (
           <TemporaryPassword email={ownerEmail} password={temporaryPassword} />
         ) : (
           <p>{ownerEmail} can open it with their usual login.</p>
         )}
-        <Link href="/admin/hotels" className="button">Go to hotels</Link>
-      </section>
+        <Link href="/admin/hotels" className={buttonClass()}>Go to hotels</Link>
+      </Card>
     );
   }
 
   return (
-    <form action={action} className="card">
+    <Card as="form" action={action}>
       <FormError message={state.error} />
       <Field label="Hotel name" {...bind("hotelName")} />
-      <label className="field">
+      <Labeled>
         <span>Subscription plan</span>
         <select {...bind("planCode")}>
           {plans.map((p) => (
@@ -54,18 +55,18 @@ export function OnboardForm({ plans, owners }: OnboardingChoices) {
             </option>
           ))}
         </select>
-      </label>
+      </Labeled>
       {owners.length > 0 && (
-        <label className="field">
+        <Labeled>
           <span>Owner</span>
           <select {...bind("ownerKind")}>
             <option value="new">New owner</option>
             <option value="existing">Someone who already owns a hotel here</option>
           </select>
-        </label>
+        </Labeled>
       )}
       {values.ownerKind === "existing" ? (
-        <label className="field">
+        <Labeled>
           <span>Existing owner</span>
           <select required {...bind("ownerId")}>
             <option value="">Choose an owner</option>
@@ -75,7 +76,7 @@ export function OnboardForm({ plans, owners }: OnboardingChoices) {
               </option>
             ))}
           </select>
-        </label>
+        </Labeled>
       ) : (
         <>
           <Field label="Owner name" {...bind("ownerName")} />
@@ -83,6 +84,6 @@ export function OnboardForm({ plans, owners }: OnboardingChoices) {
         </>
       )}
       <SubmitButton>Create hotel</SubmitButton>
-    </form>
+    </Card>
   );
 }

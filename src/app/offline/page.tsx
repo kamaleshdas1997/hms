@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { RetryButton } from "./retry-button";
+import { AuthPage } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Offline" };
 
@@ -9,10 +10,10 @@ export const metadata: Metadata = { title: "Offline" };
  */
 export default function OfflinePage() {
   return (
-    <main className="narrow">
+    <AuthPage>
       <h1>You are offline</h1>
       <p>This page needs the internet. Check the connection, then try again.</p>
       <RetryButton />
-    </main>
+    </AuthPage>
   );
 }

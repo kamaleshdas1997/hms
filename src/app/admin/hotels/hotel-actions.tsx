@@ -22,7 +22,7 @@ export function HotelActions({ id, name, suspended }: { id: string; name: string
             : "Its owner and managers will see a message and cannot use the app until you reactivate it."}
         </p>
         <Field label="Reason (kept in the log)" name="reason" required={false} maxLength={500} />
-        <SubmitButton className={suspended ? undefined : "danger"}>
+        <SubmitButton variant={suspended ? undefined : "danger"}>
           {suspended ? "Reactivate hotel" : "Suspend hotel"}
         </SubmitButton>
       </form>
@@ -31,7 +31,7 @@ export function HotelActions({ id, name, suspended }: { id: string; name: string
         <input type="hidden" name="hotelId" value={id} />
         <p>Open the hotel to help its staff. You act as its owner and every change is logged.</p>
         <Field label="Why do you need access?" name="reason" minLength={10} maxLength={500} />
-        <SubmitButton className="secondary">Open for support</SubmitButton>
+        <SubmitButton variant="secondary">Open for support</SubmitButton>
       </form>
     </details>
   );

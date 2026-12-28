@@ -137,6 +137,7 @@ export async function changePasswordAction(_: FormState, form: FormData): Promis
 
 export async function selectHotelAction(form: FormData): Promise<void> {
   await selectHotel(await requireActor(), text(form, "hotelId"));
+  revalidatePath("/", "layout"); // the menu, in a layout that stays on screen, belongs to the hotel
   redirect("/hotel");
 }
 
@@ -209,11 +210,13 @@ export async function startSupportAction(_: FormState, form: FormData): Promise<
   const actor = await requireActor();
   const { error } = await formResult(() => startSupport(actor, text(form, "hotelId"), text(form, "reason")));
   if (error) return { error };
+  revalidatePath("/", "layout"); // the support banner is in the layout
   redirect("/hotel");
 }
 
 export async function endSupportAction(): Promise<void> {
   await endSupport(await requireActor());
+  revalidatePath("/", "layout");
   redirect("/admin/hotels");
 }
 

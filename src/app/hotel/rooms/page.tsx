@@ -7,6 +7,7 @@ import { requireActor } from "@/server/request";
 import { listRoomTypes, listRooms } from "@/server/rooms";
 import { rupees } from "@/shared/money";
 import { AddRoomForms } from "./add-room-forms";
+import { List } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Rooms" };
 
@@ -26,7 +27,7 @@ export default async function RoomsPage() {
       {rooms.length === 0 ? (
         <Empty>No rooms yet.{canEdit && " Add one below, or many at once."}</Empty>
       ) : (
-        <ul className="list">
+        <List>
           {rooms.map((r) => (
               <li key={r.id}>
                 <div>
@@ -40,7 +41,7 @@ export default async function RoomsPage() {
                 {canEdit && <Link href={`/hotel/rooms/${r.id}`}>Open room {r.number}</Link>}
               </li>
           ))}
-        </ul>
+        </List>
       )}
       {canEdit && (
         <AddRoomForms

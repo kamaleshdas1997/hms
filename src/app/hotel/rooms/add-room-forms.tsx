@@ -7,6 +7,7 @@ import { Field, SubmitButton } from "@/components/form";
 import { GstRateField } from "./gst-rate-field";
 import { parseRupees, usualGstRateBp } from "@/shared/money";
 import type { RoomTypeRecord } from "@/shared/rooms";
+import { Button, Labeled, Notice, TableScroll } from "@/components/ui";
 
 interface Props {
   types: RoomTypeRecord[];
@@ -38,14 +39,14 @@ function useRoomFields({ types }: Props) {
 function Fields({ props, f }: { props: Props; f: ReturnType<typeof useRoomFields> }) {
   return (
     <>
-      <div className="field">
+      <Labeled as="div">
         <label>
           <span>Room type</span>
           <select name="roomTypeId" value={f.typeId} onChange={(e) => f.pickType(e.target.value)} required>
             {props.types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
         </label>
-      </div>
+      </Labeled>
       <Field label="Price per night (₹)" name="price" value={f.price} onChange={(e) => f.setPrice(e.target.value)} inputMode="decimal" hint={priceHint(props.pricesIncludeGst)} />
       <GstRateField value={f.gstRate} onChange={(e) => f.setRate(e.target.value)} />
     </>
@@ -67,7 +68,7 @@ export function AddRoomForms(props: Props) {
 function AddOne(props: Props) {
   const f = useRoomFields(props);
   return (
-    <ActionForm action={roomAction} label="Add a room" className="card">
+    <ActionForm action={roomAction} label="Add a room" card>
       <input type="hidden" name="do" value="add" />
       <Field label="Room number" name="number" maxLength={12} />
       <Fields props={props} f={f} />
@@ -112,16 +113,16 @@ function Bulk(props: Props) {
   const bad = problems.some(Boolean);
 
   return (
-    <ActionForm action={roomAction} label="Add several rooms" className="card">
+    <ActionForm action={roomAction} label="Add several rooms" card>
       <input type="hidden" name="do" value="bulk" />
       <input type="hidden" name="rows" value={JSON.stringify(rows ?? [])} />
       <Fields props={props} f={f} />
       <Field label="How many rooms" name="count" type="number" min={1} max={500} value={count} onChange={(e) => setCount(e.target.value)} />
       <Field label="First room number" name="start" value={start} onChange={(e) => setStart(e.target.value)} hint="Like 101. The rest count up from it." />
-      <button type="button" className="secondary" onClick={make}>Preview rooms</button>
+      <Button variant="secondary" type="button" onClick={make}>Preview rooms</Button>
       {rows && (
         <>
-          <div className="table-scroll" tabIndex={0}>
+          <TableScroll tabIndex={0}>
           <table aria-label="Preview of the rooms">
             <thead><tr><th>Room number</th><th>Price per night (₹)</th><th /></tr></thead>
             <tbody>
@@ -134,8 +135,8 @@ function Bulk(props: Props) {
               ))}
             </tbody>
           </table>
-          </div>
-          {bad && <p className="notice error" role="alert">Fix the rooms marked above. Nothing is saved until they are fixed.</p>}
+          </TableScroll>
+          {bad && <Notice tone="error" role="alert">Fix the rooms marked above. Nothing is saved until they are fixed.</Notice>}
           <SubmitButton>{`Add ${rows.length} rooms`}</SubmitButton>
         </>
       )}

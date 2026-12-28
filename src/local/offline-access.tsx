@@ -6,6 +6,7 @@ import { refreshLocalData } from "./prime";
 import { SyncStatus } from "./sync-status";
 import { useOffline, type Who } from "./use-offline";
 import { unlocked } from "./vault";
+import { AuthPage, Button, Notice } from "@/components/ui";
 
 /** The PIN forms. Used on every logged-in page (with `who`) and on the front desk page (without). */
 export function PinPanel({ who, children }: { who?: Who; children?: ReactNode }) {
@@ -26,9 +27,9 @@ export function PinPanel({ who, children }: { who?: Who; children?: ReactNode })
   if (offline.phase === "loading") return null;
 
   const message = offline.message && (
-    <p className="notice" role="alert" data-testid="pin-message">
+    <Notice role="alert" data-testid="pin-message">
       {offline.message}
-    </p>
+    </Notice>
   );
   const form = (onSubmit: () => void, fields: ReactNode, label: string) => (
     <form
@@ -41,7 +42,7 @@ export function PinPanel({ who, children }: { who?: Who; children?: ReactNode })
       }}
     >
       {fields}
-      <button type="submit">{label}</button>
+      <Button type="submit">{label}</Button>
     </form>
   );
   const pinField = (label: string, value: string, set: (v: string) => void) => (
@@ -55,7 +56,7 @@ export function PinPanel({ who, children }: { who?: Who; children?: ReactNode })
   );
 
   const wrap = (node: ReactNode) =>
-    who ? node : <main className="narrow"><h1>Front desk</h1>{node}</main>;
+    who ? node : <AuthPage><h1>Front desk</h1>{node}</AuthPage>;
   return wrap(
     <section className="pin-panel" aria-label="Offline access">
       {offline.phase === "removed" && <p role="alert">The hotel owner removed this device. Its data was cleared.</p>}
@@ -81,9 +82,9 @@ export function PinPanel({ who, children }: { who?: Who; children?: ReactNode })
             <p>
               Who is working?{" "}
               {offline.users.map((u) => (
-                <button key={u.userId} type="button" className="secondary" onClick={() => offline.choose(u.userId)}>
+                <Button variant="secondary" key={u.userId} type="button" onClick={() => offline.choose(u.userId)}>
                   {u.name}
-                </button>
+                </Button>
               ))}
             </p>
           )}
@@ -104,7 +105,7 @@ export function PinPanel({ who, children }: { who?: Who; children?: ReactNode })
       {offline.phase === "expired" && (
         <p role="alert">
           This device has not synced for {offline.user?.offlineDays} days, so offline access has ended. Log in with the internet on.
-          {userId && <button type="button" className="secondary" onClick={() => void offline.forget()}>Clear this device</button>}
+          {userId && <Button variant="secondary" type="button" onClick={() => void offline.forget()}>Clear this device</Button>}
         </p>
       )}
       {message}

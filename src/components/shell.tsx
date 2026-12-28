@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { endSupportAction, logOutAction } from "@/app/actions";
 import { planNotice } from "@/shared/access";
@@ -6,9 +5,10 @@ import { menuItems } from "@/shared/menu";
 import { SUSPENDED_MESSAGE, type Actor } from "@/server/auth";
 import { OfflineAccess } from "@/local/offline-access";
 import { HotelSwitcher } from "./hotel-switcher";
-import { SideNav, Sidebar } from "./sidebar";
+import { AccountLink, SideNav, Sidebar } from "./sidebar";
 import { LogoutButton } from "./logout-button";
 import { SubmitButton } from "./form";
+import { Notice } from "./ui";
 
 export function Shell({ actor, children }: { actor: Actor; children: ReactNode }) {
   const items = menuItems({
@@ -16,36 +16,39 @@ export function Shell({ actor, children }: { actor: Actor; children: ReactNode }
     role: actor.hotel?.role ?? null,
     permissions: actor.permissions,
   });
+  const notice = actor.plan && !actor.isSuperUser ? planNotice(actor.plan, actor.hotel?.role === "owner" ? "owner" : "manager") : null;
   return (
-    <div className="app">
+    <div className="min-h-dvh max-md:pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:grid md:grid-cols-[16rem_minmax(0,1fr)]">
       <Sidebar title={actor.isSuperUser ? "Super user" : (actor.hotel?.name ?? "Hotel management")} items={items}>
         {actor.hotels.length > 1 && <HotelSwitcher hotels={actor.hotels} current={actor.hotel?.id} />}
         <SideNav items={items} />
-        <div className="account">
-          <Link href="/change-password">Change password</Link>
-          <Link href="/account/security">Two-step login</Link>
+        <div className="mt-auto flex flex-col gap-1 border-t border-line pt-3">
+          <AccountLink href="/change-password">Change password</AccountLink>
+          <AccountLink href="/account/security">Two-step login</AccountLink>
           <LogoutButton action={logOutAction} />
         </div>
       </Sidebar>
-      <div className="content">
+      <div className="min-w-0">
         {actor.hotel && actor.hotel.status === "active" && !actor.support && (
           <OfflineAccess who={{ userId: actor.userId, name: actor.name, hotelId: actor.hotel.id }} />
         )}
         {actor.support && actor.hotel && (
-          <div className="support-banner" role="status">
+          <div role="status" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-warn-300 bg-warn-50 px-5 py-3 text-sm text-warn-800">
             <span>
               Support access to <strong>{actor.hotel.name}</strong>. You act as its owner, and every
               change is logged under your name. Reason: {actor.support.reason}
             </span>
             <form action={endSupportAction}>
-              <SubmitButton className="secondary">End support access</SubmitButton>
+              <SubmitButton variant="secondary">End support access</SubmitButton>
             </form>
           </div>
         )}
-        {actor.plan && !actor.isSuperUser && planNotice(actor.plan, actor.hotel?.role === "owner" ? "owner" : "manager") && (
-          <div className="notice warning" role="alert">{planNotice(actor.plan, actor.hotel?.role === "owner" ? "owner" : "manager")}</div>
+        {notice && (
+          <div className="px-5 pt-5">
+            <Notice tone="warning" role="alert" className="mb-0">{notice}</Notice>
+          </div>
         )}
-        <main>
+        <main className="mx-auto w-full max-w-6xl px-5 pb-16 pt-6 md:px-8 md:pt-8">
           {actor.hotel?.status === "suspended" && !actor.isSuperUser ? (
             <>
               <h1>{actor.hotel.name} is suspended</h1>

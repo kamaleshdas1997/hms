@@ -7,6 +7,7 @@ import { listHistory } from "@/server/history";
 import { requireActor } from "@/server/request";
 import { changes, sentence } from "@/shared/audit-text";
 import { formatDate } from "@/shared/format";
+import { Button, Card, Labeled, List, Notice } from "@/components/ui";
 
 export const metadata: Metadata = { title: "History of changes" };
 
@@ -30,20 +31,20 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
     <>
       <h1>History of changes</h1>
       <p>Everything that was changed in {actor.hotel.name}, with who did it and when. Only you can see this.</p>
-      {problem && <p className="notice warning" role="alert">{problem}</p>}
+      {problem && <Notice tone="warning" role="alert">{problem}</Notice>}
       {result && (
         <>
-          <form method="get" className="card" aria-label="Filter the history">
-            <div className="field"><label><span>Person</span>
-              <select name="who" defaultValue={p.who ?? ""}><option value="">Everyone</option>{result.people.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label></div>
-            <div className="field"><label><span>What was done</span>
-              <select name="action" defaultValue={p.action ?? ""}><option value="">Anything</option>{result.actions.map((a) => <option key={a} value={a}>{sentence({ action: a, actorName: "Someone", support: false }).replace(/^Someone /, "")}</option>)}</select></label></div>
-            <div className="field"><label><span>From</span><input type="date" name="from" defaultValue={p.from ?? ""} /></label></div>
-            <div className="field"><label><span>To</span><input type="date" name="to" defaultValue={p.to ?? ""} /></label></div>
-            <button type="submit">Show</button>{" "}<Link href="/hotel/history">Clear</Link>
-          </form>
+          <Card as="form" method="get" aria-label="Filter the history">
+            <Labeled as="div"><label><span>Person</span>
+              <select name="who" defaultValue={p.who ?? ""}><option value="">Everyone</option>{result.people.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label></Labeled>
+            <Labeled as="div"><label><span>What was done</span>
+              <select name="action" defaultValue={p.action ?? ""}><option value="">Anything</option>{result.actions.map((a) => <option key={a} value={a}>{sentence({ action: a, actorName: "Someone", support: false }).replace(/^Someone /, "")}</option>)}</select></label></Labeled>
+            <Labeled as="div"><label><span>From</span><input type="date" name="from" defaultValue={p.from ?? ""} /></label></Labeled>
+            <Labeled as="div"><label><span>To</span><input type="date" name="to" defaultValue={p.to ?? ""} /></label></Labeled>
+            <Button type="submit">Show</Button>{" "}<Link href="/hotel/history">Clear</Link>
+          </Card>
           {result.entries.length === 0 ? <Empty>No changes match.</Empty> : (
-            <ul className="list" aria-label="Changes">
+            <List aria-label="Changes">
               {result.entries.map((e) => {
                 const detail = changes(e.before, e.after);
                 return (
@@ -57,7 +58,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                   </li>
                 );
               })}
-            </ul>
+            </List>
           )}
           {result.next && <p><Link href={`/hotel/history?${new URLSearchParams({ ...Object.fromEntries(keep), before: result.next })}`}>Older changes</Link></p>}
         </>

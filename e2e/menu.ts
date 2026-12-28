@@ -5,7 +5,7 @@ import { expect, type Page } from "@playwright/test";
  * until it is opened. On a larger screen the menu is always open and this does nothing. It stays open until the page changes.
  */
 export async function openMenu(page: Page): Promise<void> {
-  const toggle = page.getByRole("button", { name: "More", exact: true });
+  const toggle = page.getByTestId("more-menu"); // by test id, because role queries skip it while it is hidden on a wide screen
   await toggle.waitFor({ state: "attached" });
   if (!(await toggle.isVisible())) return;
   // The button is on the page before the page has loaded its script, so click again until it takes effect.

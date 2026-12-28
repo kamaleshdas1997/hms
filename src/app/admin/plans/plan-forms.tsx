@@ -6,15 +6,25 @@ import { Field, FormError, SubmitButton } from "@/components/form";
 import { PLAN_FEATURES, type PlanRecord } from "@/shared/plans";
 import { rupees } from "@/shared/money";
 import type { InvoiceView, SubscriptionChangeView, SubscriptionView } from "@/server/plans";
+import { Card, Labeled, List, Switch } from "@/components/ui";
 
 interface HotelRow { id: string; name: string; subscription: SubscriptionView | null; history: SubscriptionChangeView[] }
 
-function Act({ children, label, className }: { children: React.ReactNode; label: string; className?: string }) {
+function Act({ children, label, card = false }: { children: React.ReactNode; label: string; card?: boolean }) {
   const [state, action] = useActionState(plansAction, {});
-  return (
-    <form action={action} aria-label={label} className={className}>
+  const body = (
+    <>
       <FormError message={state.error} />
       {children}
+    </>
+  );
+  return card ? (
+    <Card as="form" action={action} aria-label={label}>
+      {body}
+    </Card>
+  ) : (
+    <form action={action} aria-label={label}>
+      {body}
     </form>
   );
 }
@@ -28,7 +38,7 @@ export function PlanForms({ plans, hotels, invoices }: { plans: PlanRecord[]; ho
       <h2>Plans</h2>
       <p>Leave a limit empty for no limit, and the price empty for a price agreed with each hotel.</p>
       {plans.map((p) => (
-        <Act key={p.code} label={`Plan ${p.name}`} className="card">
+        <Act key={p.code} label={`Plan ${p.name}`} card>
           <h3>{p.name}</h3>
           <input type="hidden" name="do" value="plan" />
           <input type="hidden" name="code" value={p.code} />
@@ -40,14 +50,14 @@ export function PlanForms({ plans, hotels, invoices }: { plans: PlanRecord[]; ho
           <Field label={`Months of report history (${p.code})`} name="reportMonths" type="number" min="1" defaultValue={p.reportMonths ?? ""} required={false} />
           <Field label={`Days of grace after the plan ends (${p.code})`} name="graceDays" type="number" min="0" max="90" defaultValue={p.graceDays} />
           {PLAN_FEATURES.map((f) => (
-            <label key={f.code} className="switch"><span>{f.label} ({p.code})</span><input type="checkbox" name="features" value={f.code} defaultChecked={p.features.includes(f.code)} /></label>
+            <Switch key={f.code}><span>{f.label} ({p.code})</span><input type="checkbox" name="features" value={f.code} defaultChecked={p.features.includes(f.code)} /></Switch>
           ))}
-          <SubmitButton className="secondary">Save {p.name}</SubmitButton>
+          <SubmitButton variant="secondary">Save {p.name}</SubmitButton>
         </Act>
       ))}
 
       <h2>Hotels</h2>
-      <ul className="list">
+      <List>
         {hotels.map((h) => (
           <li key={h.id}>
             <div>
@@ -70,11 +80,11 @@ export function PlanForms({ plans, hotels, invoices }: { plans: PlanRecord[]; ho
             <Act label={`Change plan of ${h.name}`}>
               <input type="hidden" name="do" value="hotel-plan" />
               <input type="hidden" name="hotelId" value={h.id} />
-              <div className="field">
+              <Labeled as="div">
                 <label><span>Plan for {h.name}</span>
                   <select name="planCode" defaultValue={h.subscription?.terms.planCode}>{plans.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}</select>
                 </label>
-              </div>
+              </Labeled>
               <Field label={`Starts on (${h.name})`} name="startsOn" type="date" />
               <Field label={`Ends on, if it ends (${h.name})`} name="endsOn" type="date" required={false} />
               <details>
@@ -85,25 +95,25 @@ export function PlanForms({ plans, hotels, invoices }: { plans: PlanRecord[]; ho
                 <Field label={`Agreed months of reports (${h.name})`} name="reportMonths" type="number" min="1" required={false} defaultValue={h.subscription?.overrides.reportMonths ?? ""} />
               </details>
               <Field label={`Note (${h.name})`} name="note" maxLength={300} required={false} />
-              <SubmitButton className="secondary">Change plan of {h.name}</SubmitButton>
+              <SubmitButton variant="secondary">Change plan of {h.name}</SubmitButton>
             </Act>
           </li>
         ))}
-      </ul>
+      </List>
 
       <h2>Invoices</h2>
       <p>No payment gateway yet: mark an invoice paid by hand when the money arrives.</p>
-      <Act label="Make an invoice" className="card">
+      <Act label="Make an invoice" card>
         <input type="hidden" name="do" value="invoice-new" />
-        <div className="field">
+        <Labeled as="div">
           <label><span>Hotel</span><select name="hotelId">{hotels.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</select></label>
-        </div>
+        </Labeled>
         <Field label="Period starts" name="periodStart" type="date" />
         <Field label="Period ends" name="periodEnd" type="date" />
         <Field label="Amount, ₹ (empty for the hotel's monthly price)" name="amount" inputMode="decimal" required={false} />
         <SubmitButton>Make invoice</SubmitButton>
       </Act>
-      <ul className="list" aria-label="Invoices">
+      <List aria-label="Invoices">
         {invoices.map((i) => (
           <li key={i.id}>
             <div>
@@ -117,18 +127,18 @@ export function PlanForms({ plans, hotels, invoices }: { plans: PlanRecord[]; ho
                   <input type="hidden" name="id" value={i.id} />
                   <Field label={`Paid on (${i.periodStart})`} name="paidOn" type="date" />
                   <Field label={`How it was paid (${i.periodStart})`} name="note" maxLength={200} required={false} />
-                  <SubmitButton className="secondary">Mark paid</SubmitButton>
+                  <SubmitButton variant="secondary">Mark paid</SubmitButton>
                 </Act>
                 <Act label={`Cancel invoice of ${i.hotelName} ${i.periodStart}`}>
                   <input type="hidden" name="do" value="invoice-void" />
                   <input type="hidden" name="id" value={i.id} />
-                  <SubmitButton className="secondary">Cancel invoice</SubmitButton>
+                  <SubmitButton variant="secondary">Cancel invoice</SubmitButton>
                 </Act>
               </>
             )}
           </li>
         ))}
-      </ul>
+      </List>
     </>
   );
 }

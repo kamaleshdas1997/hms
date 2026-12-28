@@ -29,7 +29,7 @@ describe("skeleton placeholders", () => {
   });
 
   it("stops moving when the person asks for less motion", () => {
-    const css = readFileSync("src/app/globals.css", "utf8");
+    const css = readFileSync("src/app/desk.css", "utf8");
     expect(css).toMatch(/prefers-reduced-motion: reduce\)\s*\{\s*\.skeleton\s*\{\s*animation: none/);
   });
 

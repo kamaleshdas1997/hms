@@ -5,6 +5,7 @@ import { listDevices } from "@/server/devices";
 import { requireActor } from "@/server/request";
 import { formatDate } from "@/shared/format";
 import { RemoveDeviceForm } from "./device-forms";
+import { List } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Devices" };
 
@@ -25,7 +26,7 @@ export default async function DevicesPage() {
       {devices.length === 0 ? (
         <Empty>No devices yet. A device is added the first time someone logs in on it.</Empty>
       ) : (
-        <ul className="list">
+        <List>
           {devices.map((d) => (
             <li key={d.id}>
               <div>
@@ -39,7 +40,7 @@ export default async function DevicesPage() {
               {isOwner && !d.removedAt && <RemoveDeviceForm deviceId={d.id} name={d.name} />}
             </li>
           ))}
-        </ul>
+        </List>
       )}
     </>
   );

@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@/components/ui";
+
 export function RetryButton() {
-  return <button onClick={() => window.location.reload()}>Try again</button>;
+  return <Button onClick={() => window.location.reload()}>Try again</Button>;
 }

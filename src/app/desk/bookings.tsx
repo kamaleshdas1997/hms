@@ -28,6 +28,7 @@ import { parseRupees, rupees } from "@/shared/money";
 import { dayOf, type Snapshot } from "@/shared/offline";
 import type { HotelProfile } from "@/shared/hotel-profile";
 import type { RoomRecord, RoomTypeRecord } from "@/shared/rooms";
+import { Actions, Button, Card, Labeled, List, Notice, Switch, Tabs, buttonClass } from "@/components/ui";
 
 const formatDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
 const STATUS: Record<string, string> = { booked: "Booked", checked_in: "Checked in", checked_out: "Checked out", cancelled: "Cancelled", no_show: "No-show" };
@@ -65,9 +66,9 @@ export function DeskBookings({ view, go }: { view: string; go: (hash: string) =>
   const today = dayOf(new Date(), data.hotel.timeZone);
   if (view === "new" || view.startsWith("new/") || view.startsWith("edit/")) {
     const existing = view.startsWith("edit/") ? data.bookings.find((b) => b.id === view.slice(5)) : undefined;
-    if (!canEdit) return <p className="notice" role="alert">You do not have permission to create or change bookings.</p>;
+    if (!canEdit) return <Notice role="alert">You do not have permission to create or change bookings.</Notice>;
     // Read-only: a guest already checked in can still be checked out and billed, nothing else can be added or changed.
-    if (data.access?.state === "readonly" && existing?.status !== "checked_in") return <p className="notice" role="alert">{READ_ONLY_MESSAGE}</p>;
+    if (data.access?.state === "readonly" && existing?.status !== "checked_in") return <Notice role="alert">{READ_ONLY_MESSAGE}</Notice>;
     if (view.startsWith("edit/") && !existing) return <p>That booking is not on this device.</p>;
     // From the calendar: new/<room id>/<date> fills in the room and the first night.
     const [, pickedRoom, pickedDay] = view.startsWith("new/") ? view.split("/") : [];
@@ -87,17 +88,17 @@ function BookingList({ data, canEdit, go }: { data: Data; canEdit: boolean; go: 
   return (
     <section aria-label="Bookings">
       <h2>Bookings</h2>
-      {canEdit && <p><button type="button" onClick={() => go("booking/new")}>New booking</button></p>}
-      <div className="field">
+      {canEdit && <p><Button type="button" onClick={() => go("booking/new")}>New booking</Button></p>}
+      <Labeled as="div">
         <label>
           <span>Find by guest name, phone or room number</span>
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
-      </div>
+      </Labeled>
       {found.length === 0 ? (
         <p>{data.bookings.length ? "No booking matches." : "No bookings on this device yet."}</p>
       ) : (
-        <ul className="list">
+        <List>
           {found.map((b) => {
             const roomNumbers = [...new Set(b.nights.map((n) => numbers.get(n.roomId) ?? "?"))].join(", ");
             return (
@@ -107,11 +108,11 @@ function BookingList({ data, canEdit, go }: { data: Data; canEdit: boolean; go: 
                   <span>Room {roomNumbers} · {formatDay(b.checkIn)} to {formatDay(b.checkOut)} · {b.nights.length} {b.nights.length === 1 ? "night" : "nights"}</span>
                   <span>{STATUS[b.status]} · {rupees(totalsOf(b).totalPaise)} · {STATUS_LABEL[balance(totalsOf(b).totalPaise, data.payments.filter((p) => p.bookingId === b.id)).status].split(" (")[0]}{data.waiting.has(b.id) && " · Not confirmed yet"}</span>
                 </div>
-                {canEdit && <button type="button" className="secondary" onClick={() => go(`booking/edit/${b.id}`)}>Open {b.guestName}</button>}
+                {canEdit && <Button variant="secondary" type="button" onClick={() => go(`booking/edit/${b.id}`)}>Open {b.guestName}</Button>}
               </li>
             );
           })}
-        </ul>
+        </List>
       )}
       {data.permissions.includes("guest.view_id") && <FormCExport today={dayOf(new Date(), data.hotel?.timeZone ?? "Asia/Kolkata")} />}
     </section>
@@ -124,13 +125,13 @@ function FormCExport({ today }: { today: string }) {
   const [to, setTo] = useState(today);
   const href = `/api/form-c?from=${from}&to=${to}`;
   return (
-    <section aria-label="Form C" className="card">
+    <Card as="section" aria-label="Form C">
       <h3>Foreign guests: details for Form C</h3>
-      <p className="notice">{FORM_C_NOTICE}</p>
-      <div className="field"><label><span>Stays from</span><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label></div>
-      <div className="field"><label><span>Stays to</span><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label></div>
-      <p><a className="button" href={href} download>Download Form C details (needs internet)</a></p>
-    </section>
+      <Notice>{FORM_C_NOTICE}</Notice>
+      <Labeled as="div"><label><span>Stays from</span><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label></Labeled>
+      <Labeled as="div"><label><span>Stays to</span><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label></Labeled>
+      <p><a className={buttonClass()} href={href} download>Download Form C details (needs internet)</a></p>
+    </Card>
   );
 }
 
@@ -258,9 +259,9 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
     <>
     {existing && <BookingHeader booking={existing} data={data} />}
     <div id="booking-details" />
-    <form onSubmit={save} className="card" aria-label={existing ? "Edit booking" : "New booking"}>
+    <Card as="form" onSubmit={save} aria-label={existing ? "Edit booking" : "New booking"}>
       <h2 className={existing ? "sr-only" : undefined}>{existing ? `Booking of ${existing.guestName}` : "New booking"}</h2>
-      {error && <p className="notice error" role="alert">{error}</p>}
+      {error && <Notice tone="error" role="alert">{error}</Notice>}
       <div className="booking-grid">
         <div className="booking-main">
       <section className="form-section"><h3>Guests</h3>
@@ -271,40 +272,40 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
           <fieldset key={r.key} className="plain guest-row">
             {i > 0 && <legend>Guest {i + 1}</legend>}
             {canGuests && (
-              <div className="field">
+              <Labeled as="div">
                 <label>
                   <span>{i === 0 ? "Find a returning guest" : `Find a returning guest for guest ${i + 1}`}</span>
                   <input type="search" value={asking?.key === r.key ? asking.text : ""} onChange={(e) => setAsking({ key: r.key, text: e.target.value })} placeholder="Name or phone" />
                 </label>
                 {matches.length > 0 && (
-                  <ul className="list" aria-label="Returning guests">
+                  <List aria-label="Returning guests">
                     {matches.map((g) => (
                       <li key={g.id}>
                         <div><strong>{g.name}</strong><span>{g.phone}</span></div>
-                        <button type="button" className="secondary" onClick={() => { change(r.key, { guestId: g.id, name: g.name, phone: g.phone, address: g.address, ...foreignOf(g) }); setAsking(null); }}>
+                        <Button variant="secondary" type="button" onClick={() => { change(r.key, { guestId: g.id, name: g.name, phone: g.phone, address: g.address, ...foreignOf(g) }); setAsking(null); }}>
                           Use {g.name}
-                        </button>
+                        </Button>
                       </li>
                     ))}
-                  </ul>
+                  </List>
                 )}
-              </div>
+              </Labeled>
             )}
-            <div className="field"><label><span>{label("Guest name")}</span><input value={r.name} onChange={(e) => change(r.key, { name: e.target.value })} maxLength={120} /></label></div>
-            <div className="field"><label><span>{label("Phone")}</span><input value={r.phone} onChange={(e) => change(r.key, { phone: e.target.value })} inputMode="tel" maxLength={30} /></label></div>
-            <div className="field"><label><span>{label("Address")}</span><input value={r.address} onChange={(e) => change(r.key, { address: e.target.value })} maxLength={300} /></label></div>
-            <div className="field"><label><span>{label("Nationality")}</span><input value={r.nationality ?? "Indian"} onChange={(e) => change(r.key, { nationality: e.target.value })} maxLength={60} /></label></div>
+            <Labeled as="div"><label><span>{label("Guest name")}</span><input value={r.name} onChange={(e) => change(r.key, { name: e.target.value })} maxLength={120} /></label></Labeled>
+            <Labeled as="div"><label><span>{label("Phone")}</span><input value={r.phone} onChange={(e) => change(r.key, { phone: e.target.value })} inputMode="tel" maxLength={30} /></label></Labeled>
+            <Labeled as="div"><label><span>{label("Address")}</span><input value={r.address} onChange={(e) => change(r.key, { address: e.target.value })} maxLength={300} /></label></Labeled>
+            <Labeled as="div"><label><span>{label("Nationality")}</span><input value={r.nationality ?? "Indian"} onChange={(e) => change(r.key, { nationality: e.target.value })} maxLength={60} /></label></Labeled>
             {isForeign(r.nationality) && (
               <fieldset className="plain" aria-label={`${label("Form C details")}`}>
                 <legend>Passport and visa details, for Form C</legend>
-                <p className="notice">{FORM_C_NOTICE}</p>
+                <Notice>{FORM_C_NOTICE}</Notice>
                 {FOREIGN_FIELDS.map((f) => (
-                  <div className="field" key={f.key}>
+                  <Labeled as="div" key={f.key}>
                     <label>
                       <span>{label(f.label)}{f.required ? " (required)" : ""}</span>
                       <input type={f.kind === "date" ? "date" : "text"} value={r[f.key] ?? ""} maxLength={f.max} onChange={(e) => change(r.key, { [f.key]: e.target.value })} />
                     </label>
-                  </div>
+                  </Labeled>
                 ))}
               </fieldset>
             )}
@@ -312,16 +313,16 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
               const saved = (r.guestId ? data.guests.find((g) => g.id === r.guestId)?.idPhotos : 0) ?? 0;
               const count = saved + (r.photo ? 1 : 0);
               return (
-                <div className="field">
+                <Labeled as="div">
                   <p>ID photos saved: {count} of {MAX_PHOTOS_PER_GUEST}. Photos are never shown in lists.</p>
-                  {(r.guestId ? data.guests.find((g) => g.id === r.guestId)?.idPhotosErased : 0) ? <p className="notice">ID photos of this guest were deleted after the retention period.</p> : null}
+                  {(r.guestId ? data.guests.find((g) => g.id === r.guestId)?.idPhotosErased : 0) ? <Notice>ID photos of this guest were deleted after the retention period.</Notice> : null}
                   {count < MAX_PHOTOS_PER_GUEST && (
                     <>
-                      <p className="notice">{CONSENT_NOTICE}</p>
-                      <label className="switch">
+                      <Notice>{CONSENT_NOTICE}</Notice>
+                      <Switch>
                         <span>{label("The guest agrees")} to the ID photo being kept</span>
                         <input type="checkbox" checked={r.consent ?? false} onChange={(e) => change(r.key, { consent: e.target.checked })} />
-                      </label>
+                      </Switch>
                       <label>
                         <span>{i === 0 ? "ID photo" : `Guest ${i + 1} ID photo`} (take with the camera or choose a file)</span>
                         <input
@@ -336,34 +337,34 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
                       </label>
                     </>
                   )}
-                </div>
+                </Labeled>
               );
             })()}
             {canGuests && rows.length > 1 && (
               <>
-                <label className="switch">
+                <Switch>
                   <span>Main guest (on the bill)</span>
                   <input type="radio" name="main-guest" aria-label={`Main guest: guest ${i + 1}`} checked={r.key === mainRow.key} onChange={() => setMainKey(r.key)} />
-                </label>
-                <button type="button" className="secondary" onClick={() => { setRows(rows.filter((o) => o.key !== r.key)); if (r.key === mainKey) setMainKey(rows.find((o) => o.key !== r.key)!.key); }}>
+                </Switch>
+                <Button variant="secondary" type="button" onClick={() => { setRows(rows.filter((o) => o.key !== r.key)); if (r.key === mainKey) setMainKey(rows.find((o) => o.key !== r.key)!.key); }}>
                   Remove guest {i + 1}
-                </button>
+                </Button>
               </>
             )}
           </fieldset>
         );
       })}
       {canGuests && rows.length < 20 && (
-        <p><button type="button" className="secondary" onClick={() => setRows([...rows, { key: newId(), name: "", phone: "", address: "", nationality: "Indian" }])}>Add another guest</button></p>
+        <p><Button variant="secondary" type="button" onClick={() => setRows([...rows, { key: newId(), name: "", phone: "", address: "", nationality: "Indian" }])}>Add another guest</Button></p>
       )}
       </section>
       <section className="form-section"><h3>Stay</h3>
-      <div className="field"><label><span>Check-in date</span><input type="date" value={checkIn} onChange={(e) => setCheckIn(e.target.value)} /></label></div>
-      <div className="field"><label><span>Checkout date</span><input type="date" value={checkOut} min={addDays(checkIn || today, 1)} onChange={(e) => setCheckOut(e.target.value)} /></label></div>
+      <Labeled as="div"><label><span>Check-in date</span><input type="date" value={checkIn} onChange={(e) => setCheckIn(e.target.value)} /></label></Labeled>
+      <Labeled as="div"><label><span>Checkout date</span><input type="date" value={checkOut} min={addDays(checkIn || today, 1)} onChange={(e) => setCheckOut(e.target.value)} /></label></Labeled>
       {moved ? (
         <p>This stay moves between rooms. Its rooms stay as they are; the dates and details can change.</p>
       ) : (
-        <div className="field">
+        <Labeled as="div">
           <label>
             <span>Room type</span>
             <select value={typeId} onChange={(e) => { setTypeId(e.target.value); setRoomId(""); setPrice(""); }}>
@@ -384,36 +385,36 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
               {suggestions.map((s) => (
                 <li key={`${s.kind}-${s.typeId}`}>
                   {s.kind === "other-type" ? `A ${s.typeName} room is free for all ${s.nights} nights. ` : `A ${s.typeName} room is free for ${s.nights} ${s.nights === 1 ? "night" : "nights"}, until ${s.checkOut}. `}
-                  <button type="button" className="secondary" onClick={() => { if (s.kind === "other-type") setTypeId(s.typeId); else setCheckOut(s.checkOut); setRoomId(""); }}>
+                  <Button variant="secondary" type="button" onClick={() => { if (s.kind === "other-type") setTypeId(s.typeId); else setCheckOut(s.checkOut); setRoomId(""); }}>
                     {s.kind === "other-type" ? `Show ${s.typeName} rooms` : `Use ${s.checkOut} as checkout`}
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>
           )}
-        </div>
+        </Labeled>
       )}
       </section>
       <section className="form-section"><h3>Price and payment</h3>
       {room && !moved && (
-        <div className="field">
+        <Labeled as="div">
           <label>
             <span>Price per night (₹) {profile.pricesIncludeGst ? "including GST" : "before GST"}</span>
             <input value={price} inputMode="decimal" placeholder={String(room.pricePaise / 100)} onChange={(e) => setPrice(e.target.value)} />
           </label>
           <small>Listed price: {rupees(room.pricePaise)} per night. Leave empty to charge the listed price.</small>
-        </div>
+        </Labeled>
       )}
       {!existing && (data.permissions.includes("payment.record")) && (
         <>
-          <div className="field"><label><span>Paid now (₹), leave empty for none</span><input value={paidNow} inputMode="decimal" onChange={(e) => setPaidNow(e.target.value)} /></label></div>
-          <div className="field">
+          <Labeled as="div"><label><span>Paid now (₹), leave empty for none</span><input value={paidNow} inputMode="decimal" onChange={(e) => setPaidNow(e.target.value)} /></label></Labeled>
+          <Labeled as="div">
             <label><span>Paid now by</span>
               <select value={paidBy} onChange={(e) => setPaidBy(e.target.value as Method)}>{METHODS.map((m) => <option key={m} value={m}>{METHOD_LABEL[m]}</option>)}</select>
             </label>
-          </div>
+          </Labeled>
           {paidNowPaise !== null && totals && paidNowPaise > totals.totalPaise && (
-            <label className="switch"><span>This is more than the total. Record the extra as an advance</span><input type="checkbox" checked={advanceOk} onChange={(e) => setAdvanceOk(e.target.checked)} /></label>
+            <Switch><span>This is more than the total. Record the extra as an advance</span><input type="checkbox" checked={advanceOk} onChange={(e) => setAdvanceOk(e.target.checked)} /></Switch>
           )}
         </>
       )}
@@ -430,13 +431,13 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
         </table>
       )}
       {existing && data.waiting.has(existing.id) && <p>This booking is not confirmed yet. It is waiting to reach the server.</p>}
-        <div className="actions">
-      <button type="submit" disabled={saving}>{existing ? "Save changes" : "Save booking"}</button>
-      <button type="button" className="secondary" onClick={done}>Cancel</button>
-        </div>
+        <Actions>
+      <Button type="submit" disabled={saving}>{existing ? "Save changes" : "Save booking"}</Button>
+      <Button variant="secondary" type="button" onClick={done}>Cancel</Button>
+        </Actions>
         </aside>
       </div>
-    </form>
+    </Card>
     {existing && <div id="booking-stay"><StayChanges booking={existing} data={data} /><CancelPanel booking={existing} data={data} today={today} /></div>}
     {existing && <div id="booking-bill"><BillPanel booking={existing} data={data} /></div>}
     <div id="booking-payments" />
@@ -474,7 +475,7 @@ function BookingHeader({ booking, data }: { booking: BookingRecord; data: Data }
   const bal = balance(total, data.payments.filter((p) => p.bookingId === booking.id));
   const tone = booking.status === "checked_in" ? "checked-in" : booking.status === "cancelled" || booking.status === "no_show" ? "warning" : "";
   return (
-    <section className="card booking-head" aria-label="Booking summary">
+    <Card as="section" className="booking-head" aria-label="Booking summary">
       <div>
         <p className="booking-name"><strong>{booking.guestName}</strong> <span className={`chip ${tone}`}>{STATUS[booking.status]}</span></p>
         <p>Room {roomNumbers} · {formatDay(booking.checkIn)} to {formatDay(booking.checkOut)} ({booking.nights.length} {booking.nights.length === 1 ? "night" : "nights"})</p>
@@ -483,12 +484,12 @@ function BookingHeader({ booking, data }: { booking: BookingRecord; data: Data }
         <div><dt>Booking total</dt><dd>{rupees(total)}</dd></div>
         <div><dt>{bal.duePaise < 0 ? "Paid in advance" : "Balance due"}</dt><dd>{rupees(Math.abs(bal.duePaise))}</dd></div>
       </dl>
-      <nav aria-label="Booking sections" className="tabs booking-tabs">
+      <Tabs className="booking-tabs" aria-label="Booking sections">
         {SECTIONS.map(([id, label]) => (
-          <button key={id} type="button" className="secondary" aria-current={here === id ? "true" : undefined} onClick={() => { setHere(id); document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>{label}</button>
+          <Button variant="secondary" key={id} type="button" aria-current={here === id ? "true" : undefined} onClick={() => { setHere(id); document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>{label}</Button>
         ))}
-      </nav>
-    </section>
+      </Tabs>
+    </Card>
   );
 }
 

@@ -4,13 +4,14 @@ import { useActionState } from "react";
 import { setRetentionAction } from "@/app/actions";
 import { Field, FormError, SubmitButton } from "@/components/form";
 import { RETENTION_OFF_WARNING } from "@/shared/retention";
+import { Card, Notice } from "@/components/ui";
 
 export function RetentionSetting({ days }: { days: number | null }) {
   const [state, action] = useActionState(setRetentionAction, {});
   return (
-    <section className="card" aria-label="ID photo retention">
+    <Card as="section" aria-label="ID photo retention">
       <h2>ID photo retention</h2>
-      {days === null && <p className="notice" role="alert">{RETENTION_OFF_WARNING}</p>}
+      {days === null && <Notice role="alert">{RETENTION_OFF_WARNING}</Notice>}
       <form action={action}>
         <FormError message={state.error} />
         <Field
@@ -25,6 +26,6 @@ export function RetentionSetting({ days }: { days: number | null }) {
         <SubmitButton>Save retention period</SubmitButton>
         {state.done && <span role="status"> Saved.</span>}
       </form>
-    </section>
+    </Card>
   );
 }

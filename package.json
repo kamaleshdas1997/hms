@@ -46,6 +46,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
+    "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.4",
@@ -53,8 +54,10 @@
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.3",
     "fake-indexeddb": "^6.2.9",
+    "postcss": "^8.5.35",
     "prisma": "^7.10.1",
     "supabase": "^3.8.0",
+    "tailwindcss": "^4.3.5",
     "typescript": "~6.0",
     "vitest": "^5.1.2"
   },

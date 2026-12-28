@@ -5,6 +5,7 @@ import { listHeld } from "@/server/review";
 import { requireActor } from "@/server/request";
 import { formatDate } from "@/shared/format";
 import { ReviewForm } from "./review-form";
+import { List } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Held changes" };
 
@@ -25,7 +26,7 @@ export default async function HeldChangesPage() {
       {held.length === 0 ? (
         <Empty>Nothing is waiting for your review.</Empty>
       ) : (
-        <ul className="list">
+        <List>
           {held.map((h) => (
             <li key={h.id}>
               <div>
@@ -39,7 +40,7 @@ export default async function HeldChangesPage() {
               <ReviewForm changeId={h.id} />
             </li>
           ))}
-        </ul>
+        </List>
       )}
     </>
   );

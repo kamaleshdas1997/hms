@@ -3,13 +3,14 @@
 import { selectHotelAction } from "@/app/actions";
 import { listUsers, unlocked } from "@/local/vault";
 import { SubmitButton } from "./form";
+import { Select } from "./ui";
 
 /** Moving to another hotel is held back while this device still has changes to send for this one. */
 export function HotelSwitcher({ hotels, current }: { hotels: { id: string; name: string }[]; current?: string }) {
   return (
     <form
       action={selectHotelAction}
-      className="switcher"
+      className="flex items-center gap-2"
       onSubmit={async (event) => {
         const form = event.currentTarget;
         if (form.dataset.checked === "yes") return;
@@ -25,14 +26,14 @@ export function HotelSwitcher({ hotels, current }: { hotels: { id: string; name:
         form.requestSubmit();
       }}
     >
-      <select name="hotelId" aria-label="Switch hotel" defaultValue={current} key={current}>
+      <Select name="hotelId" aria-label="Switch hotel" defaultValue={current} key={current} className="min-w-0 flex-1">
         {hotels.map((h) => (
           <option key={h.id} value={h.id}>
             {h.name}
           </option>
         ))}
-      </select>
-      <SubmitButton className="secondary">Switch</SubmitButton>
+      </Select>
+      <SubmitButton variant="secondary">Switch</SubmitButton>
     </form>
   );
 }

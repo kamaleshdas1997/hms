@@ -5,16 +5,17 @@ import { saveProfileAction } from "@/app/actions";
 import { Field, FormError, SubmitButton } from "@/components/form";
 import type { StoredProfile } from "@/server/hotel-profile";
 import { STATES } from "@/shared/hotel-profile";
+import { Card, Labeled, Notice, Switch } from "@/components/ui";
 
 export function ProfileForm({ profile }: { profile: StoredProfile }) {
   const [state, action] = useActionState(saveProfileAction, {});
   const [registered, setRegistered] = useState(profile.gstRegistered);
   return (
-    <form action={action} className="card" aria-label="Hotel details">
+    <Card as="form" action={action} aria-label="Hotel details">
       <FormError message={state.error} />
       <Field label="Hotel name" name="name" defaultValue={profile.name} maxLength={120} />
       <Field label="Address" name="address" defaultValue={profile.address ?? ""} required={false} maxLength={300} />
-      <div className="field">
+      <Labeled as="div">
         <label>
           <span>State</span>
           <select name="state" defaultValue={profile.state ?? ""}>
@@ -24,16 +25,16 @@ export function ProfileForm({ profile }: { profile: StoredProfile }) {
             ))}
           </select>
         </label>
-      </div>
-      <label className="switch">
+      </Labeled>
+      <Switch>
         <span>The hotel is registered for GST</span>
         <input type="checkbox" role="switch" name="gstRegistered" checked={registered} onChange={(e) => setRegistered(e.target.checked)} />
-      </label>
+      </Switch>
       <Field
         label="GSTIN" name="gstin" defaultValue={profile.gstin ?? ""} required={registered} maxLength={15}
         hint={registered ? "Required: 15 letters and numbers, like 29ABCDE1234F1Z5." : "Not needed while the hotel is not GST registered. Bills will have no GST."}
       />
-      <div className="field">
+      <Labeled as="div">
         <label>
           <span>Room prices</span>
           <select name="pricesIncludeGst" defaultValue={profile.pricesIncludeGst ? "yes" : "no"}>
@@ -41,7 +42,7 @@ export function ProfileForm({ profile }: { profile: StoredProfile }) {
             <option value="yes">Already include GST</option>
           </select>
         </label>
-      </div>
+      </Labeled>
       <Field label="Website" name="website" type="url" defaultValue={profile.website ?? ""} required={false} />
       <Field label="Hotel email" name="contactEmail" type="email" defaultValue={profile.contactEmail ?? ""} required={false} />
       <Field label="Currency" name="currency" defaultValue={profile.currency} maxLength={3} />
@@ -49,7 +50,7 @@ export function ProfileForm({ profile }: { profile: StoredProfile }) {
       <Field label="Check-in time" name="checkInTime" type="time" defaultValue={profile.checkInTime} />
       <Field label="Checkout time" name="checkOutTime" type="time" defaultValue={profile.checkOutTime} />
       <SubmitButton>Save details</SubmitButton>
-      {state.done && <p className="notice" role="status">Saved.</p>}
-    </form>
+      {state.done && <Notice role="status">Saved.</Notice>}
+    </Card>
   );
 }

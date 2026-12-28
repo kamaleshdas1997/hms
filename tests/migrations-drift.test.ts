@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync } from "./exec";
 import { expect, it } from "vitest";
 
 // The test database is built from the migrations alone. If it differs from schema.prisma, someone changed one without the other.

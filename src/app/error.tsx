@@ -1,11 +1,13 @@
 "use client";
 
+import { AuthPage, Button } from "@/components/ui";
+
 export default function ErrorPage({ reset }: { reset: () => void }) {
   return (
-    <main className="narrow">
+    <AuthPage>
       <h1>Something went wrong</h1>
       <p>Your last action may not have been saved. Check, then try again.</p>
-      <button onClick={reset}>Try again</button>
-    </main>
+      <Button onClick={reset}>Try again</Button>
+    </AuthPage>
   );
 }

@@ -7,6 +7,7 @@ import { localDb } from "@/local/vault";
 import { totalsOf, type BookingRecord } from "@/shared/bookings";
 import { parseRupees, rupees } from "@/shared/money";
 import { balance, canReverse, METHODS, METHOD_LABEL, STATUS_LABEL, type Method, type PaymentData, type PaymentRecord } from "@/shared/payments";
+import { Button, Card, Labeled, List, Notice, Switch } from "@/components/ui";
 
 const KIND: Record<PaymentData["kind"], string> = { payment: "Payment", refund: "Refund", reversal: "Reversal" };
 const formatDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -49,7 +50,7 @@ export function PaymentsPanel({ booking, payments, canRecord, canRefund, today }
   }
 
   return (
-    <section className="card" aria-label="Payments">
+    <Card as="section" aria-label="Payments">
       <h3>Payments</h3>
       <table aria-label="Balance">
         <tbody>
@@ -60,7 +61,7 @@ export function PaymentsPanel({ booking, payments, canRecord, canRefund, today }
         </tbody>
       </table>
       {entries.length > 0 && (
-        <ul className="list" aria-label="Payment entries">
+        <List aria-label="Payment entries">
           {entries.map((p) => {
             const undone = entries.some((x) => x.reversesId === p.id);
             return (
@@ -70,36 +71,36 @@ export function PaymentsPanel({ booking, payments, canRecord, canRefund, today }
                   <span>{formatDay(p.paidOn)} · {METHOD_LABEL[p.method]}{p.note && ` · ${p.note}`}{p.reason && ` · ${p.reason}`} · by {p.recordedByName || "someone"}</span>
                 </div>
                 {(p.kind === "refund" ? canRefund : canRecord) && canReverse(p, entries) && (
-                  <button type="button" className="secondary" onClick={() => void write({ kind: "reversal", amountPaise: p.amountPaise, method: p.method, paidOn: today, note: "Reverses an entry", reason: "", reversesId: p.id })}>
+                  <Button variant="secondary" type="button" onClick={() => void write({ kind: "reversal", amountPaise: p.amountPaise, method: p.method, paidOn: today, note: "Reverses an entry", reason: "", reversesId: p.id })}>
                     Reverse {KIND[p.kind].toLowerCase()} of {rupees(p.amountPaise)}
-                  </button>
+                  </Button>
                 )}
               </li>
             );
           })}
-        </ul>
+        </List>
       )}
-      {message && <p className="notice" role="status">{message}</p>}
+      {message && <Notice role="status">{message}</Notice>}
       {canRecord && (
         <form onSubmit={addPayment} aria-label="Record a payment">
-          <div className="field"><label><span>Payment amount (₹)</span><input value={amount} inputMode="decimal" onChange={(e) => setAmount(e.target.value)} /></label></div>
-          <div className="field">
+          <Labeled as="div"><label><span>Payment amount (₹)</span><input value={amount} inputMode="decimal" onChange={(e) => setAmount(e.target.value)} /></label></Labeled>
+          <Labeled as="div">
             <label><span>Paid by</span>
               <select value={method} onChange={(e) => setMethod(e.target.value as Method)}>{METHODS.map((m) => <option key={m} value={m}>{METHOD_LABEL[m]}</option>)}</select>
             </label>
-          </div>
-          <div className="field"><label><span>Note</span><input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} /></label></div>
-          <label className="switch"><span>Record any extra as an advance</span><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} /></label>
-          <button type="submit">Record payment</button>
+          </Labeled>
+          <Labeled as="div"><label><span>Note</span><input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} /></label></Labeled>
+          <Switch><span>Record any extra as an advance</span><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} /></Switch>
+          <Button type="submit">Record payment</Button>
         </form>
       )}
       {canRefund && (
         <form onSubmit={addRefund} aria-label="Record a refund">
-          <div className="field"><label><span>Refund amount (₹)</span><input value={refundAmount} inputMode="decimal" onChange={(e) => setRefundAmount(e.target.value)} /></label></div>
-          <div className="field"><label><span>Reason for the refund</span><input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} /></label></div>
-          <button type="submit" className="secondary">Record refund</button>
+          <Labeled as="div"><label><span>Refund amount (₹)</span><input value={refundAmount} inputMode="decimal" onChange={(e) => setRefundAmount(e.target.value)} /></label></Labeled>
+          <Labeled as="div"><label><span>Reason for the refund</span><input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} /></label></Labeled>
+          <Button variant="secondary" type="submit">Record refund</Button>
         </form>
       )}
-    </section>
+    </Card>
   );
 }

@@ -9,6 +9,7 @@ import { repairBlocks, type RoomStatusRecord } from "@/shared/room-status";
 import { dayOf, type Snapshot } from "@/shared/offline";
 import { rupees } from "@/shared/money";
 import type { RoomRecord, RoomTypeRecord } from "@/shared/rooms";
+import { Button } from "@/components/ui";
 
 const SHORT = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
 const WEEKDAY = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", timeZone: "UTC" });
@@ -52,9 +53,9 @@ export function DeskCalendar({ go }: { go: (hash: string) => void }) {
         </div>
       </div>
       <div className="cal-controls">
-        <button type="button" className="secondary" onClick={() => setOffset(offset - days)}>Earlier</button>
-        <button type="button" className="secondary" onClick={() => setOffset(0)}>Today</button>
-        <button type="button" className="secondary" onClick={() => setOffset(offset + days)}>Later</button>
+        <Button variant="secondary" type="button" onClick={() => setOffset(offset - days)}>Earlier</Button>
+        <Button variant="secondary" type="button" onClick={() => setOffset(0)}>Today</Button>
+        <Button variant="secondary" type="button" onClick={() => setOffset(offset + days)}>Later</Button>
         <label>
           <span>Days shown </span>
           <select value={days} onChange={(e) => setDays(Number(e.target.value))}>

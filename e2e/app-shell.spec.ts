@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync } from "../tests/exec";
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -83,7 +83,7 @@ test("opens without the internet, and saves no pages or personal data", async ({
   await page.goto("/admin/hotels");
   await expect(page.getByRole("heading", { name: "You are offline" })).toBeVisible();
   // The style file came from the device too: this is the page colour.
-  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(246, 248, 247)");
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(247, 248, 247)");
   await expect(page.getByText("Super user")).toHaveCount(0); // nothing of the logged-in page
 
   await context.setOffline(false);

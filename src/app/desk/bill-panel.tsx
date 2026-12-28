@@ -12,6 +12,7 @@ import { creditLeft, type CreditNoteSnapshot } from "@/shared/credit-notes";
 import { parseRupees, rupees, USUAL_GST } from "@/shared/money";
 import { balance, STATUS_LABEL } from "@/shared/payments";
 import type { Data } from "./bookings";
+import { Button, Card, Labeled, List, Notice, Switch, TableScroll, buttonClass } from "@/components/ui";
 
 const percent = (bp: number) => `${bp / 100}%`;
 
@@ -44,12 +45,12 @@ function PdfLinks({ snapshot }: { snapshot: BillSnapshot | CreditNoteSnapshot })
     // An issued document never changes, so its number is all that tells one from another.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snapshot.number]);
-  if (failed) return <p className="notice error" role="alert">The PDF could not be made on this device. Open the front desk once with the internet on, then try again.</p>;
+  if (failed) return <Notice tone="error" role="alert">The PDF could not be made on this device. Open the front desk once with the internet on, then try again.</Notice>;
   if (!file || file.number !== snapshot.number) return <p>Preparing the PDF…</p>;
   return (
     <p>
-      <a href={file.url} target="_blank" rel="noopener" className="button">Open {snapshot.number} to print</a>{" "}
-      <a href={file.url} download={`${isCredit ? "credit-note" : "bill"}-${snapshot.number}.pdf`} className="button secondary">Download {snapshot.number} PDF</a>
+      <a href={file.url} target="_blank" rel="noopener" className={buttonClass()}>Open {snapshot.number} to print</a>{" "}
+      <a href={file.url} download={`${isCredit ? "credit-note" : "bill"}-${snapshot.number}.pdf`} className={buttonClass("secondary")}>Download {snapshot.number} PDF</a>
     </p>
   );
 }
@@ -110,7 +111,7 @@ function CreditNotePanel({ bill, data }: { bill: BillRecord; data: Data }) {
     <section aria-label="Credit notes">
       <h4>Credit notes</h4>
       {notes.length > 0 && (
-        <ul className="list">
+        <List>
           {notes.map((n) => (
             <li key={n.id}>
               <div>
@@ -120,21 +121,21 @@ function CreditNotePanel({ bill, data }: { bill: BillRecord; data: Data }) {
               {n.snapshot && <PdfLinks snapshot={n.snapshot} />}
             </li>
           ))}
-        </ul>
+        </List>
       )}
       {left > 0 && canIssue && (
         <form onSubmit={submit} aria-label="Issue a credit note">
-          {!online && <p className="notice warning" role="alert">Credit notes need the internet, because they are numbered in one series for the hotel. Connect and try again.</p>}
-          {message && <p className="notice" role="status">{message}</p>}
+          {!online && <Notice tone="warning" role="alert">Credit notes need the internet, because they are numbered in one series for the hotel. Connect and try again.</Notice>}
+          {message && <Notice role="status">{message}</Notice>}
           <p>Still to credit: {rupees(left)}.</p>
-          <label className="switch"><span>Only part of the bill</span><input type="checkbox" checked={part} onChange={(e) => setPart(e.target.checked)} /></label>
-          {part && <div className="field"><label><span>Amount to credit (₹, with GST)</span><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></label></div>}
-          <div className="field"><label><span>Reason for the credit note</span><input value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} /></label></div>
-          <button type="submit" disabled={busy || !online}>{part ? "Issue credit note" : notes.length ? "Credit the rest of the bill" : "Cancel the whole bill"}</button>
+          <Switch><span>Only part of the bill</span><input type="checkbox" checked={part} onChange={(e) => setPart(e.target.checked)} /></Switch>
+          {part && <Labeled as="div"><label><span>Amount to credit (₹, with GST)</span><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></label></Labeled>}
+          <Labeled as="div"><label><span>Reason for the credit note</span><input value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} /></label></Labeled>
+          <Button type="submit" disabled={busy || !online}>{part ? "Issue credit note" : notes.length ? "Credit the rest of the bill" : "Cancel the whole bill"}</Button>
         </form>
       )}
-      {left > 0 && !canIssue && <p className="notice">You do not have permission to cancel an issued bill.</p>}
-      {message && !(left > 0 && canIssue) && <p className="notice" role="status">{message}</p>}
+      {left > 0 && !canIssue && <Notice>You do not have permission to cancel an issued bill.</Notice>}
+      {message && !(left > 0 && canIssue) && <Notice role="status">{message}</Notice>}
     </section>
   );
 }
@@ -176,16 +177,16 @@ export function BillPanel({ booking, data }: { booking: BookingRecord; data: Dat
 
   if (!bill) {
     return (
-      <section className="card" aria-label="Bill">
+      <Card as="section" aria-label="Bill">
         <h3>Bill</h3>
         {earlier}
         <p>{cancelled.length ? "The earlier bill was cancelled. A corrected bill can now be made." : "No bill has been prepared for this stay yet."}</p>
         {canCreate ? (
-          <button type="button" onClick={() => void save({})}>{cancelled.length ? "Prepare corrected bill" : "Prepare bill"}</button>
+          <Button type="button" onClick={() => void save({})}>{cancelled.length ? "Prepare corrected bill" : "Prepare bill"}</Button>
         ) : (
-          <p className="notice">You do not have permission to create bills.</p>
+          <Notice>You do not have permission to create bills.</Notice>
         )}
-      </section>
+      </Card>
     );
   }
 
@@ -216,7 +217,7 @@ export function BillPanel({ booking, data }: { booking: BookingRecord; data: Dat
   }
 
   return (
-    <section className="card" aria-label="Bill">
+    <Card as="section" aria-label="Bill">
       {earlier}
       <h3>{bill.status === "issued" ? `Bill ${bill.number} (issued)` : "Bill (draft)"}</h3>
       {bill.status === "issued" && (
@@ -224,14 +225,14 @@ export function BillPanel({ booking, data }: { booking: BookingRecord; data: Dat
       )}
       {bill.status === "issued" && bill.snapshot && <PdfLinks snapshot={bill.snapshot} />}
       {bill.gstCheck === "differs" && (
-        <p className="notice warning" role="alert">
+        <Notice tone="warning" role="alert">
           The server worked out the GST for this stay differently{bill.gstDifference ? ` (it expected ${rupees(bill.gstDifference.expected.gstPaise)} GST and ${rupees(bill.gstDifference.expected.totalPaise)} in total; the bill says ${rupees(bill.gstDifference.issued.gstPaise)} and ${rupees(bill.gstDifference.issued.totalPaise)})` : ""}. The bill was not changed. Cancel it with a credit note and issue a corrected bill.
-        </p>
+        </Notice>
       )}
-      {bill.issueNote && <p className="notice warning" role="alert">{bill.issueNote}</p>}
-      {waiting && <p className="notice">Not sent to the server yet.</p>}
-      {message && <p className="notice error" role="alert">{message}</p>}
-      <div className="table-scroll" tabIndex={0}>
+      {bill.issueNote && <Notice tone="warning" role="alert">{bill.issueNote}</Notice>}
+      {waiting && <Notice>Not sent to the server yet.</Notice>}
+      {message && <Notice tone="error" role="alert">{message}</Notice>}
+      <TableScroll tabIndex={0}>
       <table aria-label="Bill lines">
         <thead><tr><th>Item</th><th>Qty</th><th>Before GST</th>{registered && <th>GST</th>}<th>Amount</th></tr></thead>
         <tbody>
@@ -244,7 +245,7 @@ export function BillPanel({ booking, data }: { booking: BookingRecord; data: Dat
           ))}
         </tbody>
       </table>
-      </div>
+      </TableScroll>
       <table aria-label="Bill totals">
         <tbody>
           <tr><th scope="row">{registered ? "Taxable value" : "Amount"}</th><td>{rupees(totals.basePaise)}</td></tr>
@@ -259,52 +260,52 @@ export function BillPanel({ booking, data }: { booking: BookingRecord; data: Dat
 
       {registered && (
         <div>
-          <label className="switch">
+          <Switch>
             <span>Charge GST on this bill</span>
             <input
               type="checkbox" checked={charge} disabled={!editable || (charge && !canRemove)}
               onChange={(e) => (e.target.checked ? void save({ gstApplied: true, gstRemovedReason: "" }) : setUnticking(true))}
             />
-          </label>
-          {charge && !canRemove && <p className="notice">You do not have permission to take GST off a bill.</p>}
+          </Switch>
+          {charge && !canRemove && <Notice>You do not have permission to take GST off a bill.</Notice>}
           {!charge && (
-            <p className="notice warning" role="alert">
+            <Notice tone="warning" role="alert">
               GST was taken off by {bill.gstRemovedByName || "someone"}{bill.gstRemovedAt && ` on ${new Date(bill.gstRemovedAt).toLocaleString("en-IN")}`}. Reason: {bill.gstRemovedReason}.
               {" "}{GST_DUTY_REMINDER}
               {totals.totalPaise !== full && ` The stay would have been ${rupees(full)} with GST.`}
-            </p>
+            </Notice>
           )}
         </div>
       )}
       {unticking && (
         <form onSubmit={untick} aria-label="Take GST off this bill">
-          <p className="notice warning">{GST_DUTY_REMINDER}</p>
-          <div className="field"><label><span>Why is GST being taken off?</span><input value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} /></label></div>
-          <button type="submit">Take GST off</button>{" "}
-          <button type="button" className="secondary" onClick={() => { setUnticking(false); setMessage(""); }}>Keep GST</button>
+          <Notice tone="warning">{GST_DUTY_REMINDER}</Notice>
+          <Labeled as="div"><label><span>Why is GST being taken off?</span><input value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} /></label></Labeled>
+          <Button type="submit">Take GST off</Button>{" "}
+          <Button variant="secondary" type="button" onClick={() => { setUnticking(false); setMessage(""); }}>Keep GST</Button>
         </form>
       )}
       {warnings.map((w) => (
-        <p key={`${w.chargedPaise}-${w.currentRateBp}`} className="notice warning" role="alert">
+        <Notice tone="warning" key={`${w.chargedPaise}-${w.currentRateBp}`} role="alert">
           {w.nights} {w.nights === 1 ? "night is" : "nights are"} charged {rupees(w.chargedPaise)} a night, which is above {rupees(USUAL_GST.thresholdPaise)}. This bill uses {percent(w.currentRateBp)}; the usual rate for such prices is {percent(w.suggestedRateBp)}. Check the GST rate with your accountant.
-        </p>
+        </Notice>
       ))}
       {bill.status === "issued" && <CreditNotePanel bill={bill} data={data} />}
       {editable && !confirming && (
         <p>
-          <button type="button" onClick={() => setConfirming(true)}>Issue bill</button>{" "}
-          <button type="button" className="secondary" onClick={() => void new Store(localDb()).remove("bills", bill.id)}>Throw away this draft</button>
+          <Button type="button" onClick={() => setConfirming(true)}>Issue bill</Button>{" "}
+          <Button variant="secondary" type="button" onClick={() => void new Store(localDb()).remove("bills", bill.id)}>Throw away this draft</Button>
         </p>
       )}
       {editable && confirming && (
         <div role="group" aria-label="Issue this bill">
-          <p className="notice warning">An issued bill is final. It gets the next number of this device and cannot be changed. To correct it later you will need a credit note.</p>
-          {clockWarning && <p className="notice error" role="alert">{clockWarning}</p>}
-          <button type="button" onClick={() => void issue(false)}>Yes, issue this bill</button>{" "}
-          {clockWarning && <button type="button" className="secondary" onClick={() => void issue(true)}>Issue anyway, the clock is right</button>}{" "}
-          <button type="button" className="secondary" onClick={() => { setConfirming(false); setClockWarning(""); }}>Not yet</button>
+          <Notice tone="warning">An issued bill is final. It gets the next number of this device and cannot be changed. To correct it later you will need a credit note.</Notice>
+          {clockWarning && <Notice tone="error" role="alert">{clockWarning}</Notice>}
+          <Button type="button" onClick={() => void issue(false)}>Yes, issue this bill</Button>{" "}
+          {clockWarning && <Button variant="secondary" type="button" onClick={() => void issue(true)}>Issue anyway, the clock is right</Button>}{" "}
+          <Button variant="secondary" type="button" onClick={() => { setConfirming(false); setClockWarning(""); }}>Not yet</Button>
         </div>
       )}
-    </section>
+    </Card>
   );
 }

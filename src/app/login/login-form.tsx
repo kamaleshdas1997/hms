@@ -4,13 +4,14 @@ import Link from "next/link";
 import { useActionState, useState } from "react";
 import { logInAction, mfaLoginAction } from "@/app/actions";
 import { Field, FormError, SubmitButton } from "@/components/form";
+import { Button, Card } from "@/components/ui";
 
 export function LoginForm() {
   const [state, action] = useActionState(logInAction, {});
   const [email, setEmail] = useState("");
   if (state.done === "code_needed") return <CodeStep />;
   return (
-    <form action={action} className="card">
+    <Card as="form" action={action}>
       <FormError message={state.error} />
       <Field
         label="Email"
@@ -25,7 +26,7 @@ export function LoginForm() {
       <p>
         <Link href="/forgot-password">Forgot your password?</Link>
       </p>
-    </form>
+    </Card>
   );
 }
 
@@ -34,7 +35,7 @@ function CodeStep() {
   const [state, action] = useActionState(mfaLoginAction, {});
   const [recovery, setRecovery] = useState(false);
   return (
-    <form action={action} className="card" aria-label="Two-step login">
+    <Card as="form" action={action} aria-label="Two-step login">
       <h2>Enter your code</h2>
       <FormError message={state.error} />
       <input type="hidden" name="kind" value={recovery ? "recovery" : "app"} />
@@ -45,10 +46,10 @@ function CodeStep() {
       )}
       <SubmitButton>Log in</SubmitButton>
       <p>
-        <button type="button" className="secondary" onClick={() => setRecovery(!recovery)}>
+        <Button variant="secondary" type="button" onClick={() => setRecovery(!recovery)}>
           {recovery ? "Use the app's code instead" : "Use a recovery code"}
-        </button>
+        </Button>
       </p>
-    </form>
+    </Card>
   );
 }

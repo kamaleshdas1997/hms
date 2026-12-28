@@ -18,6 +18,7 @@ import { DeskHousekeeping } from "./housekeeping";
 import { DeskReports } from "./reports";
 import { ONLINE_ONLY, type Snapshot } from "@/shared/offline";
 import { CLOCK_WARNING_SECONDS } from "@/shared/sync";
+import { AuthPage, Button, LinkButton, Notice, Tabs } from "@/components/ui";
 
 interface View {
   hotel: Snapshot["hotel"];
@@ -65,38 +66,47 @@ function DeskBody() {
   if (view === undefined) return <SkeletonDesk />;
   if (view === null) {
     return (
-      <main className="narrow">
+      <AuthPage>
         <h1>Front desk</h1>
         <p>This device has no hotel data yet. Log in once with the internet on.</p>
         <Link href="/login">Log in</Link>
-      </main>
+      </AuthPage>
     );
   }
   const warning = storageMessage(storage);
   return (
-    <main>
-      <h1>Front desk: {view.hotel.name}</h1>
-      <p role="status" data-testid="connection">
-        {online ? "Online. Changes are sent to the server." : "Offline. Changes are saved on this device and sent when the internet returns."}
-      </p>
-      {warning && <p className="notice" role="alert">{warning}</p>}
+    <main className="desk-page mx-auto w-full max-w-6xl px-5 pb-16 pt-6 max-md:pb-32 md:px-8 md:pt-8">
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0">
+          <h1 className="m-0">Front desk: {view.hotel.name}</h1>
+          <p
+            role="status"
+            data-testid="connection"
+            className={`mt-2 mb-0 inline-block rounded-full px-3 py-1 text-sm font-medium ${online ? "bg-accent-100 text-accent-900" : "border border-warn-300 bg-warn-50 text-warn-800"}`}
+          >
+            {online ? "Online. Changes are sent to the server." : "Offline. Changes are saved on this device and sent when the internet returns."}
+          </p>
+        </div>
+        <LinkButton href="/hotel" variant="secondary">Back to the hotel pages</LinkButton>
+      </div>
+      {warning && <Notice role="alert">{warning}</Notice>}
       {sync && Math.abs(sync.clockSkewSeconds) > CLOCK_WARNING_SECONDS && (
-        <p className="notice" role="alert">
+        <Notice role="alert">
           This device&apos;s clock is {Math.round(Math.abs(sync.clockSkewSeconds) / 60)} minutes {sync.clockSkewSeconds > 0 ? "behind" : "ahead of"} the server&apos;s.
           The times of changes made here are marked as unreliable. Please correct the date and time.
-        </p>
+        </Notice>
       )}
-      {sync?.error && <p className="notice" role="alert">Sync problem: {sync.error}</p>}
+      {sync?.error && <Notice role="alert">Sync problem: {sync.error}</Notice>}
       <PlanBanner role={view.user.role} />
       <RefusedList />
-      <nav aria-label="Front desk" className="tabs desk-tabs">
-        <button type="button" className="secondary" aria-current={hash === "" ? "page" : undefined} onClick={() => go("")}>Overview</button>{" "}
-        <button type="button" className="secondary" aria-current={hash === "today" ? "page" : undefined} onClick={() => go("today")}>Today</button>{" "}
-        <button type="button" className="secondary" aria-current={hash === "rooms" ? "page" : undefined} onClick={() => go("rooms")}>Room status</button>{" "}
-        <button type="button" className="secondary" aria-current={hash === "calendar" ? "page" : undefined} onClick={() => go("calendar")}>Calendar</button>{" "}
-        <button type="button" className="secondary" aria-current={hash.startsWith("booking") ? "page" : undefined} onClick={() => go("bookings")}>Bookings</button>
-        {view.user.role === "owner" && <>{" "}<button type="button" className="secondary" aria-current={hash === "reports" ? "page" : undefined} onClick={() => go("reports")}>Reports</button></>}
-      </nav>
+      <Tabs className="desk-tabs" aria-label="Front desk">
+        <Button variant="secondary" type="button" aria-current={hash === "" ? "page" : undefined} onClick={() => go("")}>Overview</Button>{" "}
+        <Button variant="secondary" type="button" aria-current={hash === "today" ? "page" : undefined} onClick={() => go("today")}>Today</Button>{" "}
+        <Button variant="secondary" type="button" aria-current={hash === "rooms" ? "page" : undefined} onClick={() => go("rooms")}>Room status</Button>{" "}
+        <Button variant="secondary" type="button" aria-current={hash === "calendar" ? "page" : undefined} onClick={() => go("calendar")}>Calendar</Button>{" "}
+        <Button variant="secondary" type="button" aria-current={hash.startsWith("booking") ? "page" : undefined} onClick={() => go("bookings")}>Bookings</Button>
+        {view.user.role === "owner" && <>{" "}<Button variant="secondary" type="button" aria-current={hash === "reports" ? "page" : undefined} onClick={() => go("reports")}>Reports</Button></>}
+      </Tabs>
       {hash.startsWith("booking") && (
         <DeskBookings view={hash === "bookings" ? "list" : hash.replace(/^booking\//, "")} go={go} />
       )}
@@ -105,7 +115,7 @@ function DeskBody() {
       {hash === "rooms" && <DeskHousekeeping />}
       {hash === "reports" && <DeskReports go={go} />}
       {hash === "" && <>
-      <ul>
+      <ul className="mb-8 grid list-none gap-3 p-0 sm:grid-cols-2 lg:grid-cols-4 [&>li]:rounded-xl [&>li]:border [&>li]:border-line [&>li]:bg-surface [&>li]:p-4 [&>li]:shadow-card">
         <li>{view.rooms} rooms on this device</li>
         <li>{view.bookings} bookings on this device</li>
         <li data-testid="waiting">{sync?.waiting ?? 0} changes waiting to be sent</li>
@@ -114,7 +124,6 @@ function DeskBody() {
       <h2>Needs the internet</h2>
       <p>{ONLINE_ONLY.join(", ")}.</p>
       </>}
-      <p><Link href="/hotel">Back to the hotel pages</Link></p>
     </main>
   );
 }
@@ -132,5 +141,5 @@ export function Desk() {
 function PlanBanner({ role }: { role: string }) {
   const data = useDeskData();
   const note = data?.access ? planNotice(data.access, role === "owner" ? "owner" : "manager") : null;
-  return note ? <p className="notice warning" role="alert">{note}</p> : null;
+  return note ? <Notice tone="warning" role="alert">{note}</Notice> : null;
 }

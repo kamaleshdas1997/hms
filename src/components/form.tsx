@@ -2,6 +2,7 @@
 
 import { useId, type InputHTMLAttributes, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
+import { Button, Notice, inputClass, type ButtonVariant } from "./ui";
 
 export function Field({
   label,
@@ -10,41 +11,55 @@ export function Field({
 }: { label: string; hint?: string } & InputHTMLAttributes<HTMLInputElement>) {
   const hintId = useId();
   return (
-    <div className="field">
-      <label>
-        <span>{label}</span>
-        <input required aria-describedby={hint && hintId} {...input} />
+    <div className="mb-4">
+      <label className="block">
+        <span className="mb-1 block text-sm font-semibold">{label}</span>
+        <input required aria-describedby={hint && hintId} className={inputClass} {...input} />
       </label>
-      {hint && <small id={hintId}>{hint}</small>}
+      {hint && (
+        <small id={hintId} className="mt-1 block text-muted">
+          {hint}
+        </small>
+      )}
     </div>
   );
 }
 
-export function SubmitButton({ children, className }: { children: ReactNode; className?: string }) {
+export function SubmitButton({
+  children,
+  variant,
+  className,
+}: {
+  children: ReactNode;
+  variant?: ButtonVariant;
+  className?: string;
+}) {
   const { pending } = useFormStatus();
   return (
-    <button className={className} disabled={pending}>
+    <Button variant={variant} className={className} disabled={pending}>
       {pending ? "Please wait…" : children}
-    </button>
+    </Button>
   );
 }
 
 export function FormError({ message }: { message?: string }) {
   return message ? (
-    <p className="notice error" role="alert">
+    <Notice tone="error" role="alert">
       {message}
-    </p>
+    </Notice>
   ) : null;
 }
 
 export function TemporaryPassword({ email, password }: { email: string; password: string }) {
   return (
-    <dl className="credentials">
+    <dl className="mb-4 rounded-lg border border-line bg-wash p-4 [&_dd]:m-0 [&_dd]:mb-3 [&_dt]:text-sm [&_dt]:text-muted">
       <dt>Email</dt>
       <dd>{email}</dd>
       <dt>Temporary password</dt>
       <dd>
-        <code data-testid="temporary-password">{password}</code>
+        <code data-testid="temporary-password" className="text-xl font-semibold tracking-wide">
+          {password}
+        </code>
       </dd>
       <dd>
         Copy it now. It is shown only once, and it must be changed at the first login.

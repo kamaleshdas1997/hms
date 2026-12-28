@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import type { RefusedChange } from "./db";
 import { localDb } from "./vault";
 import { chooseOption, keepServerValue, sendMyValue } from "./resolve";
+import { Button } from "@/components/ui";
 
 const show = (value: unknown) => (typeof value === "string" ? value : JSON.stringify(value));
 
@@ -29,12 +30,12 @@ export function RefusedList() {
               {item.conflicts?.map((c) => (
                 <div key={c.field} className="conflict">
                   <span>{c.field}: theirs <b>{show(c.serverValue)}</b>, yours <b>{show(c.yourValue)}</b></span>
-                  <button type="button" className="secondary" onClick={() => void keepServerValue(db, item, c.field)}>
+                  <Button variant="secondary" type="button" onClick={() => void keepServerValue(db, item, c.field)}>
                     Keep theirs
-                  </button>
-                  <button type="button" onClick={() => void sendMyValue(db, item, c.field)}>
+                  </Button>
+                  <Button type="button" onClick={() => void sendMyValue(db, item, c.field)}>
                     Use mine
-                  </button>
+                  </Button>
                 </div>
               ))}
             </li>
@@ -45,9 +46,9 @@ export function RefusedList() {
               </strong>{" "}
               made {new Date(item.madeAt).toLocaleString()}: {item.reason}
               {(item.choices?.length ? item.choices : [{ label: "Dismiss" }]).map((choice) => (
-                <button key={choice.label} type="button" className="secondary" onClick={() => void chooseOption(db, item, choice)}>
+                <Button variant="secondary" key={choice.label} type="button" onClick={() => void chooseOption(db, item, choice)}>
                   {choice.label}
-                </button>
+                </Button>
               ))}
             </li>
           ),

@@ -8,6 +8,7 @@ import { parseRupees, rupees } from "@/shared/money";
 import { repairBlocks } from "@/shared/room-status";
 import type { Data } from "./bookings";
 import { setRoomState } from "./housekeeping";
+import { Button, Card, Labeled, Notice } from "@/components/ui";
 
 /** Extend a stay, or move it to another room from a night on. The server checks the rooms again when it syncs. */
 export function StayChanges({ booking, data }: { booking: BookingRecord; data: Data }) {
@@ -59,36 +60,36 @@ export function StayChanges({ booking, data }: { booking: BookingRecord; data: D
   }
 
   return (
-    <section className="card" aria-label="Extend or change room">
+    <Card as="section" aria-label="Extend or change room">
       <h3>Extend the stay or change the room</h3>
-      {message && <p className="notice" role="status">{message}</p>}
-      <div className="field"><label><span>New checkout date</span><input type="date" value={until} min={addDays(booking.checkOut, 1)} onChange={(e) => setUntil(e.target.value)} /></label></div>
-      <div className="field"><label><span>Price per added night (₹), empty for the room&apos;s current price</span><input value={extraPrice} inputMode="decimal" onChange={(e) => setExtraPrice(e.target.value)} /></label></div>
+      {message && <Notice role="status">{message}</Notice>}
+      <Labeled as="div"><label><span>New checkout date</span><input type="date" value={until} min={addDays(booking.checkOut, 1)} onChange={(e) => setUntil(e.target.value)} /></label></Labeled>
+      <Labeled as="div"><label><span>Price per added night (₹), empty for the room&apos;s current price</span><input value={extraPrice} inputMode="decimal" onChange={(e) => setExtraPrice(e.target.value)} /></label></Labeled>
       {added.length > 0 && !sameRoomFree && (
-        <p className="notice warning" role="alert">Room {number(lastRoom)} is taken on some of the added nights.{stillFree.length ? " These rooms are free:" : " No room is free for all of them."}</p>
+        <Notice tone="warning" role="alert">Room {number(lastRoom)} is taken on some of the added nights.{stillFree.length ? " These rooms are free:" : " No room is free for all of them."}</Notice>
       )}
-      {sameRoomFree && <button type="button" onClick={() => void extend(lastRoom)}>Extend in room {number(lastRoom)}</button>}
+      {sameRoomFree && <Button type="button" onClick={() => void extend(lastRoom)}>Extend in room {number(lastRoom)}</Button>}
       {added.length > 0 && !sameRoomFree && stillFree.map((r) => (
-        <button key={r.id} type="button" className="secondary" onClick={() => void extend(r.id)}>Extend in room {r.number}</button>
+        <Button variant="secondary" key={r.id} type="button" onClick={() => void extend(r.id)}>Extend in room {r.number}</Button>
       ))}
 
       <h4>Change the room</h4>
-      <div className="field">
+      <Labeled as="div">
         <label><span>From night</span>
           <select value={from} onChange={(e) => setFrom(e.target.value)}>{booking.nights.map((n) => <option key={n.date} value={n.date}>{n.date}</option>)}</select>
         </label>
-      </div>
-      <div className="field">
+      </Labeled>
+      <Labeled as="div">
         <label><span>New room (free for the rest of the stay)</span>
           <select value={toRoom} onChange={(e) => setToRoom(e.target.value)}>
             <option value="">Choose a room</option>
             {freeToMove.map((r) => <option key={r.id} value={r.id}>Room {r.number}</option>)}
           </select>
         </label>
-      </div>
-      <div className="field"><label><span>Price per night in the new room (₹), empty for its current price</span><input value={movePrice} inputMode="decimal" onChange={(e) => setMovePrice(e.target.value)} /></label></div>
-      <button type="button" disabled={!toRoom} onClick={() => void change()}>Change room</button>
-    </section>
+      </Labeled>
+      <Labeled as="div"><label><span>Price per night in the new room (₹), empty for its current price</span><input value={movePrice} inputMode="decimal" onChange={(e) => setMovePrice(e.target.value)} /></label></Labeled>
+      <Button type="button" disabled={!toRoom} onClick={() => void change()}>Change room</Button>
+    </Card>
   );
 }
 
@@ -109,13 +110,13 @@ export function CancelPanel({ booking, data, today }: { booking: BookingRecord; 
   }
 
   return (
-    <section className="card" aria-label="Cancel booking">
+    <Card as="section" aria-label="Cancel booking">
       <h3>Cancel the booking</h3>
-      {message && <p className="notice" role="status">{message}</p>}
-      <div className="field"><label><span>Reason</span><input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} /></label></div>
-      <div className="field"><label><span>Keep part of the money as a charge (₹), if any</span><input value={keep} inputMode="decimal" onChange={(e) => setKeep(e.target.value)} /></label></div>
-      <button type="button" onClick={() => void apply("cancelled")}>Cancel booking</button>{" "}
-      {canNoShow && <button type="button" className="secondary" onClick={() => void apply("no_show")}>Mark as no-show</button>}
-    </section>
+      {message && <Notice role="status">{message}</Notice>}
+      <Labeled as="div"><label><span>Reason</span><input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} /></label></Labeled>
+      <Labeled as="div"><label><span>Keep part of the money as a charge (₹), if any</span><input value={keep} inputMode="decimal" onChange={(e) => setKeep(e.target.value)} /></label></Labeled>
+      <Button type="button" onClick={() => void apply("cancelled")}>Cancel booking</Button>{" "}
+      {canNoShow && <Button variant="secondary" type="button" onClick={() => void apply("no_show")}>Mark as no-show</Button>}
+    </Card>
   );
 }
