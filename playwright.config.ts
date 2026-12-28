@@ -7,7 +7,7 @@ export default defineConfig({
   testDir: "e2e",
   globalSetup: "./e2e/global-setup.ts",
   forbidOnly: Boolean(process.env.CI),
-  use: { baseURL: `http://localhost:${PORT}`, trace: "retain-on-failure", actionTimeout: 15_000 },
+  use: { screenshot: "only-on-failure", baseURL: `http://localhost:${PORT}`, trace: "retain-on-failure", actionTimeout: 15_000 },
   projects: [
     { name: "desktop", use: devices["Desktop Chrome"] },
     { name: "phone", use: devices["Pixel 7"] },

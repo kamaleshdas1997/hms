@@ -1,7 +1,9 @@
-// Not committed: takes pictures of the real pages, for looking at the design. Run with: npx playwright test e2e/screens.spec.ts
+// Takes pictures of the real pages, for looking at the design, and checks each page with axe for WCAG 2 A and AA problems.
+// Run with: npx playwright test e2e/screens.spec.ts
 import { execFileSync } from "../tests/exec";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { openMenu } from "./menu";
 import { addRoomType, addRoomsForm } from "./rooms-ui";
@@ -25,8 +27,13 @@ async function logInAndChoosePassword(page: Page, email: string, temporary: stri
 test("pictures of the pages", async ({ page, browser }, info) => {
   test.setTimeout(240_000);
   mkdirSync(DIR, { recursive: true });
+  const problems: string[] = [];
   const shot = async (p: Page, name: string) => {
     await p.waitForTimeout(400);
+    const found = await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    // Nothing makes the page wider than the screen, so nobody has to scroll sideways.
+    if (await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) problems.push(`${info.project.name} ${name}: the page scrolls sideways`);
+    for (const v of found.violations) problems.push(`${info.project.name} ${name}: ${v.id} (${v.nodes.length}) ${v.nodes[0]?.target.join(" ")}`);
     await p.screenshot({ path: `${DIR}/${info.project.name}-${name}.png`, fullPage: true });
   };
   const hotelName = `Sample ${randomUUID().slice(0, 4)}`;
@@ -136,4 +143,5 @@ test("pictures of the pages", async ({ page, browser }, info) => {
   await shot(page, "26-reports");
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: `${DIR}/${info.project.name}-26b-reports-top.png` });
+  expect(problems).toEqual([]);
 });

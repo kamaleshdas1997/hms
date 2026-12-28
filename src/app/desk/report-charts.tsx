@@ -15,7 +15,7 @@ function Bars({ title, rows }: { title: string; rows: { name: string; rupees: nu
       <figcaption className="mb-3 text-sm font-semibold">{title}</figcaption>
       {/* The figures are in the table below, so the chart is only a picture of them. */}
       <ChartContainer config={config} className="h-48 w-full" aria-hidden="true">
-        <BarChart data={rows} margin={{ left: 0, right: 8 }}>
+        <BarChart accessibilityLayer={false} data={rows} margin={{ left: 0, right: 8 }}>
           <CartesianGrid vertical={false} />
           <XAxis dataKey="name" tickLine={false} axisLine={false} />
           <YAxis width={56} tickLine={false} axisLine={false} tickFormatter={(v: number) => (v >= 1000 ? `${v / 1000}k` : String(v))} />

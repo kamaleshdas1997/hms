@@ -28,7 +28,7 @@ import { parseRupees, rupees } from "@/shared/money";
 import { dayOf, type Snapshot } from "@/shared/offline";
 import type { HotelProfile } from "@/shared/hotel-profile";
 import type { RoomRecord, RoomTypeRecord } from "@/shared/rooms";
-import { Actions, Button, Card, Chip, Labeled, List, Notice, PageHeader, Switch, TableScroll, Tabs, buttonClass, type ChipTone } from "@/components/ui";
+import { Actions, Button, Card, Chip, Labeled, List, Notice, PageHeader, Segmented, Switch, TableScroll, Tabs, buttonClass, type ChipTone } from "@/components/ui";
 
 const formatDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
 const STATUS: Record<string, string> = { booked: "Booked", checked_in: "Checked in", checked_out: "Checked out", cancelled: "Cancelled", no_show: "No-show" };
@@ -434,11 +434,7 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
       {!existing && (data.permissions.includes("payment.record")) && (
         <>
           <Labeled as="div"><label><span>Paid now (₹), leave empty for none</span><input value={paidNow} inputMode="decimal" onChange={(e) => setPaidNow(e.target.value)} /></label></Labeled>
-          <Labeled as="div">
-            <label><span>Paid now by</span>
-              <select value={paidBy} onChange={(e) => setPaidBy(e.target.value as Method)}>{METHODS.map((m) => <option key={m} value={m}>{METHOD_LABEL[m]}</option>)}</select>
-            </label>
-          </Labeled>
+          <Segmented label="Paid now by" value={paidBy} onChange={setPaidBy} options={METHODS.map((m) => ({ value: m, label: METHOD_LABEL[m] }))} />
           {paidNowPaise !== null && totals && paidNowPaise > totals.totalPaise && (
             <Switch><span>This is more than the total. Record the extra as an advance</span><input type="checkbox" checked={advanceOk} onChange={(e) => setAdvanceOk(e.target.checked)} /></Switch>
           )}

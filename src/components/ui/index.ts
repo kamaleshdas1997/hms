@@ -13,3 +13,4 @@ export { Tabs } from "./tabs";
 export { StatCard, StatGrid } from "./stat-card";
 export { ConfirmDialog } from "./confirm-dialog";
 export { FormSheet } from "./form-sheet";
+export { Segmented } from "./segmented";

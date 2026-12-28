@@ -104,6 +104,7 @@ test("a booking is made, found and edited on the front desk without the internet
   await money.getByRole("button", { name: "Record payment" }).click();
   await expect(money.getByRole("row", { name: /Status/ })).toContainText("Paid in advance");
   await money.getByRole("button", { name: /Reverse payment of ₹3,000/ }).click();
+  await page.getByRole("button", { name: "Yes, reverse it" }).click();
   await expect(money.getByRole("row", { name: /Status/ })).toContainText("Partly paid");
 
   // Editing: the room is taken on the booked dates by this very booking, so it is still offered; others' are not.

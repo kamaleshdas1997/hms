@@ -103,7 +103,7 @@ export function DeskCalendar({ go }: { go: (hash: string) => void }) {
                     ) : (
                       <td key={s.start} colSpan={s.length} className={`cal-cell ${s.state}`}>
                         {s.bookingId ? (
-                          <button type="button" aria-label={`${s.label}, room ${room.number}, ${STATE_LABEL[s.state]}`} onClick={() => go(`booking/edit/${s.bookingId}`)}>
+                          <button type="button" aria-label={`${s.label} ${STATE_LABEL[s.state]}, room ${room.number}`} onClick={() => go(`booking/edit/${s.bookingId}`)}>
                             {s.label}<small> {STATE_LABEL[s.state]}</small>
                           </button>
                         ) : (

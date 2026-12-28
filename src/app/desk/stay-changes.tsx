@@ -35,6 +35,10 @@ export function StayChanges({ booking, data }: { booking: BookingRecord; data: D
   const stillFree = added.length ? freeRooms(data.rooms, data.bookings, booking.checkOut, until, booking.id, repairBlocks(data.roomStatus)) : [];
   const sameRoomFree = stillFree.some((r) => r.id === lastRoom);
 
+  // What the extension would add, shown before anything is saved.
+  const extendCtx = added.length ? pricing(sameRoomFree ? lastRoom : stillFree[0]?.id ?? lastRoom, extraPrice) : null;
+  const extendPreview = extendCtx ? bookingTotals(extendStay(booking, until, extendCtx).nights, booking.charges).totalPaise - bookingTotals(booking.nights, booking.charges).totalPaise : null;
+
   async function extend(roomId: string) {
     const ctx = pricing(roomId, extraPrice);
     if (!ctx) return setMessage("Enter the price as rupees, like 1500.");
@@ -47,6 +51,9 @@ export function StayChanges({ booking, data }: { booking: BookingRecord; data: D
   // Changing the room: free on every night from the chosen one.
   const remaining = booking.nights.filter((n) => n.date >= from);
   const freeToMove = remaining.length ? freeRooms(data.rooms, data.bookings, from, booking.checkOut, booking.id, repairBlocks(data.roomStatus)).filter((r) => r.id !== booking.nights.find((n) => n.date === from)?.roomId) : [];
+
+  const moveCtx = toRoom ? pricing(toRoom, movePrice) : null;
+  const movePreview = moveCtx ? bookingTotals(moveRoom(booking, from, moveCtx).nights, booking.charges).totalPaise : null;
 
   async function change() {
     const ctx = pricing(toRoom, movePrice);
@@ -65,6 +72,7 @@ export function StayChanges({ booking, data }: { booking: BookingRecord; data: D
       {message && <Notice role="status">{message}</Notice>}
       <Labeled as="div"><label><span>New checkout date</span><input type="date" value={until} min={addDays(booking.checkOut, 1)} onChange={(e) => setUntil(e.target.value)} /></label></Labeled>
       <Labeled as="div"><label><span>Price per added night (₹), empty for the room&apos;s current price</span><input value={extraPrice} inputMode="decimal" onChange={(e) => setExtraPrice(e.target.value)} /></label></Labeled>
+      {extendPreview !== null && <Notice>{added.length} added {added.length === 1 ? "night adds" : "nights add"} {rupees(extendPreview)} with GST. The new total is {rupees(bookingTotals(booking.nights, booking.charges).totalPaise + extendPreview)}.</Notice>}
       {added.length > 0 && !sameRoomFree && (
         <Notice tone="warning" role="alert">Room {number(lastRoom)} is taken on some of the added nights.{stillFree.length ? " These rooms are free:" : " No room is free for all of them."}</Notice>
       )}
@@ -88,6 +96,7 @@ export function StayChanges({ booking, data }: { booking: BookingRecord; data: D
         </label>
       </Labeled>
       <Labeled as="div"><label><span>Price per night in the new room (₹), empty for its current price</span><input value={movePrice} inputMode="decimal" onChange={(e) => setMovePrice(e.target.value)} /></label></Labeled>
+      {movePreview !== null && <Notice>After the move the total is {rupees(movePreview)}, instead of {rupees(bookingTotals(booking.nights, booking.charges).totalPaise)}.</Notice>}
       <Button type="button" disabled={!toRoom} onClick={() => void change()}>Change room</Button>
     </Card>
   );
