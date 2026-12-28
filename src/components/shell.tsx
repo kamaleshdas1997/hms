@@ -18,7 +18,7 @@ export function Shell({ actor, children }: { actor: Actor; children: ReactNode }
   });
   return (
     <div className="app">
-      <Sidebar title={actor.isSuperUser ? "Super user" : (actor.hotel?.name ?? "Hotel management")}>
+      <Sidebar title={actor.isSuperUser ? "Super user" : (actor.hotel?.name ?? "Hotel management")} items={items}>
         {actor.hotels.length > 1 && <HotelSwitcher hotels={actor.hotels} current={actor.hotel?.id} />}
         <SideNav items={items} />
         <div className="account">

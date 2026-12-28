@@ -1,11 +1,11 @@
 import { expect, type Page } from "@playwright/test";
 
 /**
- * On a phone the menu is closed behind a Menu button, so links and the Log out button are hidden until it is opened.
- * On a larger screen the menu is always open and this does nothing. It stays open until the page changes.
+ * On a phone the menu is closed behind the More button in the bottom bar, so most links and the Log out button are hidden
+ * until it is opened. On a larger screen the menu is always open and this does nothing. It stays open until the page changes.
  */
 export async function openMenu(page: Page): Promise<void> {
-  const toggle = page.getByRole("button", { name: "Menu", exact: true });
+  const toggle = page.getByRole("button", { name: "More", exact: true });
   if (!(await toggle.isVisible())) return;
   // The button is on the page before the page has loaded its script, so click again until it takes effect.
   await expect(async () => {
