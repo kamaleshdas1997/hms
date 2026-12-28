@@ -97,9 +97,9 @@ describe("saving a bill", () => {
     await expect(save(bill(b), without(owner, "bill.create"))).rejects.toThrow();
   });
 
-  it("takes GST off only with the permission, and keeps who and when", async () => {
+  it("takes GST off only with the permission and a reason, and keeps who, when and why", async () => {
     const b = await stay();
-    await expect(save(bill(b, { gstApplied: false }), without(owner, "bill.remove_gst"))).rejects.toThrow("permission");
+    await expect(save(bill(b, { gstApplied: false }))).rejects.toThrow("reason");
     await expect(save(bill(b, { gstApplied: false, gstRemovedReason: "Diplomat" }), without(owner, "bill.remove_gst"))).rejects.toThrow("permission");
     const input = bill(b, { gstApplied: false, gstRemovedReason: "Government guest, exempt" });
     await save(input);
@@ -111,11 +111,12 @@ describe("saving a bill", () => {
     expect(log.rows[0].after).toMatchObject({ reason: "Government guest, exempt" });
   });
 
-  it("can put GST back, which clears the removal, and takes it off later again", async () => {
+  it("can put GST back, which clears the removal, and takes it off later again with a reason", async () => {
     const b = await stay();
     const input = bill(b);
     await save(input);
     const draft = (await listBills(owner, [b]))[0]!;
+    await expect(save({ ...input, gstApplied: false }, owner, draft as never)).rejects.toThrow("reason");
     await save({ ...input, gstApplied: false, gstRemovedReason: "Mistake" }, owner, draft as never);
     const off = (await listBills(owner, [b]))[0]!;
     await save({ ...input, gstApplied: true }, owner, off as never);

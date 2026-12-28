@@ -20,7 +20,10 @@ export default async function RoomsPage() {
   return (
     <>
       <h1>Rooms</h1>
-      <p>Prices are before GST. The GST rate of each room is added on top.</p>
+      <p>
+        Prices are {profile.pricesIncludeGst ? "including GST" : "before GST (GST is added)"}.
+        {canEdit && " Change this in Hotel details."}
+      </p>
       {rooms.length === 0 ? (
         <Empty>No rooms yet.{canEdit && " Add one below, or many at once."}</Empty>
       ) : (
@@ -31,7 +34,8 @@ export default async function RoomsPage() {
                   <strong>Room {r.number}{r.hidden && " (hidden)"}</strong>
                   <span>{typeName(r.roomTypeId)}</span>
                   <span>
-                    {rupees(r.pricePaise)} per night + {r.gstRateBp / 100}% GST
+                    {rupees(r.pricePaise)} per night {profile.pricesIncludeGst ? "incl. GST" : "before GST"}, GST{" "}
+                    {r.gstRateBp / 100}%
                   </span>
                 </div>
                 {canEdit && <Link href={`/hotel/rooms/${r.id}`}>Open room {r.number}</Link>}
@@ -40,7 +44,11 @@ export default async function RoomsPage() {
         </List>
       )}
       {canEdit && (
-        <AddRoomForms types={types.filter((t) => !t.hidden)} existing={rooms.map((r) => r.number)} />
+        <AddRoomForms
+          types={types.filter((t) => !t.hidden)}
+          pricesIncludeGst={profile.pricesIncludeGst}
+          existing={rooms.map((r) => r.number)}
+        />
       )}
     </>
   );
