@@ -20,12 +20,11 @@ import { PaymentsPanel } from "./payments";
 import { BillPanel } from "./bill-panel";
 import type { BillRecord } from "@/shared/bills";
 import type { CreditNoteRecord } from "@/shared/credit-notes";
-import type { SuggestionRule } from "@/shared/money";
 import { CancelPanel, StayChanges } from "./stay-changes";
 import { balance, STATUS_LABEL, type PaymentRecord } from "@/shared/payments";
 import { findGuests, type GuestRecord } from "@/shared/bookings";
 import { METHODS, METHOD_LABEL, type Method } from "@/shared/payments";
-import { parseRupees, rupees, type GstBracket } from "@/shared/money";
+import { parseRupees, rupees } from "@/shared/money";
 import { dayOf, type Snapshot } from "@/shared/offline";
 import type { HotelProfile } from "@/shared/hotel-profile";
 import type { RoomRecord, RoomTypeRecord } from "@/shared/rooms";
@@ -37,10 +36,9 @@ const STATUS: Record<string, string> = { booked: "Booked", checked_in: "Checked 
 export function useDeskData() {
   return useLive(async () => {
     const db = localDb();
-    const [rooms, bookings, brackets, settings, permissions, hotel, waiting, guests, payments, roomStatus, bills, creditNotes, roomTypes] = await Promise.all([
+    const [rooms, bookings, settings, permissions, hotel, waiting, guests, payments, roomStatus, bills, creditNotes, roomTypes] = await Promise.all([
       db.rooms.toArray() as unknown as Promise<(RoomRecord & { hotelId: string })[]>,
       db.bookings.toArray() as unknown as Promise<BookingRecord[]>,
-      db.gstBrackets.toArray() as unknown as Promise<GstBracket[]>,
       db.meta.get("settings").then((m) => (m?.value ?? []) as Snapshot["settings"]),
       db.meta.get("permissions").then((m) => (m?.value ?? []) as string[]),
       db.meta.get("hotel").then((m) => m?.value as Snapshot["hotel"] | undefined),
@@ -53,11 +51,10 @@ export function useDeskData() {
       db.roomTypes.toArray() as unknown as Promise<RoomTypeRecord[]>,
     ]);
     const profile = settings.find((s) => s.key === "profile")?.value as HotelProfile | undefined;
-    const gstRule = settings.find((s) => s.key === "gstRule")?.value as SuggestionRule | undefined;
     // Whether the plan has ended, worked out on the device so that read-only mode also starts offline.
     const plan = settings.find((s) => s.key === "plan")?.value as { endsOn: string | null; graceDays: number } | undefined;
     const access = plan && hotel ? planAccess(plan, dayOf(new Date(), hotel.timeZone)) : null;
-    return { rooms, roomTypes, bookings, brackets, profile, permissions, hotel, waiting, guests, payments, roomStatus, bills, creditNotes, gstRule, access };
+    return { rooms, roomTypes, bookings, profile, permissions, hotel, waiting, guests, payments, roomStatus, bills, creditNotes, access };
   });
 }
 
@@ -178,7 +175,6 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
   const warnOf = (id: string) => roomWarning(data.roomStatus.find((s) => s.id === id)?.status, checkIn, today);
   const room = data.rooms.find((r) => r.id === roomId);
   const roomChosen = free.find((r) => r.id === roomId);
-  const bracket = room && data.brackets.find((b) => b.id === room.gstBracketId);
   const charged = price.trim() === "" ? (room?.pricePaise ?? 0) : parseRupees(price);
   const validDates = nightsBetween(checkIn, checkOut).length > 0 && checkOut > checkIn;
 
@@ -191,13 +187,13 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
       const last = existing.nights[existing.nights.length - 1]!;
       return reshapeNights(existing.nights, checkIn, checkOut, (dates) => dates.map((date) => ({ ...(date < existing.checkIn ? first : last), date })));
     }
-    if (!room || !bracket || charged === null) return null;
-    const build = (dates: string[]) => buildNightsFor({ room, bracket, settings, dates, chargedPaise: charged });
-    if (!existing) return buildNights({ room, bracket, settings, checkIn, checkOut, chargedPaise: charged });
+    if (!room || charged === null) return null;
+    const build = (dates: string[]) => buildNightsFor({ room, settings, dates, chargedPaise: charged });
+    if (!existing) return buildNights({ room, settings, checkIn, checkOut, chargedPaise: charged });
     const repriced = roomId !== startRoom || charged !== existing.nights[0]!.pricePaise;
     return reshapeNights(existing.nights, checkIn, checkOut, build, !repriced);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [validDates, room, bracket, charged, checkIn, checkOut, roomId, existing, moved, profile.gstRegistered, profile.pricesIncludeGst]);
+  }, [validDates, room, charged, checkIn, checkOut, roomId, existing, moved, profile.gstRegistered, profile.pricesIncludeGst]);
   const totals = nights ? bookingTotals(nights) : null;
 
   async function save(event: React.FormEvent) {
@@ -260,9 +256,14 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
 
   return (
     <>
+    {existing && <BookingHeader booking={existing} data={data} />}
+    <div id="booking-details" />
     <form onSubmit={save} className="card" aria-label={existing ? "Edit booking" : "New booking"}>
-      <h2>{existing ? `Booking of ${existing.guestName}` : "New booking"}</h2>
+      <h2 className={existing ? "sr-only" : undefined}>{existing ? `Booking of ${existing.guestName}` : "New booking"}</h2>
       {error && <p className="notice error" role="alert">{error}</p>}
+      <div className="booking-grid">
+        <div className="booking-main">
+      <section className="form-section"><h3>Guests</h3>
       {rows.map((r, i) => {
         const label = (what: string) => (i === 0 ? what : `Guest ${i + 1} ${what.toLowerCase()}`);
         const matches = asking?.key === r.key ? findGuests(data.guests.filter((g) => !rows.some((o) => o.guestId === g.id)), asking.text) : [];
@@ -355,6 +356,8 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
       {canGuests && rows.length < 20 && (
         <p><button type="button" className="secondary" onClick={() => setRows([...rows, { key: newId(), name: "", phone: "", address: "", nationality: "Indian" }])}>Add another guest</button></p>
       )}
+      </section>
+      <section className="form-section"><h3>Stay</h3>
       <div className="field"><label><span>Check-in date</span><input type="date" value={checkIn} onChange={(e) => setCheckIn(e.target.value)} /></label></div>
       <div className="field"><label><span>Checkout date</span><input type="date" value={checkOut} min={addDays(checkIn || today, 1)} onChange={(e) => setCheckOut(e.target.value)} /></label></div>
       {moved ? (
@@ -390,6 +393,8 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
           )}
         </div>
       )}
+      </section>
+      <section className="form-section"><h3>Price and payment</h3>
       {room && !moved && (
         <div className="field">
           <label>
@@ -399,16 +404,6 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
           <small>Listed price: {rupees(room.pricePaise)} per night. Leave empty to charge the listed price.</small>
         </div>
       )}
-      {nights && totals && (
-        <table aria-label="Total">
-          <tbody>
-            <tr><th scope="row">Room price ({nights!.length} {nights!.length === 1 ? "night" : "nights"}, before GST)</th><td>{rupees(totals.basePaise)}</td></tr>
-            <tr><th scope="row">GST</th><td>{rupees(totals.gstPaise)}</td></tr>
-            <tr><th scope="row">Amount to pay</th><td><strong>{rupees(totals.totalPaise)}</strong></td></tr>
-          </tbody>
-        </table>
-      )}
-      {existing && data.waiting.has(existing.id) && <p>This booking is not confirmed yet. It is waiting to reach the server.</p>}
       {!existing && (data.permissions.includes("payment.record")) && (
         <>
           <div className="field"><label><span>Paid now (₹), leave empty for none</span><input value={paidNow} inputMode="decimal" onChange={(e) => setPaidNow(e.target.value)} /></label></div>
@@ -422,12 +417,29 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
           )}
         </>
       )}
-      <button type="submit" disabled={saving}>{existing ? "Save changes" : "Save booking"}</button>{" "}
+      </section>
+        </div>
+        <aside className="booking-summary card"><h3>Booking summary</h3>
+      {nights && totals && (
+        <table aria-label="Total">
+          <tbody>
+            <tr><th scope="row">Room price ({nights!.length} {nights!.length === 1 ? "night" : "nights"}, before GST)</th><td>{rupees(totals.basePaise)}</td></tr>
+            <tr><th scope="row">GST</th><td>{rupees(totals.gstPaise)}</td></tr>
+            <tr><th scope="row">Amount to pay</th><td><strong>{rupees(totals.totalPaise)}</strong></td></tr>
+          </tbody>
+        </table>
+      )}
+      {existing && data.waiting.has(existing.id) && <p>This booking is not confirmed yet. It is waiting to reach the server.</p>}
+        <div className="actions">
+      <button type="submit" disabled={saving}>{existing ? "Save changes" : "Save booking"}</button>
       <button type="button" className="secondary" onClick={done}>Cancel</button>
+        </div>
+        </aside>
+      </div>
     </form>
-    {existing && <StayChanges booking={existing} data={data} />}
-    {existing && <CancelPanel booking={existing} data={data} today={today} />}
-    {existing && <BillPanel booking={existing} data={data} />}
+    {existing && <div id="booking-stay"><StayChanges booking={existing} data={data} /><CancelPanel booking={existing} data={data} today={today} /></div>}
+    {existing && <div id="booking-bill"><BillPanel booking={existing} data={data} /></div>}
+    <div id="booking-payments" />
     {existing && (
       <PaymentsPanel booking={existing} payments={data.payments} canRecord={data.permissions.includes("payment.record")} canRefund={data.permissions.includes("payment.refund")} today={today} />
     )}
@@ -449,6 +461,35 @@ interface GuestRow extends ForeignInput {
   /** A photo chosen in this form, shrunk, waiting to be saved with the guest. */
   photo?: Uint8Array;
   consent?: boolean;
+}
+
+const SECTIONS = [["booking-details", "Details"], ["booking-stay", "Stay"], ["booking-bill", "Bill"], ["booking-payments", "Payments"]] as const;
+
+/** The top of an open booking: who, where, when, what it comes to and what is still due, and a bar that jumps to each part. */
+function BookingHeader({ booking, data }: { booking: BookingRecord; data: Data }) {
+  const [here, setHere] = useState<string>(SECTIONS[0][0]);
+  const numbers = new Map(data.rooms.map((r) => [r.id, r.number]));
+  const roomNumbers = [...new Set(booking.nights.map((n) => numbers.get(n.roomId) ?? "?"))].join(", ");
+  const total = totalsOf(booking).totalPaise;
+  const bal = balance(total, data.payments.filter((p) => p.bookingId === booking.id));
+  const tone = booking.status === "checked_in" ? "checked-in" : booking.status === "cancelled" || booking.status === "no_show" ? "warning" : "";
+  return (
+    <section className="card booking-head" aria-label="Booking summary">
+      <div>
+        <p className="booking-name"><strong>{booking.guestName}</strong> <span className={`chip ${tone}`}>{STATUS[booking.status]}</span></p>
+        <p>Room {roomNumbers} · {formatDay(booking.checkIn)} to {formatDay(booking.checkOut)} ({booking.nights.length} {booking.nights.length === 1 ? "night" : "nights"})</p>
+      </div>
+      <dl className="booking-figures">
+        <div><dt>Booking total</dt><dd>{rupees(total)}</dd></div>
+        <div><dt>{bal.duePaise < 0 ? "Paid in advance" : "Balance due"}</dt><dd>{rupees(Math.abs(bal.duePaise))}</dd></div>
+      </dl>
+      <nav aria-label="Booking sections" className="tabs booking-tabs">
+        {SECTIONS.map(([id, label]) => (
+          <button key={id} type="button" className="secondary" aria-current={here === id ? "true" : undefined} onClick={() => { setHere(id); document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>{label}</button>
+        ))}
+      </nav>
+    </section>
+  );
 }
 
 /** The guests to start the form with: the booking's own, or one empty row. */

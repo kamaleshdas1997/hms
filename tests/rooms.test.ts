@@ -1,33 +1,26 @@
+import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/auth";
-import { listBrackets } from "@/server/gst";
 import { setManagerPermissions } from "@/server/manager-permissions";
 import { updateProfile } from "@/server/hotel-profile";
 import { withDb } from "@/server/db";
 import {
   addDeduction, copyDeductions, createRoomType, createRooms, listRoomTypes, listRooms, removeDeduction, updateRoom, updateRoomType,
 } from "@/server/rooms";
+import { createBooking, listBookings } from "@/server/bookings";
 import { roomEconomics } from "@/shared/rooms";
-import { suggestBracket } from "@/shared/money";
 import { admin, createHotel, createSuperUser, type TestHotel } from "./helpers";
 
 let superUser: Actor;
 let hotel: TestHotel;
 let owner: Actor;
-let five = "";
-let eighteen = "";
-let zero = "";
 beforeAll(async () => {
   superUser = await createSuperUser();
   hotel = await createHotel(superUser, "Rooms Hotel");
   owner = await hotel.owner();
-  const { brackets, rule } = await listBrackets(owner);
-  five = rule.belowBracketId;
-  eighteen = rule.aboveBracketId;
-  zero = brackets.find((b) => b.name === "0%")!.id;
 });
 
-const room = (over: Partial<Parameters<typeof createRooms>[1][number]> = {}) => ({ number: "101", roomTypeId: "", pricePaise: 200_000, gstBracketId: five, ...over });
+const room = (over: Partial<Parameters<typeof createRooms>[1][number]> = {}) => ({ number: "101", roomTypeId: "", pricePaise: 200_000, gstRateBp: 500, ...over });
 async function newType(name: string, price: number | null = null) {
   return createRoomType(owner, { name, defaultPricePaise: price });
 }
@@ -62,26 +55,53 @@ describe("room types", () => {
 });
 
 describe("rooms", () => {
-  it("have a number, type, price, bracket and optional times, with numbers unique in a hotel", async () => {
+  it("have a number, type, price, GST rate and optional times, with numbers unique in a hotel", async () => {
     const type = await newType("Deluxe");
     const [id] = await createRooms(owner, [room({ number: "201", roomTypeId: type, checkInTime: "12:00", checkOutTime: "10:00" })]);
     expect((await listRooms(owner)).find((r) => r.id === id)).toMatchObject({
-      number: "201", roomTypeId: type, pricePaise: 200_000, gstBracketId: five, checkInTime: "12:00", checkOutTime: "10:00", hidden: false,
+      number: "201", roomTypeId: type, pricePaise: 200_000, gstRateBp: 500, checkInTime: "12:00", checkOutTime: "10:00", hidden: false,
     });
     await expect(createRooms(owner, [room({ number: "201", roomTypeId: type })])).rejects.toThrow("already exists");
     await expect(createRooms(owner, [room({ number: " 201 ", roomTypeId: type })])).rejects.toThrow("already exists");
     await expect(createRooms(owner, [room({ number: "x1", roomTypeId: type, checkInTime: "9am" })])).rejects.toThrow("check-in time");
     await expect(createRooms(owner, [room({ number: "x2", roomTypeId: type, pricePaise: -5 })])).rejects.toThrow("price");
-    await expect(createRooms(owner, [room({ number: "x3", roomTypeId: type, gstBracketId: "00000000-0000-4000-8000-000000000000" })])).rejects.toThrow("GST bracket");
+    for (const gstRateBp of [-1, 10_001, 12.5]) {
+      await expect(createRooms(owner, [room({ number: "x3", roomTypeId: type, gstRateBp })])).rejects.toThrow("GST rate");
+      await expect(updateRoom(owner, id!, { gstRateBp })).rejects.toThrow("GST rate");
+    }
   });
 
-  it("suggest a bracket from the price, and the owner may choose another", async () => {
-    const { rule } = await listBrackets(owner);
-    expect(suggestBracket(750_000, rule)).toBe(five);
-    expect(suggestBracket(750_100, rule)).toBe(eighteen);
+  it("take any GST rate the owner types, and a later change leaves bookings already made alone", async () => {
     const type = await newType("Hall");
-    const [id] = await createRooms(owner, [room({ number: "H1", roomTypeId: type, pricePaise: 100_000, gstBracketId: eighteen })]);
-    expect((await listRooms(owner)).find((r) => r.id === id)!.gstBracketId).toBe(eighteen);
+    const [id] = await createRooms(owner, [room({ number: "H1", roomTypeId: type, gstRateBp: 1250 })]);
+    const rate = async () => (await listRooms(owner)).find((r) => r.id === id)!.gstRateBp;
+    expect(await rate()).toBe(1250);
+    const stay = (checkIn: string, checkOut: string) => ({ id: randomUUID(), roomId: id!, checkIn, checkOut, guestName: "G", guestPhone: "1" });
+    const before = await createBooking(owner, stay("2027-02-01", "2027-02-03"));
+    await updateRoom(owner, id!, { gstRateBp: 0 });
+    expect(await rate()).toBe(0);
+    const after = await createBooking(owner, stay("2027-02-05", "2027-02-06"));
+    const saved = await listBookings(owner);
+    expect(saved.find((b) => b.id === before.id)!.nights.map((n) => n.gstRateBp)).toEqual([1250, 1250]);
+    expect(saved.find((b) => b.id === after.id)!.nights.map((n) => n.gstRateBp)).toEqual([0]);
+    const { rows } = await admin.query("select before, after from audit_log where entity_id = $1 and action = 'room.updated'", [id]);
+    expect(rows).toEqual([{ before: { gstRateBp: 1250 }, after: { gstRateBp: 0 } }]);
+  });
+
+  it("keep working for the previous release, which saves a bracket instead of a rate", async () => {
+    const type = await newType("Old release");
+    const bracket = async (name: string) => (await admin.query("select id from hms.gst_brackets where name = $1", [name])).rows[0].id as string;
+    const row = async () => (await admin.query("select r.gst_rate_bp, b.name from hms.rooms r left join hms.gst_brackets b on b.id = r.gst_bracket_id where r.id = $1", [id])).rows[0];
+    const id = randomUUID();
+    await admin.query("insert into hms.rooms (id, hotel_id, number, number_key, room_type_id, price_paise, gst_bracket_id) values ($1, $2, 'OLD', 'OLD', $3, 100, $4)", [id, hotel.id, type, await bracket("5%")]);
+    expect(await row()).toEqual({ gst_rate_bp: 500, name: "5%" });
+    await admin.query("update hms.rooms set gst_bracket_id = $2 where id = $1", [id, await bracket("18%")]);
+    expect(await row()).toEqual({ gst_rate_bp: 1800, name: "18%" });
+    // A typed rate points at a bracket with that rate, or at none, never at one with another rate.
+    await updateRoom(owner, id, { gstRateBp: 0 });
+    expect(await row()).toEqual({ gst_rate_bp: 0, name: "0%" });
+    await updateRoom(owner, id, { gstRateBp: 1200 });
+    expect(await row()).toEqual({ gst_rate_bp: 1200, name: null });
   });
 
   it("are hidden and shown again, and listed in room number order", async () => {
@@ -126,14 +146,14 @@ describe("rooms", () => {
     await setManagerPermissions(owner, ["booking.edit"]);
     // The database says no too.
     const m = await hotel.manager();
-    await expect(withDb({ userId: m.userId, hotelId: hotel.id }, (db) => db.$executeRaw`update hms.rooms set price_paise = 1`)).resolves.toBe(0);
+    await expect(withDb({ userId: m.userId, hotelId: hotel.id }, (db) => db.$executeRaw`update hms.rooms set price_paise = 1, gst_rate_bp = 0`)).resolves.toBe(0);
   });
 });
 
 describe("deductions and net income", () => {
-  async function priced(number: string, pricePaise = 200_000, bracket = five) {
+  async function priced(number: string, pricePaise = 200_000, gstRateBp = 500) {
     const type = await newType(`T${number}`);
-    const [id] = await createRooms(owner, [room({ number, roomTypeId: type, pricePaise, gstBracketId: bracket })]);
+    const [id] = await createRooms(owner, [room({ number, roomTypeId: type, pricePaise, gstRateBp })]);
     return id!;
   }
   const find = async (id: string) => (await listRooms(owner)).find((r) => r.id === id)!;
@@ -142,7 +162,7 @@ describe("deductions and net income", () => {
     const id = await priced("D1");
     await addDeduction(owner, id, { name: "Booking site", kind: "percent", value: 1000 });
     const r = await find(id);
-    const result = roomEconomics(r, { gstRegistered: true, pricesIncludeGst: false }, 500);
+    const result = roomEconomics(r, { gstRegistered: true, pricesIncludeGst: false });
     expect(result.price).toMatchObject({ basePaise: 200_000, cgstPaise: 5_000, sgstPaise: 5_000, totalPaise: 210_000 });
     expect(result.deductions).toEqual([{ id: r.deductions[0]!.id, name: "Booking site", paise: 20_000 }]);
     expect(result.netIncomePaise).toBe(180_000);
@@ -194,6 +214,5 @@ describe("deductions and net income", () => {
     await removeDeduction(owner, d.id);
     const { rows } = await admin.query("select action from audit_log where entity_id = $1 and action like 'room.deduction%' order by created_at", [id]);
     expect(rows.map((r) => r.action)).toEqual(["room.deduction_added", "room.deduction_removed"]);
-    void zero;
   });
 });

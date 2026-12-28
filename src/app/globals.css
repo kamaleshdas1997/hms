@@ -6,19 +6,24 @@
 :root {
   --ink: #1c2421;
   --muted: #4f5b57;
-  --line: #cdd5d0;
-  --outline: #6f7c77;
+  --line: #bdc9c4;
+  --outline: #87938f;
   --page: #e9eeeb;
   --card: #e9eeeb;
   --well: #f4f7f5;
   --focus: #1b3a30;
-  --shade: #c5cec9;
-  --raised: 3px 3px 6px var(--shade), -3px -3px 6px #fff;
-  --raised-small: 2px 2px 4px var(--shade), -2px -2px 4px #fff;
-  --sunken: inset 2px 2px 4px var(--shade), inset -2px -2px 4px #fff;
+  --shade: rgb(28 36 33 / .1);
+  --raised: 0 2px 6px rgb(28 36 33 / .08), -1px -1px 4px rgb(255 255 255 / .75);
+  --raised-small: 0 2px 5px rgb(28 36 33 / .08), -1px -1px 4px rgb(255 255 255 / .75);
+  --sunken: inset 0 1px 3px rgb(28 36 33 / .1);
   --radius: .75rem;
   --radius-small: .5rem;
   --accent: #17604a;
+  --accent-hover: #00513c;
+  --info: #dcefe6;
+  --on-info: #003829;
+  --on-warning: #4a3400;
+  --warning-line: #d9a441;
   --danger: #a3271c;
   --warning: #fff4d6;
   color-scheme: light;
@@ -29,11 +34,12 @@ body {
   background: var(--page);
   color: var(--ink);
   font: 1rem/1.5 var(--font-inter, system-ui), system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-h1 { font-size: 1.6rem; line-height: 1.2; margin: 0 0 1rem; }
-h2 { font-size: 1.2rem; margin: 2rem 0 .75rem; }
-h3 { font-size: 1rem; margin: 0 0 .5rem; }
+h1 { font-size: 1.75rem; line-height: 1.2; letter-spacing: -.025em; margin: 0 0 1rem; }
+h2 { font-size: 1.375rem; line-height: 1.3; letter-spacing: -.01em; margin: 2rem 0 .75rem; }
+h3 { font-size: 1.125rem; line-height: 1.35; margin: 0 0 .5rem; }
 .card > h2 { margin-top: 0; }
 a { color: var(--accent); }
 main { max-width: 48rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
@@ -42,7 +48,7 @@ main.narrow { max-width: 26rem; padding-top: 12vh; }
 /* The page: a menu column on the left and the content beside it. On a phone the column becomes a bar on top. */
 .app { display: grid; grid-template-columns: 16rem minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; }
 .content { min-width: 0; }
-.content main { margin: 0; }
+.content main { margin: 0; max-width: 72rem; }
 .sidebar {
   position: sticky;
   top: 0;
@@ -56,8 +62,8 @@ main.narrow { max-width: 26rem; padding-top: 12vh; }
 }
 .side-top { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: 1rem 1rem .5rem; }
 .side-title { font-size: 1.1rem; line-height: 1.25; }
-.chip { padding: .15rem .55rem; border: 1px solid #9cc4b2; border-radius: var(--radius-small); background: #dcefe6; color: #003829; font-size: .75rem; font-weight: 600; white-space: nowrap; }
-.chip.offline { border-color: #d9a441; background: var(--warning); color: #4a3400; }
+.conn-chip { padding: .15rem .55rem; border: 1px solid #9cc4b2; border-radius: var(--radius-small); background: #dcefe6; color: #003829; font-size: .75rem; font-weight: 600; white-space: nowrap; }
+.conn-chip.offline { border-color: #d9a441; background: var(--warning); color: #4a3400; }
 .nav-item { display: flex; flex-direction: column; gap: .15rem; }
 .nav-group { padding: .75rem .75rem .25rem; color: var(--muted); font-size: .75rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 .nav-item:first-child .nav-group { padding-top: 0; }
@@ -69,7 +75,7 @@ nav, .account, .switcher { display: flex; flex-wrap: wrap; align-items: center; 
 nav a, .account a { padding: .5rem 0; text-decoration: none; }
 nav a:hover, .account a:hover { text-decoration: underline; }
 .sidebar nav, .sidebar .account { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: .15rem; }
-.sidebar nav a, .sidebar .account a { padding: .45rem .75rem; border-radius: var(--radius-small); color: var(--ink); }
+.sidebar nav a, .sidebar .account a { display: flex; align-items: center; min-height: 2.75rem; padding: .45rem .75rem; border-radius: var(--radius-small); color: var(--ink); }
 .sidebar nav a:hover, .sidebar .account a:hover { background: var(--well); text-decoration: none; }
 /* The page you are on: pressed in, underlined and with a bar, so that it does not rest on the shadow alone. */
 .sidebar nav a[aria-current="page"] {
@@ -78,6 +84,7 @@ nav a:hover, .account a:hover { text-decoration: underline; }
   font-weight: 600;
   text-decoration: underline 2px;
   text-underline-offset: .3em;
+  border: 1px solid var(--outline);
   border-left: 4px solid var(--accent);
 }
 .sidebar .account { margin-top: auto; padding-top: .75rem; border-top: 1px solid var(--line); }
@@ -108,7 +115,7 @@ input:not([type="checkbox"], [type="radio"]), select {
   border: 1px solid var(--outline);
   border-radius: var(--radius-small);
   background: var(--well);
-  box-shadow: inset 2px 2px 4px var(--shade);
+  box-shadow: var(--sunken);
   color: inherit;
   font: inherit;
 }
@@ -126,7 +133,8 @@ button, .button {
   text-decoration: none;
   cursor: pointer;
 }
-button:active, .button:active { box-shadow: inset 2px 2px 4px rgb(0 0 0 / .35); }
+button:hover:not(:disabled, .secondary), .button:hover:not(.secondary) { background: var(--accent-hover); border-color: var(--accent-hover); }
+button:active, .button:active { box-shadow: inset 0 1px 3px rgb(0 0 0 / .35); }
 button:disabled { opacity: .6; box-shadow: none; cursor: wait; }
 button.secondary, .button.secondary { background: var(--card); color: var(--accent); }
 button.secondary:active, .button.secondary:active { box-shadow: var(--sunken); }
@@ -176,9 +184,9 @@ input[type="radio"] { flex: none; width: 1.4rem; height: 1.4rem; margin: 0; acce
   .switch input[type="checkbox"]::after { content: none; }
 }
 
-.notice { margin: 0 0 1rem; padding: .65rem .85rem; border: 1px solid #9cc4b2; border-radius: var(--radius-small); background: #dcefe6; }
-.notice.error { border-color: #dda59e; background: #fbe6e3; color: #7c1b12; }
-.notice.warning { border-color: #d9b94a; background: var(--warning); margin-bottom: .5rem; }
+.notice { margin: 0 0 1rem; padding: .65rem .85rem; border: 1px solid var(--line); border-radius: var(--radius-small); background: var(--info); color: var(--on-info); }
+.notice.error { border-color: #dda59e; background: #ffdad5; color: #690001; }
+.notice.warning { border-color: var(--warning-line); background: var(--warning); color: var(--on-warning); margin-bottom: .5rem; }
 .credentials dt { color: var(--muted); }
 .credentials dd { margin: 0 0 .75rem; }
 .credentials code { font-size: 1.25rem; }
@@ -191,7 +199,8 @@ input[type="radio"] { flex: none; width: 1.4rem; height: 1.4rem; margin: 0; acce
   gap: .5rem 1rem;
   padding: .6rem 1rem;
   background: var(--warning);
-  border-bottom: 1px solid #d9b94a;
+  border-bottom: 1px solid var(--warning-line);
+  color: var(--on-warning);
 }
 .support-banner form { margin: 0; }
 .manage { flex-basis: 100%; }
@@ -243,8 +252,8 @@ input[type="radio"] { flex: none; width: 1.4rem; height: 1.4rem; margin: 0; acce
   }
 }
 
-.sync-status { display: flex; flex-wrap: wrap; gap: .75rem; padding: .25rem 1rem; font-size: .85rem; background: #dbe5df; }
-.sync-status.offline { background: #fdecc8; }
+.sync-status { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; margin: .75rem 1rem 0; padding: .4rem .75rem; width: fit-content; max-width: calc(100% - 2rem); font-size: .8rem; font-weight: 600; background: var(--info); color: var(--on-info); border: 1px solid var(--line); border-radius: var(--radius-small); }
+.sync-status.offline { background: var(--warning); color: var(--on-warning); border-color: var(--warning-line); }
 .sync-status a { color: #8a1c1c; font-weight: 600; }
 .pin-panel { padding: .5rem 1rem; background: #fff7e0; }
 .pin-form { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
@@ -279,23 +288,20 @@ td button, td button.secondary { box-shadow: none; white-space: nowrap; }
 
 /* Booking calendar: rooms down the side, days across. It scrolls sideways on a phone. */
 .cal-controls { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin-bottom: .75rem; }
-.cal-legend { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .75rem; }
+.cal-legend { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; margin: 0 0 .75rem; padding: .5rem .85rem; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); font-size: .8rem; font-weight: 600; }
+.legend-item { display: inline-flex; align-items: center; gap: .35rem; }
+.swatch { width: 1rem; height: 1rem; border: 1px solid var(--line); border-radius: .2rem; }
 .cal-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); box-shadow: var(--raised); }
 .cal { width: auto; min-width: 100%; margin: 0; font-size: .85rem; }
 .cal th, .cal td { border: 1px solid var(--line); padding: 0; text-align: center; min-width: 3.4rem; height: 2.6rem; }
 .cal thead th { padding: .25rem .4rem; white-space: nowrap; font-weight: 600; background: var(--card); }
 .cal .cal-room { position: sticky; left: 0; z-index: 1; min-width: 5.5rem; padding: .25rem .5rem; text-align: left; background: var(--card); }
-.cal .cal-today { background: #cfe6db; }
+.cal .cal-today { background: #dcefe6; box-shadow: inset 0 -3px 0 var(--accent); }
 .cal-cell { padding: .2rem .5rem; border-radius: .25rem; }
 .cal td.cal-cell { border-radius: 0; }
 .cal-cell button { all: unset; box-sizing: border-box; display: block; width: 100%; height: 100%; min-height: 2.6rem; cursor: pointer; line-height: 2.6rem; padding: 0 .25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cal-cell button:focus-visible { outline: 3px solid #1b3a30; outline-offset: -3px; }
 .cal-cell small { opacity: .85; }
-.cal-cell.free { background: #fff; color: var(--muted); }
-.cal-cell.booked { background: #cfe3f7; color: #0c3558; }
-.cal-cell.checked_in { background: #cdebd6; color: #0d4a23; }
-.cal-cell.checked_out { background: #e4e4e4; color: #3a3a3a; }
-.cal-cell.repair { background: #f7dccf; color: #6b2a0c; }
 .cal td.cal-cell span { line-height: 2.6rem; }
 
 /* Skeleton placeholders: grey shapes while a page loads (src/components/skeleton.tsx). */
@@ -313,3 +319,81 @@ td button, td button.secondary { box-shadow: none; white-space: nowrap; }
 .skeleton-table { display: grid; gap: .25rem; }
 @keyframes skeleton-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+
+/* Status chips: always a word, never colour alone. */
+.chip { display: inline-block; padding: .1rem .5rem; border-radius: var(--radius-small); background: var(--info); color: var(--on-info); font-size: .75rem; font-weight: 600; line-height: 1.4; white-space: nowrap; }
+.chip.warning { background: var(--warning); color: var(--on-warning); border: 1px solid var(--warning-line); }
+.chip.checked-in { background: #dcefe6; color: #003829; }
+.list li > div > .chip, .today-chips .chip { display: inline-block; }
+
+/* Today: three columns on a wide screen, stacked on a phone. */
+.today-date { margin: -.5rem 0 0; color: var(--muted); }
+.today-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1rem; align-items: start; }
+.today-col { margin: 0; }
+.today-col > h3 { padding-bottom: .5rem; border-bottom: 1px solid var(--line); }
+.today-col .list { margin: 0; border: 0; box-shadow: none; background: none; }
+.today-col .list li { padding: .75rem 0; align-items: stretch; }
+.today-col .list li > button { flex: 1 1 100%; }
+.today-line { flex: 1 1 100%; display: flex; flex-wrap: wrap; justify-content: space-between; gap: .35rem .75rem; }
+.today-line > div:first-child > * { display: block; }
+.today-line > div:first-child span { color: var(--muted); font-size: .875rem; }
+.today-line > .notice { flex-basis: 100%; margin: 0; font-size: .875rem; }
+.today-chips { display: flex; flex-wrap: wrap; gap: .35rem; align-items: flex-start; justify-content: flex-end; }
+
+/* Phone: the front desk tabs sit in a bar along the bottom, so the thumb reaches them. */
+@media (max-width: 48rem) {
+  .desk-tabs { position: fixed; z-index: 20; inset: auto 0 0 0; margin: 0; gap: .35rem; padding: .5rem .5rem calc(.5rem + env(safe-area-inset-bottom)); flex-wrap: nowrap; background: var(--card); border-top: 1px solid var(--line); }
+  .desk-tabs button { flex: 1 1 0; min-width: 0; padding-inline: .25rem; font-size: .8rem; }
+  .content main { padding-bottom: 6rem; }
+}
+
+/* Calendar: the cell is flat and white, a stay is a coloured bar inside it, today's column heading is solid green. */
+.swatch.free { background: #fff; } .swatch.booked { background: #dcebfa; } .swatch.checked_in { background: #dcefe6; }
+.swatch.checked_out { background: #dfe5e2; } .swatch.repair { background: #ffe5cc; }
+.cal td.cal-cell { background: #fff; padding: .2rem; }
+.cal td.cal-cell.free { color: var(--muted); }
+.cal td.cal-cell:not(.free) > button, .cal td.cal-cell:not(.free) > span { min-height: 2.75rem; border: 1px solid var(--line); border-radius: var(--radius-small); }
+.cal td.booked > button, .cal td.booked > span { background: #dcebfa; color: #123a63; }
+.cal td.checked_in > button, .cal td.checked_in > span { background: #dcefe6; color: #003829; }
+.cal td.checked_out > button, .cal td.checked_out > span { background: #dfe5e2; color: #3d4945; }
+.cal td.repair > button, .cal td.repair > span { background: #ffe5cc; color: #5c2d00; }
+.cal td.free > button:hover { background: var(--well); }
+.cal thead th.cal-today { background: var(--accent); color: #fff; box-shadow: none; }
+.cal .cal-room small { display: block; font-weight: 400; color: var(--muted); font-size: .75rem; }
+.cal td.cal-cell:not(.free) > span { display: block; line-height: 2.75rem; text-align: center; }
+
+/* New booking and booking details: sections on the left, a sticky summary on the right (stacked on a phone). */
+.booking-grid { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: 1.25rem; align-items: start; }
+.booking-main { display: grid; gap: 1.25rem; }
+.form-section { padding: 1rem; background: var(--well); border: 1px solid var(--line); border-radius: var(--radius); }
+.form-section > h3 { margin-bottom: .75rem; padding-bottom: .5rem; border-bottom: 1px solid var(--line); }
+.booking-summary { position: sticky; top: 1rem; margin: 0; }
+.booking-summary table { margin-bottom: 1rem; }
+.booking-summary .actions button { flex: 1 1 auto; }
+@media (max-width: 64rem) {
+  .booking-grid { grid-template-columns: minmax(0, 1fr); }
+  .booking-summary { position: static; }
+}
+.booking-head { display: grid; grid-template-columns: 1fr auto; gap: .5rem 1.5rem; align-items: start; position: sticky; top: 0; z-index: 5; }
+.booking-head p { margin: 0; }
+.booking-name { font-size: 1.375rem; line-height: 1.3; }
+.booking-figures { display: flex; gap: 1.5rem; margin: 0; }
+.booking-figures dt { color: var(--muted); font-size: .8rem; font-weight: 600; }
+.booking-figures dd { margin: 0; font-size: 1.25rem; font-weight: 700; }
+.booking-tabs { grid-column: 1 / -1; margin: 0; }
+.booking-tabs [aria-current="true"] { background: var(--well); box-shadow: var(--sunken); border-color: var(--outline); text-decoration: underline 2px; text-underline-offset: .3em; }
+#booking-details, #booking-payments { scroll-margin-top: 11rem; }
+#booking-stay, #booking-bill { scroll-margin-top: 11rem; }
+@media (max-width: 48rem) { .booking-head { grid-template-columns: 1fr; position: static; } }
+
+/* Reports: the four headline figures as cards, the rest in a strip, every figure still in the table below. */
+.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 1rem; margin: 0 0 1rem; }
+.kpi { display: flex; flex-direction: column; gap: .15rem; margin: 0; }
+.kpi span, .kpi-strip span { color: var(--muted); font-size: .8rem; font-weight: 600; }
+.kpi strong { font-size: 1.75rem; line-height: 1.2; letter-spacing: -.02em; }
+.kpi small, .kpi-strip small { color: var(--muted); }
+.kpi-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .75rem 1.5rem; margin: 0 0 1.5rem; padding: .85rem 1rem; background: var(--well); border: 1px solid var(--line); border-radius: var(--radius); }
+.kpi-strip > div { display: flex; flex-direction: column; gap: .1rem; }
+.kpi-strip strong { font-size: 1.1rem; }
+@media (max-width: 48rem) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 48rem) { .booking-tabs { flex-wrap: nowrap; } .booking-tabs button { flex: 1 1 0; min-width: 0; padding-inline: .25rem; } }

@@ -4,7 +4,6 @@ import type { Actor } from "@/server/auth";
 import { exportCsv } from "@/server/export";
 import { getGstSummary } from "@/server/gst-summary";
 import { getUsage } from "@/server/limits";
-import { listBrackets } from "@/server/gst";
 import { setHotelPlan, updatePlan, listPlans } from "@/server/plans";
 import { getReport } from "@/server/reports";
 import { createRoomType, createRooms, updateRoom } from "@/server/rooms";
@@ -25,19 +24,17 @@ describe("the earliest day a report can start", () => {
 let superUser: Actor;
 let hotel: TestHotel;
 let owner: Actor;
-let rate: { below: string };
 const today = dayOf(new Date(), "Asia/Kolkata");
 const move = (planCode: string, overrides?: Record<string, number | null>) =>
   setHotelPlan(superUser, { hotelId: hotel.id, planCode, startsOn: "2027-01-01", endsOn: null, ...(overrides ? { overrides: { pricePaise: null, roomLimit: null, staffLimit: null, reportMonths: null, ...overrides } } : {}) });
 const rooms = (n: number, from = 1, a: Actor = owner) =>
-  createRooms(a, Array.from({ length: n }, (_, i) => ({ number: `R${from + i}`, roomTypeId: type, pricePaise: 100_000, gstBracketId: rate.below })));
+  createRooms(a, Array.from({ length: n }, (_, i) => ({ number: `R${from + i}`, roomTypeId: type, pricePaise: 100_000, gstRateBp: 500 })));
 let type = "";
 
 beforeAll(async () => {
   superUser = await createSuperUser();
   hotel = await createHotel(superUser, "Limit Hotel");
   owner = await hotel.owner();
-  rate = { below: (await listBrackets(owner)).rule.belowBracketId };
   type = await createRoomType(owner, { name: "Double" });
 });
 

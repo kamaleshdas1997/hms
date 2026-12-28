@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from "dexie";
-import type { Booking, Room } from "@/shared/offline";
+import { dayOf, type Booking, type Room } from "@/shared/offline";
 import type { Choice, FieldConflict } from "@/shared/sync";
 import { encryption } from "./encrypt";
 import { newId } from "./ids";
@@ -42,6 +42,12 @@ export interface Meta {
   value: unknown;
 }
 
+/** What version 8 and earlier kept of the GST brackets. */
+interface OldBracket {
+  id: string;
+  rates: { rateBp: number; effectiveFrom: string }[];
+}
+
 /**
  * The database on the device. Everything the front desk screens show comes from here, and
  * everything they save goes here first, with a line in `outbox` for the server (#10).
@@ -60,7 +66,6 @@ export class LocalDb extends Dexie {
   bills!: EntityTable<Room, "id">;
   creditNotes!: EntityTable<Room, "id">;
   prices!: EntityTable<Room, "id">;
-  gstBrackets!: EntityTable<Room, "id">;
   outbox!: EntityTable<OutboxEntry, "seq">;
   meta!: EntityTable<Meta, "key">;
   refused!: EntityTable<RefusedChange, "id">;
@@ -97,5 +102,16 @@ export class LocalDb extends Dexie {
     this.version(7).stores({ bills: "id, bookingId" });
     // 8: credit notes, which only the server makes and the device keeps to show and print (#44).
     this.version(8).stores({ creditNotes: "id, billId" });
+    // 9: each room holds its own GST rate, so the brackets go. Until the next refresh, a room keeps the rate its bracket has today.
+    this.version(9).stores({ gstBrackets: null }).upgrade(async (tx) => {
+      const today = dayOf(new Date(), "Asia/Kolkata");
+      const rates = new Map(((await tx.table("gstBrackets").toArray()) as OldBracket[]).map((b) => {
+        const byDay = [...b.rates].sort((x, y) => x.effectiveFrom.localeCompare(y.effectiveFrom));
+        return [b.id, (byDay.filter((r) => r.effectiveFrom <= today).at(-1) ?? byDay[0])?.rateBp];
+      }));
+      const rooms = (await tx.table("rooms").toArray()) as Room[];
+      // Written with put, not modify(): the rows are sealed (see encrypt.ts).
+      await tx.table("rooms").bulkPut(rooms.map((r) => ({ ...r, gstRateBp: r.gstRateBp ?? rates.get(String(r.gstBracketId)) })));
+    });
   }
 }

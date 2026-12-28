@@ -12,12 +12,12 @@ const snapshot = (): Snapshot => ({
   hotel: { id: "h1", name: "Test", timeZone: "Asia/Kolkata" },
   user: { id: "u1", name: "Asha", role: "owner" },
   permissions: ["booking.edit"],
-  roomTypes: [], rooms: [], bookings: [], guests: [], payments: [], roomStatus: [], bills: [], creditNotes: [], prices: [], gstBrackets: [], settings: [],
+  roomTypes: [], rooms: [], bookings: [], guests: [], payments: [], roomStatus: [], bills: [], creditNotes: [], prices: [], settings: [],
 });
-const room = { id: "r1", pricePaise: 200_000, deductions: [] };
+const room = { id: "r1", pricePaise: 200_000, gstRateBp: 500, deductions: [] };
 const stay = (id: string, checkIn: string, checkOut: string): Omit<BookingData, "id"> & { id: string } => ({
   id, status: "booked", guestName: "Ravi", guestPhone: "9", guestAddress: "", checkIn, checkOut,
-  nights: buildNights({ room, bracket: { rates: [{ effectiveFrom: "2017-07-01", rateBp: 500 }] }, settings: { gstRegistered: true, pricesIncludeGst: false }, checkIn, checkOut }),
+  nights: buildNights({ room, settings: { gstRegistered: true, pricesIncludeGst: false }, checkIn, checkOut }),
 });
 
 beforeEach(async () => {
@@ -101,27 +101,26 @@ describe("the calendar", () => {
 import { extendStay, moveRoom } from "@/shared/bookings";
 
 describe("extending a stay and changing the room", () => {
-  const bracket = { rates: [{ effectiveFrom: "2017-07-01", rateBp: 500 }] };
   const settings = { gstRegistered: false, pricesIncludeGst: false };
-  const old = { id: "r1", pricePaise: 200_000, deductions: [] };
-  const dearer = { id: "r2", pricePaise: 300_000, deductions: [] };
+  const old = { id: "r1", pricePaise: 200_000, gstRateBp: 500, deductions: [] };
+  const dearer = { id: "r2", pricePaise: 300_000, gstRateBp: 1200, deductions: [] };
   const booking = () => {
     const b = stay("00000000-0000-4000-8000-0000000000e1", "2027-09-01", "2027-09-03");
     return { ...b, nights: b.nights.map((n) => ({ ...n, pricePaise: 150_000 })) }; // an agreed discount
   };
   it("prices added nights at the room's current price and leaves earlier nights alone", () => {
     const b = booking();
-    const longer = extendStay(b, "2027-09-05", { room: old, bracket, settings });
+    const longer = extendStay(b, "2027-09-05", { room: old, settings });
     expect(longer.checkOut).toBe("2027-09-05");
     expect(longer.nights.map((n) => [n.date, n.pricePaise])).toEqual([["2027-09-01", 150_000], ["2027-09-02", 150_000], ["2027-09-03", 200_000], ["2027-09-04", 200_000]]);
-    expect(extendStay(b, "2027-09-04", { room: old, bracket, settings, chargedPaise: 100_000 }).nights[2]).toMatchObject({ pricePaise: 100_000, listedPricePaise: 200_000 });
-    expect(() => extendStay(b, "2027-09-03", { room: old, bracket, settings })).toThrow();
+    expect(extendStay(b, "2027-09-04", { room: old, settings, chargedPaise: 100_000 }).nights[2]).toMatchObject({ pricePaise: 100_000, listedPricePaise: 200_000 });
+    expect(() => extendStay(b, "2027-09-03", { room: old, settings })).toThrow();
   });
   it("keeps nights spent in the old room and prices the rest from the new one", () => {
     const start = booking();
-    const b = { ...start, ...extendStay(start, "2027-09-05", { room: old, bracket, settings }) };
-    const moved = moveRoom(b, "2027-09-03", { room: dearer, bracket, settings });
-    expect(moved.nights.map((n) => [n.date, n.roomId, n.pricePaise])).toEqual([["2027-09-01", "r1", 150_000], ["2027-09-02", "r1", 150_000], ["2027-09-03", "r2", 300_000], ["2027-09-04", "r2", 300_000]]);
-    expect(() => moveRoom(b, "2027-09-05", { room: dearer, bracket, settings })).toThrow();
+    const b = { ...start, ...extendStay(start, "2027-09-05", { room: old, settings }) };
+    const moved = moveRoom(b, "2027-09-03", { room: dearer, settings });
+    expect(moved.nights.map((n) => [n.date, n.roomId, n.pricePaise, n.gstRateBp])).toEqual([["2027-09-01", "r1", 150_000, 500], ["2027-09-02", "r1", 150_000, 500], ["2027-09-03", "r2", 300_000, 1200], ["2027-09-04", "r2", 300_000, 1200]]);
+    expect(() => moveRoom(b, "2027-09-05", { room: dearer, settings })).toThrow();
   });
 });

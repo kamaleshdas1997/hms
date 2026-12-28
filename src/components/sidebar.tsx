@@ -25,7 +25,7 @@ function subscribe(onChange: () => void) {
 function ConnectionChip() {
   const online = useSyncExternalStore(subscribe, () => navigator.onLine, () => true);
   return (
-    <span className={online ? "chip" : "chip offline"} role="status">
+    <span className={online ? "conn-chip" : "conn-chip offline"} role="status">
       {online ? "Online" : "Offline"}
     </span>
   );

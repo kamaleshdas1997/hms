@@ -4,7 +4,6 @@ import { assertReady, scopeOf, type Actor } from "./auth";
 import { withDb } from "./db";
 import { AppError } from "./errors";
 import { getProfile } from "./hotel-profile";
-import { listBrackets } from "./gst";
 import { listBills } from "./bills";
 import { listCreditNotes } from "./credit-notes";
 import { listBookings } from "./bookings";
@@ -16,7 +15,7 @@ import { keepWindow, type Snapshot } from "@/shared/offline";
 
 /**
  * The selected hotel's working data for a device. Later tasks add their tables here (rooms,
- * bookings, prices, GST brackets) and must keep to the window: this is what is kept offline.
+ * bookings, prices) and must keep to the window: this is what is kept offline.
  */
 /** When the plan ends and how many days of grace follow, for the device. */
 async function planTerms(actor: Actor): Promise<{ endsOn: string | null; graceDays: number }> {
@@ -30,7 +29,6 @@ export async function buildSnapshot(actor: Actor, now = new Date(), deviceId?: s
   const hotel = actor.hotel;
   if (!hotel) throw new AppError("Choose a hotel first.");
   const profile = await getProfile(actor);
-  const gst = await listBrackets(actor);
   const [roomTypes, rooms, bookings, guests, payments, roomStatus, bills, creditNotes] = await Promise.all([
     listRoomTypes(actor), listRooms(actor), listBookings(actor, keepWindow(now, hotel.timeZone)), listGuests(actor), listPayments(actor), listRoomStatuses(actor), listBills(actor), listCreditNotes(actor),
   ]);
@@ -52,12 +50,9 @@ export async function buildSnapshot(actor: Actor, now = new Date(), deviceId?: s
     bills: bills.map((b) => ({ ...b })),
     creditNotes: creditNotes.map((c) => ({ ...c })),
     prices: [],
-    // Devices keep the brackets with their start dates, so an offline bill uses the rate of its day.
-    gstBrackets: gst.brackets.map((b) => ({ ...b, hotelId: hotel.id, updatedAt: takenAt })),
     settings: [
       { key: "timeZone", value: hotel.timeZone },
       { key: "profile", value: profile },
-      { key: "gstRule", value: gst.rule },
       { key: "billSeries", value: series?.billSeries ?? null },
       // So that a device knows the plan has ended even when it is offline.
       { key: "plan", value: await planTerms(actor) },

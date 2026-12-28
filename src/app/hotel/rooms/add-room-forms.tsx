@@ -4,36 +4,34 @@ import { useMemo, useState } from "react";
 import { roomAction } from "@/app/actions";
 import { ActionForm } from "@/components/action-form";
 import { Field, SubmitButton } from "@/components/form";
-import { parseRupees, suggestBracket, type SuggestionRule } from "@/shared/money";
+import { GstRateField } from "./gst-rate-field";
+import { parseRupees, usualGstRateBp } from "@/shared/money";
 import type { RoomTypeRecord } from "@/shared/rooms";
 
 interface Props {
   types: RoomTypeRecord[];
-  brackets: { id: string; name: string }[];
-  rule: SuggestionRule;
   pricesIncludeGst: boolean;
   existing: string[];
 }
 
 const priceHint = (includes: boolean) => (includes ? "This price already includes GST." : "This price is before GST. GST is added on top.");
 
-/** The type, price and bracket fields. The type fills in its usual price, and the price suggests a bracket. */
-function useRoomFields({ types, rule, brackets }: Props) {
+/** The type, price and GST fields. The type fills in its usual price, and the price fills in the usual GST rate until the owner types one. */
+function useRoomFields({ types }: Props) {
   const [typeId, setTypeId] = useState(types[0]?.id ?? "");
   const [price, setPrice] = useState(() => (types[0]?.defaultPricePaise ? String(types[0].defaultPricePaise / 100) : ""));
-  const [bracket, setBracket] = useState<string | null>(null); // null: follow the suggestion
+  const [typedRate, setRate] = useState<string | null>(null); // null: follow the usual rate for the price
   const paise = parseRupees(price);
-  const suggested = paise === null ? brackets[0]?.id ?? "" : suggestBracket(paise, rule);
-  const chosen = bracket ?? suggested;
+  const gstRate = typedRate ?? (paise === null ? "" : String(usualGstRateBp(paise) / 100));
   return {
-    typeId, price, chosen, suggested,
+    typeId, price, gstRate,
     pickType: (id: string) => {
       setTypeId(id);
       const usual = types.find((t) => t.id === id)?.defaultPricePaise;
       if (usual != null) setPrice(String(usual / 100));
     },
     setPrice,
-    pickBracket: setBracket,
+    setRate,
   };
 }
 
@@ -49,16 +47,7 @@ function Fields({ props, f }: { props: Props; f: ReturnType<typeof useRoomFields
         </label>
       </div>
       <Field label="Price per night (₹)" name="price" value={f.price} onChange={(e) => f.setPrice(e.target.value)} inputMode="decimal" hint={priceHint(props.pricesIncludeGst)} />
-      <div className="field">
-        <label>
-          <span>GST bracket</span>
-          <select name="gstBracketId" value={f.chosen} onChange={(e) => f.pickBracket(e.target.value)} required>
-            {props.brackets.map((b) => (
-              <option key={b.id} value={b.id}>{b.name}{b.id === f.suggested ? " (suggested)" : ""}</option>
-            ))}
-          </select>
-        </label>
-      </div>
+      <GstRateField value={f.gstRate} onChange={(e) => f.setRate(e.target.value)} />
     </>
   );
 }

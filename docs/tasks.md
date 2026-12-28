@@ -156,7 +156,7 @@ The app works offline by default. Front desk screens read and write a database o
 
 - After one online login, the app opens and its front desk screens work with the internet off, including after a restart
 - Screens read and save through one shared local data layer, so later tasks do not each build their own
-- The device keeps bookings from 30 days back to 365 days ahead (assumed), plus rooms, prices, GST brackets and settings
+- The device keeps bookings from 30 days back to 365 days ahead (assumed), plus rooms with their prices and GST rates, and settings
 - Records made offline get an id that is unique across devices
 - The app asks the browser for persistent storage and warns when storage is low or not protected
 - An app update never drops changes that are waiting to sync, and changes to the local database are tested
@@ -331,20 +331,19 @@ The owner completes the hotel profile. Bills, times and prices read from it.
 - Defaults are INR and IST
 - A manager needs the hotel details permission to edit
 
-### #21 Let the super user manage GST brackets
+### #21 Let the owner set the GST rate of each room
 
-Keep GST rates as data, so that a rate change needs no code.
+The owner types a GST percentage on each room. There is no shared list: the super user does not set GST. (Changed on 27 December 2026. Before, the super user kept a list of brackets.)
 
 **Depends on:** [#13](https://github.com/kamaleshdas1997/hms/issues/13)
 
 **Done when:**
 
-- The list starts with 0%, 5% and 18%
-- The suggestion rule starts as 5% up to ₹7,500 per room per night and 18% above, and is editable
-- A rate change has a start date and never changes bills already issued
-- A bracket in use can be retired but not erased
-- An accountant has confirmed the starting rates before launch
-- Devices keep the brackets and their start dates, so offline bills use the right rate for the date
+- The owner can type any rate from 0% to 100%, with up to two decimals, on each room
+- The form fills in the usual rate, 5% up to ₹7,500 per room per night and 18% above, until the owner types another
+- Changing a room's rate changes new bookings only, never bookings already made or bills already issued
+- An accountant has confirmed the usual rates before launch
+- Devices keep each room's rate, so offline bookings and bills use it
 
 ### #22 Build room types
 
@@ -378,9 +377,9 @@ One tested calculation for price, GST, deductions and net income, used by rooms,
 - Tests cover ₹7,500, just above it, and zero
 - The same code runs on the device and the server and gives the same result, so bills work offline
 
-### #24 Build rooms with price and GST bracket
+### #24 Build rooms with price and GST rate
 
-The owner sets up each room with its number, type, price and GST bracket.
+The owner sets up each room with its number, type, price and GST rate.
 
 **Depends on:** [#22](https://github.com/kamaleshdas1997/hms/issues/22), [#23](https://github.com/kamaleshdas1997/hms/issues/23), [#11](https://github.com/kamaleshdas1997/hms/issues/11)
 
@@ -388,9 +387,9 @@ The owner sets up each room with its number, type, price and GST bracket.
 
 **Done when:**
 
-- A room has a number, type, price per night and GST bracket, and can override the hotel's check-in and checkout times
+- A room has a number, type, price per night and GST rate, and can override the hotel's check-in and checkout times
 - Room numbers are unique within a hotel
-- The app suggests a bracket from the price, and the owner can choose another
+- The app suggests a GST rate from the price, and the owner can type another
 - The form shows clearly whether the price is before or including GST
 - Rooms can be hidden without losing past bookings
 - A manager needs the room and price permission to edit
@@ -404,7 +403,7 @@ Let the owner set up a hotel quickly, for example 10 Double rooms numbered 101 t
 
 **Done when:**
 
-- The owner picks a type, count, starting number, price and GST bracket
+- The owner picks a type, count, starting number, price and GST rate
 - A preview lists every room before saving, and single rows can be changed
 - Duplicate room numbers are pointed out, and nothing is saved until they are fixed
 - All rooms are created together or not at all
@@ -933,7 +932,7 @@ One question to the database for a list, not one per row. Cache only data that i
 - The Plans page, adding many rooms and copying deductions use the same number of queries however long the list is
 - Two-step login status is read for everyone at once when the database can show it
 - Tests fail if one of these goes back to a query per row
-- GST brackets and plan definitions are cached, and an edit shows at once
+- Plan definitions are cached, and an edit shows at once
 - Bookings, payments, bills, guests, reports and permissions are never cached on the server
 - The rule is written in CLAUDE.md
 

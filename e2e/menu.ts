@@ -6,6 +6,7 @@ import { expect, type Page } from "@playwright/test";
  */
 export async function openMenu(page: Page): Promise<void> {
   const toggle = page.getByRole("button", { name: "More", exact: true });
+  await toggle.waitFor({ state: "attached" });
   if (!(await toggle.isVisible())) return;
   // The button is on the page before the page has loaded its script, so click again until it takes effect.
   await expect(async () => {

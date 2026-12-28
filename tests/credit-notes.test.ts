@@ -5,7 +5,6 @@ import { listBills, saveBill } from "@/server/bills";
 import { createBooking, listBookings } from "@/server/bookings";
 import { issueCreditNote, listCreditNotes } from "@/server/credit-notes";
 import { withDb } from "@/server/db";
-import { listBrackets } from "@/server/gst";
 import { createRoomType, createRooms } from "@/server/rooms";
 import { applyChanges } from "@/server/sync";
 import { formatBillNumber, financialYear } from "@/shared/bill-number";
@@ -60,10 +59,9 @@ beforeAll(async () => {
   owner = await hotel.owner();
   manager = await hotel.manager();
   otherOwner = await other.owner();
-  const { rule } = await listBrackets(owner);
   for (const who of [owner, otherOwner]) {
     const type = await createRoomType(who, { name: "Double" });
-    const made = await createRooms(who, Array.from({ length: 14 }, (_, i) => ({ number: String(101 + i), roomTypeId: type, pricePaise: 200_000, gstBracketId: rule.belowBracketId })));
+    const made = await createRooms(who, Array.from({ length: 14 }, (_, i) => ({ number: String(101 + i), roomTypeId: type, pricePaise: 200_000, gstRateBp: 500 })));
     if (who === owner) rooms = made;
     else otherRooms = made;
   }

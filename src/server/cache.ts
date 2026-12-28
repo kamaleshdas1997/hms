@@ -1,5 +1,5 @@
 /**
- * A small cache for data that is the same for every hotel and every person: the GST brackets and the plans' own terms.
+ * A small cache for data that is the same for every hotel and every person: the plans' own terms.
  * It is kept in memory, so each running copy of the app has its own. An edit clears the cache of the copy that took it
  * at once, and the others catch up within `TTL_MS`. Nothing else may be cached here: a hotel's bookings, payments, bills,
  * guests, reports, permissions and plan are read from the database every time, because a stale copy of those would
