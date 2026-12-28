@@ -131,6 +131,8 @@
   h3 { margin: 0 0 .5rem; font-size: 1rem; line-height: 1.35; font-weight: 650; }
   a { color: var(--color-accent-700); text-underline-offset: .2em; }
   :focus-visible { outline: 3px solid var(--color-accent-900); outline-offset: 2px; }
+  /* shadcn components draw their own focus ring. */
+  [data-slot]:focus-visible { outline: none; }
   ::selection { background: var(--color-accent-100); }
 
   /* Text boxes and lists: the same everywhere, in a Labeled or not. */

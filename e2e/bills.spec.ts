@@ -2,6 +2,7 @@ import { execFileSync } from "../tests/exec";
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { openMenu } from "./menu";
+import { addRoomType, addRoomsForm } from "./rooms-ui";
 
 const PASSWORD = "my-own-password-1";
 const PIN = "246810";
@@ -21,7 +22,7 @@ async function logInAndChoosePassword(page: Page, email: string, temporary: stri
   await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
 }
 
-test("a GST bill starts with GST on, and taking it off needs a reason and leaves who and why", async ({ page, browser, context }) => {
+test("a GST bill starts with GST on, and unticking GST bill leaves who and when", async ({ page, browser, context }) => {
   test.setTimeout(180_000);
   const hotelName = `Bill ${randomUUID().slice(0, 6)}`;
   const ownerEmail = newEmail();
@@ -38,16 +39,12 @@ test("a GST bill starts with GST on, and taking it off needs a reason and leaves
   const temporary = await admin.getByTestId("temporary-password").innerText();
 
   await logInAndChoosePassword(page, ownerEmail, temporary);
-  await page.goto("/hotel/room-types");
-  await page.getByLabel("Name", { exact: true }).fill("Suite");
-  await page.getByLabel("Usual price (₹ per night)").fill("8000");
-  await page.getByRole("button", { name: "Add room type" }).click();
-  await expect(page.getByText("Saved.")).toBeVisible();
-  await page.goto("/hotel/rooms");
-  const one = page.getByRole("form", { name: "Add a room" });
+  await addRoomType(page, "Suite", "8000");
+  const one = await addRoomsForm(page, "one");
   await one.getByLabel("Room number").fill("201");
   await one.getByRole("button", { name: "Add room" }).click();
-  await expect(page.getByText("Room 201", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("link", { name: "Open room 201" })).toBeVisible();
   await page.goto("/hotel/settings");
   const details = page.getByRole("form", { name: "Hotel details" });
   await details.getByLabel("The hotel is registered for GST").check();
@@ -88,24 +85,18 @@ test("a GST bill starts with GST on, and taking it off needs a reason and leaves
 
   const bill = page.getByRole("region", { name: "Bill", exact: true });
   await bill.getByRole("button", { name: "Prepare bill" }).click();
-  const gst = bill.getByLabel("Charge GST on this bill");
+  const gst = bill.getByLabel("GST bill", { exact: true });
   await expect(gst).toBeChecked(); // ticked by default
   await expect(bill.getByRole("row", { name: /CGST/ })).toBeVisible();
   await expect(bill.getByRole("row", { name: /SGST/ })).toBeVisible();
   await expect(bill.getByRole("row", { name: /Bill total/ })).toContainText("₹18,880"); // 2 nights of ₹8,000 at the 18% rate that suits prices above ₹7,500
   await expect(bill.getByRole("row", { name: /Balance due/ })).toContainText("₹18,880");
 
-  await gst.click();
-  const untick = bill.getByRole("form", { name: "Take GST off this bill" });
-  await expect(untick).toContainText("does not remove the legal duty to pay it");
-  await untick.getByRole("button", { name: "Take GST off" }).click();
-  await expect(bill.getByRole("alert").first()).toContainText("Give a reason"); // refused without a reason
-  await untick.getByLabel("Why is GST being taken off?").fill("Government guest");
-  await untick.getByRole("button", { name: "Take GST off" }).click();
+  await gst.click(); // unticked: a bill without GST
   await expect(bill.getByRole("row", { name: /Bill total/ })).toContainText("₹16,000");
   await expect(bill.getByRole("row", { name: /CGST/ })).toHaveCount(0);
-  await expect(bill).toContainText("GST was taken off by Asha");
-  await expect(bill).toContainText("Reason: Government guest");
+  await expect(bill).toContainText("this bill has no GST");
+  await expect(bill).toContainText("does not remove the legal duty to pay it");
 
   await gst.click();
   await expect(bill.getByRole("row", { name: /Bill total/ })).toContainText("₹18,880");

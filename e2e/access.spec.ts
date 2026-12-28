@@ -92,6 +92,7 @@ test("every page and API refuses the wrong role and the wrong hotel", async ({ b
   const a = await newPage(browser);
   await logIn(a.page, ownerA, tempA, true);
   await a.page.goto("/hotel/managers");
+  await a.page.getByRole("button", { name: "Add a manager" }).click();
   await a.page.getByLabel("Name").fill("Manager");
   await a.page.getByLabel("Email").fill(manager);
   await a.page.getByRole("button", { name: "Add manager" }).click();

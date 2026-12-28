@@ -51,7 +51,7 @@ test("can be installed as an app on a phone or a computer", async ({ page, reque
   // iPhones ignore the manifest's icons and take these.
   await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute("href", /apple-touch-icon\.png/);
   await expect(page.locator('meta[name="mobile-web-app-capable"], meta[name="apple-mobile-web-app-capable"]').first()).toHaveAttribute("content", "yes");
-  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#17604a");
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#ffffff");
   const apple = await request.get("/icons/apple-touch-icon.png");
   expect(pngSize(await apple.body())).toBe("180x180");
 
@@ -83,7 +83,7 @@ test("opens without the internet, and saves no pages or personal data", async ({
   await page.goto("/admin/hotels");
   await expect(page.getByRole("heading", { name: "You are offline" })).toBeVisible();
   // The style file came from the device too: this is the page colour.
-  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(247, 248, 247)");
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(250, 250, 250)");
   await expect(page.getByText("Super user")).toHaveCount(0); // nothing of the logged-in page
 
   await context.setOffline(false);

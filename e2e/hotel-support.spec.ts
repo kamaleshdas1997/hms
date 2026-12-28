@@ -4,11 +4,10 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { openMenu } from "./menu";
 
 const PASSWORD = "my-own-password-1";
-const manage = async (row: Locator, hotelName: string) => {
-  // The panel stays open after an action, and a second click would close it.
-  if ((await row.locator("details").getAttribute("open")) === null) {
-    await row.getByText(`Manage ${hotelName}`).click();
-  }
+const manage = async (page: Page, hotelName: string): Promise<Locator> => {
+  // The side panel stays open after an action, and a second click on its button would find the page behind it hidden.
+  if (!(await page.getByRole("dialog").isVisible())) await page.locator("tr").filter({ hasText: hotelName }).getByRole("button", { name: `Manage ${hotelName}` }).click();
+  return page.getByRole("dialog");
 };
 const newEmail = () => `${randomUUID()}@example.com`;
 
@@ -47,11 +46,11 @@ test("the super user suspends a hotel, opens it for support and reactivates it",
   await expect(owner.getByRole("heading", { name: /Welcome/ })).toBeVisible();
 
   await page.goto("/admin/hotels");
-  const row = page.getByRole("listitem").filter({ hasText: hotelName });
-  await manage(row, hotelName);
-  await row.getByLabel("Reason (kept in the log)").fill("Unpaid invoice");
-  await row.getByRole("button", { name: "Suspend hotel" }).click();
-  await expect(row).toContainText("Starter plan, suspended");
+  const row = page.locator("tr").filter({ hasText: hotelName });
+  const panel = await manage(page, hotelName);
+  await panel.getByLabel("Reason (kept in the log)").fill("Unpaid invoice");
+  await panel.getByRole("button", { name: "Suspend hotel" }).click();
+  await expect(row).toContainText("Suspended");
 
   await owner.reload();
   await expect(owner.getByRole("heading", { name: `${hotelName} is suspended` })).toBeVisible();
@@ -60,12 +59,12 @@ test("the super user suspends a hotel, opens it for support and reactivates it",
   await expect(owner.getByRole("link", { name: "Managers" })).toHaveCount(0);
 
   // Support access needs a real reason.
-  await manage(row, hotelName);
-  await row.getByLabel("Why do you need access?").fill("short");
-  await row.getByRole("button", { name: "Open for support" }).click();
+  const panel2 = await manage(page, hotelName);
+  await panel2.getByLabel("Why do you need access?").fill("short");
+  await panel2.getByRole("button", { name: "Open for support" }).click();
   await expect(page).toHaveURL("/admin/hotels"); // the browser's own length check stopped it
-  await row.getByLabel("Why do you need access?").fill("Checking the unpaid invoice with the owner");
-  await row.getByRole("button", { name: "Open for support" }).click();
+  await panel2.getByLabel("Why do you need access?").fill("Checking the unpaid invoice with the owner");
+  await panel2.getByRole("button", { name: "Open for support" }).click();
   await expect(page).toHaveURL("/hotel");
   await expect(page.getByRole("status").filter({ hasText: "Support access to" })).toContainText(hotelName);
   await expect(page.getByRole("status").filter({ hasText: "Support access to" })).toContainText("Checking the unpaid invoice");
@@ -79,9 +78,9 @@ test("the super user suspends a hotel, opens it for support and reactivates it",
   await expect(page.getByText("You do not have access to this page")).toBeVisible();
 
   await page.goto("/admin/hotels");
-  await manage(row, hotelName);
-  await row.getByRole("button", { name: "Reactivate hotel" }).click();
-  await expect(row).toContainText("Starter plan, active");
+  const panel3 = await manage(page, hotelName);
+  await panel3.getByRole("button", { name: "Reactivate hotel" }).click();
+  await expect(row).toContainText("Active");
   await owner.reload();
   await expect(owner.getByRole("heading", { name: /Welcome/ })).toBeVisible();
 });

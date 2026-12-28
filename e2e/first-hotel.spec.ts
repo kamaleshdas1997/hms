@@ -72,7 +72,7 @@ test("super user adds a hotel, its owner adds a manager and sets permissions", a
   await expect(page.getByRole("heading", { name: "Sea View is ready" })).toBeVisible();
   const ownerPassword = await temporaryPassword(page);
   await page.getByRole("link", { name: "Go to hotels" }).click();
-  await expect(page.getByRole("listitem").filter({ hasText: ownerEmail })).toContainText("Starter plan, active");
+  await expect(page.getByRole("row").filter({ hasText: ownerEmail })).toContainText("Active");
   await fitsScreen(page);
   await logOut(page);
 
@@ -83,11 +83,13 @@ test("super user adds a hotel, its owner adds a manager and sets permissions", a
   await expect(page.getByText("You do not have access to this page")).toBeVisible();
   await openMenu(page);
   await page.getByRole("link", { name: "Managers", exact: true }).click();
+  await page.getByRole("button", { name: "Add a manager" }).click();
   await page.getByLabel("Name").fill("Ravi");
   await page.getByLabel("Email").fill(managerEmail);
   await page.getByRole("button", { name: "Add manager" }).click();
   const managerPassword = await temporaryPassword(page);
-  await expect(page.getByRole("listitem").filter({ hasText: managerEmail })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("row").filter({ hasText: managerEmail })).toBeVisible();
   await fitsScreen(page);
 
   await openMenu(page);

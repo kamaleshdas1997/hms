@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { expect, test, type Page } from "@playwright/test";
 import { openMenu } from "./menu";
+import { addRoomType, addRoomsForm } from "./rooms-ui";
 
 const PASSWORD = "my-own-password-1";
 const PIN = "246810";
@@ -39,20 +40,16 @@ test("a booking is made, found and edited on the front desk without the internet
   const temporary = await admin.getByTestId("temporary-password").innerText();
 
   await logInAndChoosePassword(page, ownerEmail, temporary);
-  await page.goto("/hotel/room-types");
-  await page.getByLabel("Name", { exact: true }).fill("Double");
-  await page.getByLabel("Usual price (₹ per night)").fill("2000");
-  await page.getByRole("button", { name: "Add room type" }).click();
-  await expect(page.getByText("Saved.")).toBeVisible();
-  await page.goto("/hotel/rooms");
-  const one = page.getByRole("form", { name: "Add a room" });
+  await addRoomType(page, "Double", "2000");
+  const one = await addRoomsForm(page, "one");
   await one.getByLabel("Room number").fill("101");
   // The usual rate for the price is filled in, and the owner types another.
   await expect(one.getByLabel("GST rate (%)")).toHaveValue("5");
   await one.getByLabel("GST rate (%)").fill("12.5");
   await one.getByRole("button", { name: "Add room" }).click();
-  await expect(page.getByText("Room 101", { exact: true })).toBeVisible();
-  await expect(page.getByText("GST 12.5%")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("link", { name: "Open room 101" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "12.5%", exact: true })).toBeVisible();
 
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
@@ -219,12 +216,15 @@ test("a booking is made, found and edited on the front desk without the internet
   await list.getByRole("button", { name: "Open Cancel Me" }).click();
   const cancel = page.getByRole("region", { name: "Cancel booking" });
   await cancel.getByRole("button", { name: "Cancel booking" }).click();
+  await page.getByRole("button", { name: "Yes, cancel it" }).click();
   await expect(cancel.getByRole("status")).toContainText("Give a reason");
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await cancel.getByLabel("Reason").fill("Plans changed");
   await cancel.getByRole("button", { name: "Cancel booking" }).click();
+  await page.getByRole("button", { name: "Yes, cancel it" }).click();
   await expect(page.getByRole("region", { name: "Cancel booking" })).toHaveCount(0); // no longer cancellable
   await page.getByRole("form", { name: "Edit booking" }).getByRole("button", { name: "Cancel" }).click();
-  await expect(list.getByText("Cancelled ·")).toBeVisible();
+  await expect(list.getByRole("row", { name: /Cancel Me/ })).toContainText("Cancelled");
   await list.getByRole("button", { name: "New booking" }).click();
   const again = page.getByRole("form", { name: "New booking" });
   await again.getByLabel("Check-in date").fill("2031-06-01");
@@ -235,16 +235,16 @@ test("a booking is made, found and edited on the front desk without the internet
   // A room under repair: the bookings it affects are listed, and the room cannot be booked for those nights.
   await page.getByRole("button", { name: "Room status", exact: true }).click();
   const housekeeping = page.getByRole("region", { name: "Housekeeping" });
-  await expect(housekeeping.getByText("Room 101: Dirty")).toBeVisible(); // turned dirty when Walk In checked out
+  await expect(housekeeping.getByRole("article", { name: "Room 101" })).toContainText("Dirty"); // turned dirty when Walk In checked out
   await housekeeping.getByRole("button", { name: "Mark room 101 clean" }).click();
-  await expect(housekeeping.getByText("Room 101: Clean")).toBeVisible();
+  await expect(housekeeping.getByRole("article", { name: "Room 101" })).toContainText("Clean");
   await housekeeping.getByRole("button", { name: "Mark room 101 under repair" }).click();
   const repair = page.getByRole("form", { name: "Repair of room 101" });
   await repair.getByLabel("First night it cannot be booked").fill("2031-05-11");
   await repair.getByLabel("Expected to be ready on").fill("2031-05-12");
   await expect(repair.getByRole("alert")).toContainText("Meena Kumar");
   await repair.getByRole("button", { name: "Mark under repair" }).click();
-  await expect(housekeeping.getByText("Room 101: Under repair")).toBeVisible();
+  await expect(housekeeping.getByRole("article", { name: "Room 101" })).toContainText("Under repair");
   await page.getByRole("button", { name: "Bookings", exact: true }).click();
   await list.getByRole("button", { name: "New booking" }).click();
   const blocked = page.getByRole("form", { name: "New booking" });

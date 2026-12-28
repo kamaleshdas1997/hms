@@ -2,6 +2,7 @@ import { execFileSync } from "../tests/exec";
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { openMenu } from "./menu";
+import { addRoomType, addRoomsForm } from "./rooms-ui";
 
 const PASSWORD = "my-own-password-1";
 const newEmail = () => `${randomUUID()}@example.com`;
@@ -38,14 +39,8 @@ test("the owner sets up a room type, adds rooms in bulk, and sees what a room ea
   const owner = await (await browser.newContext()).newPage();
   await logInAndChoosePassword(owner, ownerEmail, temporary);
 
-  await owner.goto("/hotel/room-types");
-  await owner.getByLabel("Name", { exact: true }).fill("Double");
-  await owner.getByLabel("Usual price (₹ per night)").fill("2000");
-  await owner.getByRole("button", { name: "Add room type" }).click();
-  await expect(owner.getByText("Saved.")).toBeVisible();
-
-  await owner.goto("/hotel/rooms");
-  const bulk = owner.getByRole("form", { name: "Add several rooms" });
+  await addRoomType(owner, "Double", "2000");
+  const bulk = await addRoomsForm(owner, "many");
   await expect(bulk.getByLabel("Price per night (₹)")).toHaveValue("2000");
   await bulk.getByLabel("How many rooms").fill("3");
   await bulk.getByLabel("First room number").fill("101");
@@ -55,7 +50,8 @@ test("the owner sets up a room type, adds rooms in bulk, and sees what a room ea
   await expect(bulk.getByText("Used twice here").first()).toBeVisible();
   await bulk.getByLabel("Number of row 3").fill("103");
   await bulk.getByRole("button", { name: "Add 3 rooms" }).click();
-  await expect(owner.getByText("Room 103", { exact: true })).toBeVisible();
+  await owner.keyboard.press("Escape");
+  await expect(owner.getByRole("link", { name: "Open room 103" })).toBeVisible();
 
   await owner.getByRole("link", { name: "Open room 101" }).click();
   await expect(owner.getByRole("heading", { name: "Room 101" })).toBeVisible();

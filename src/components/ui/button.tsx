@@ -21,5 +21,5 @@ export function Button({ variant = "primary", className, ...props }: ButtonHTMLA
 }
 
 export function LinkButton({ variant = "primary", className, ...props }: ComponentProps<typeof Link> & { variant?: ButtonVariant }) {
-  return <Link {...props} className={buttonClass(variant, className)} />;
+  return <Link data-slot="button" {...props} className={buttonClass(variant, className)} />;
 }

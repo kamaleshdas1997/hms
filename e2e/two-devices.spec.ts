@@ -2,6 +2,7 @@ import { execFileSync } from "../tests/exec";
 import { randomUUID } from "node:crypto";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { openMenu } from "./menu";
+import { addRoomType, addRoomsForm } from "./rooms-ui";
 
 const PASSWORD = "my-own-password-1";
 const PIN = "246810";
@@ -108,17 +109,13 @@ test("two devices each run a whole stay offline, then both sync and the totals a
 
   // The first device sets the hotel up while it is online.
   const first = await setUpDevice(browser, ownerEmail, hotelName, temporary, true);
-  await first.page.goto("/hotel/room-types");
-  await first.page.getByLabel("Name", { exact: true }).fill("Double");
-  await first.page.getByLabel("Usual price (₹ per night)").fill("2000");
-  await first.page.getByRole("button", { name: "Add room type" }).click();
-  await expect(first.page.getByText("Saved.")).toBeVisible();
-  await first.page.goto("/hotel/rooms");
+  await addRoomType(first.page, "Double", "2000");
   for (const room of ["301", "302"]) {
-    const one = first.page.getByRole("form", { name: "Add a room" });
+    const one = await addRoomsForm(first.page, "one");
     await one.getByLabel("Room number").fill(room);
     await one.getByRole("button", { name: "Add room" }).click();
-    await expect(first.page.getByText(`Room ${room}`, { exact: true })).toBeVisible();
+    await first.page.keyboard.press("Escape");
+    await expect(first.page.getByRole("link", { name: `Open room ${room}` })).toBeVisible();
   }
   await openDesk(first.page, hotelName);
   await first.page.getByRole("button", { name: "Bookings", exact: true }).click();

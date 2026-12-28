@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { openMenu } from "./menu";
+import { addRoomType, addRoomsForm } from "./rooms-ui";
 
 const PASSWORD = "my-own-password-1";
 const PIN = "246810";
@@ -68,18 +69,15 @@ test("pictures of the pages", async ({ page, browser }, info) => {
 
   await logInAndChoosePassword(page, ownerEmail, temporary);
   await shot(page, "10-hotel-home");
-  await page.goto("/hotel/room-types");
-  await page.getByLabel("Name", { exact: true }).fill("Double");
-  await page.getByLabel("Usual price (₹ per night)").fill("2000");
-  await page.getByRole("button", { name: "Add room type" }).click();
-  await expect(page.getByText("Saved.")).toBeVisible();
+  await addRoomType(page, "Double", "2000");
   await shot(page, "11-room-types");
   await page.goto("/hotel/rooms");
   for (const n of ["101", "102", "103"]) {
-    const one = page.getByRole("form", { name: "Add a room" });
+    const one = await addRoomsForm(page, "one");
     await one.getByLabel("Room number").fill(n);
     await one.getByRole("button", { name: "Add room" }).click();
-    await expect(page.getByText(`Room ${n}`, { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("link", { name: `Open room ${n}` })).toBeVisible();
   }
   await shot(page, "12-rooms");
   await page.goto("/hotel/settings");
