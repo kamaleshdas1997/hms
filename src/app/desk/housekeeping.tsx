@@ -7,7 +7,7 @@ import { localDb } from "@/local/vault";
 import { dayOf } from "@/shared/offline";
 import { bookingsAffected, ROOM_STATUS_LABEL, type RoomStatusName, type RoomStatusRecord } from "@/shared/room-status";
 import { useDeskData, type Data } from "./bookings";
-import { Actions, Button, Card, Labeled, List, Notice } from "@/components/ui";
+import { Actions, Button, Card, Chip, Labeled, Notice, PageHeader } from "@/components/ui";
 
 /** Marks a room's state on the device. The latest change wins when devices meet at the server. */
 export function setRoomState(roomId: string, status: RoomStatusName, extra: { note?: string; repairFrom?: string; repairTo?: string } = {}) {
@@ -30,29 +30,30 @@ function Body({ data }: { data: Data }) {
   const statusOf = (id: string): RoomStatusRecord | undefined => data.roomStatus.find((s) => s.id === id);
   return (
     <section aria-label="Housekeeping">
-      <h2>Room status</h2>
-      <List>
+      <PageHeader title="Room status" description="Tap a button to change a room. A room under repair cannot be booked for those nights." />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {rooms.map((r) => {
           const s = statusOf(r.id);
           const name = s?.status ?? "clean";
           return (
-            <li key={r.id}>
-              <div>
-                <strong>Room {r.number}: {ROOM_STATUS_LABEL[name]}</strong>
-                {s?.status === "repair" && <span>From {s.repairFrom} until {s.repairTo}{s.note && ` · ${s.note}`}</span>}
-                {s && s.status !== "repair" && s.note && <span>{s.note}</span>}
+            <Card key={r.id} as="article" className="mb-0 flex flex-col gap-3" aria-label={`Room ${r.number}`}>
+              <div className="flex items-start justify-between gap-2">
+                <strong className="text-lg">Room {r.number}</strong>
+                <Chip tone={name === "clean" ? "good" : name === "dirty" ? "warning" : "danger"}>{ROOM_STATUS_LABEL[name]}</Chip>
               </div>
+              {s?.status === "repair" && <p className="m-0 text-sm text-muted-foreground">From {s.repairFrom} until {s.repairTo}{s.note && ` · ${s.note}`}</p>}
+              {s && s.status !== "repair" && s.note && <p className="m-0 text-sm text-muted-foreground">{s.note}</p>}
               {canMark && (
-                <Actions>
+                <Actions className="mt-auto">
                   {name !== "clean" && <Button variant="secondary" type="button" onClick={() => void setRoomState(r.id, "clean")}>Mark room {r.number} clean</Button>}
                   {name !== "dirty" && <Button variant="secondary" type="button" onClick={() => void setRoomState(r.id, "dirty")}>Mark room {r.number} dirty</Button>}
-                  <Button variant="secondary" type="button" onClick={() => setRepairing(r.id)}>Mark room {r.number} under repair</Button>
+                  <Button variant="ghost" type="button" onClick={() => setRepairing(r.id)}>Mark room {r.number} under repair</Button>
                 </Actions>
               )}
-            </li>
+            </Card>
           );
         })}
-      </List>
+      </div>
       {repairing && <RepairForm key={repairing} data={data} roomId={repairing} today={today} done={() => setRepairing(null)} />}
     </section>
   );

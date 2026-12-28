@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PageHeader } from "@/components/ui";
 import { NoAccess } from "@/components/shell";
 import { getOnboardingChoices } from "@/server/hotels";
 import { requireActor } from "@/server/request";
@@ -11,7 +12,7 @@ export default async function NewHotelPage() {
   if (!actor.isSuperUser) return <NoAccess />;
   return (
     <>
-      <h1>Add a hotel</h1>
+      <PageHeader title="Add a hotel" description="Create the hotel and its owner login. The owner gets a temporary password to change at first login." />
       <OnboardForm {...await getOnboardingChoices(actor)} />
     </>
   );

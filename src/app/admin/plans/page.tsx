@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PageHeader } from "@/components/ui";
 import { NoAccess } from "@/components/shell";
 import { listHotels } from "@/server/hotels";
 import { listInvoices, listPlanOverview, listPlans } from "@/server/plans";
@@ -15,12 +16,10 @@ export default async function PlansPage() {
   const rows = hotels.map((h) => ({ id: h.id, name: h.name, ...overview.get(h.id)! }));
   return (
     <>
-      <h1>Plans and invoices</h1>
-      <p>
-        Prices, limits and features are data: change them here, no code needed. A price change is for the future. Invoices
-        already made keep their amount, and a hotel&apos;s history keeps the terms it was moved to. The prices are placeholders until
-        the real ones are decided.
-      </p>
+      <PageHeader
+        title="Plans and invoices"
+        description="Prices, limits and features are data: change them here, no code needed. A price change is for the future. Invoices already made keep their amount, and a hotel's history keeps the terms it was moved to. The prices are placeholders until the real ones are decided."
+      />
       <PlanForms plans={plans} hotels={rows} invoices={invoices} />
     </>
   );

@@ -9,7 +9,7 @@ import { repairBlocks, type RoomStatusRecord } from "@/shared/room-status";
 import { dayOf, type Snapshot } from "@/shared/offline";
 import { rupees } from "@/shared/money";
 import type { RoomRecord, RoomTypeRecord } from "@/shared/rooms";
-import { Button } from "@/components/ui";
+import { Button, PageHeader } from "@/components/ui";
 
 const SHORT = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
 const WEEKDAY = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", timeZone: "UTC" });
@@ -46,12 +46,7 @@ export function DeskCalendar({ go }: { go: (hash: string) => void }) {
   const dates = Array.from({ length: days }, (_, i) => addDays(from, i));
   return (
     <section aria-label="Calendar">
-      <div className="title-row">
-        <div>
-          <h2>Calendar</h2>
-          <p className="today-date">{data.syncedAt ? `Last synced ${new Date(data.syncedAt).toLocaleString()}.` : "Not synced yet."} Tap any free night (+) to book.</p>
-        </div>
-      </div>
+      <PageHeader title="Calendar" description="Tap any free night (+) to book." />
       <div className="cal-controls">
         <Button variant="secondary" type="button" onClick={() => setOffset(offset - days)}>Earlier</Button>
         <Button variant="secondary" type="button" onClick={() => setOffset(0)}>Today</Button>

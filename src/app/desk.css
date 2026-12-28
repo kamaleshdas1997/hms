@@ -4,10 +4,6 @@
  * A cell of a table or of the calendar, and a row of a list, never get a shadow: there can be thousands.
  */
 
-/* A page title with the buttons of the page at its right. */
-.title-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: .75rem 1rem; margin-bottom: 1.25rem; }
-.title-row h1, .title-row h2 { margin: 0; }
-.today-date { margin: .15rem 0 0; color: var(--color-muted-foreground); }
 fieldset.plain { min-width: 0; margin: 0 0 1rem; padding: .75rem 0 0; border: 0; border-top: 1px solid var(--color-line); }
 legend { padding: 0 .35rem 0 0; font-weight: 600; }
 
@@ -37,11 +33,6 @@ legend { padding: 0 .35rem 0 0; font-weight: 600; }
 .today-line > div:first-child span { color: var(--color-muted-foreground); font-size: .875rem; }
 .today-line > .notice { flex-basis: 100%; margin: 0; font-size: .875rem; }
 .today-chips { display: flex; flex-wrap: wrap; gap: .35rem; align-items: flex-start; justify-content: flex-end; }
-
-/* Status words. */
-.chip { display: inline-block; padding: .1rem .6rem; border-radius: 999px; background: var(--color-accent-100); color: var(--color-accent-900); font-size: .75rem; font-weight: 600; line-height: 1.4; white-space: nowrap; }
-.chip.warning { border: 1px solid var(--color-warn-300); background: var(--color-warn-50); color: var(--color-warn-800); }
-.chip.info { background: var(--color-accent-100); }
 
 /* Reports: four headline figures as panels, the rest in a strip, every figure still in the table below. */
 .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin: 0 0 1rem; }
@@ -119,10 +110,6 @@ legend { padding: 0 .35rem 0 0; font-weight: 600; }
 .pin-form input { display: block; width: 8rem; }
 .pin-form label { font-size: .875rem; font-weight: 600; }
 .conflict { margin: .5rem 0; padding: .6rem .85rem; border: 1px solid var(--color-danger-200); border-radius: var(--radius-lg); background: var(--color-danger-50); }
-.manage { flex-basis: 100%; }
-.manage summary { cursor: pointer; padding: .35rem 0; color: var(--color-accent-700); font-weight: 600; }
-.manage form { margin: .5rem 0 1rem; padding: 1rem; border: 1px solid var(--color-line); border-radius: var(--radius-lg); background: var(--color-surface); }
-.manage p { margin: 0 0 .5rem; }
 
 /* Loading shapes (src/components/skeleton.tsx). */
 .skeleton { border-radius: .4rem; background: linear-gradient(90deg, #e6ebe8 25%, #f0f4f2 50%, #e6ebe8 75%); background-size: 200% 100%; animation: skeleton-shimmer 1.4s ease-in-out infinite; }

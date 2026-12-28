@@ -15,7 +15,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
       <input type="hidden" name="token" value={token} />
       <Field label="New password" name="next" type="password" autoComplete="new-password" hint={PASSWORD_RULE} />
       <Field label="Repeat new password" name="repeat" type="password" autoComplete="new-password" />
-      <SubmitButton>Save password</SubmitButton>
+      <SubmitButton className="w-full">Save password</SubmitButton>
       {state.error?.includes("Ask for a new") && (
         <p>
           <Link href="/forgot-password">Ask for a new link</Link>

@@ -16,7 +16,7 @@ export function ChangePasswordForm({ email }: { email: string }) {
       <Field label="Current password" name="current" type="password" autoComplete="current-password" />
       <Field label="New password" name="next" type="password" autoComplete="new-password" hint={PASSWORD_RULE} />
       <Field label="Repeat new password" name="repeat" type="password" autoComplete="new-password" />
-      <SubmitButton>Save password</SubmitButton>
+      <SubmitButton className="w-full">Save password</SubmitButton>
     </Card>
   );
 }

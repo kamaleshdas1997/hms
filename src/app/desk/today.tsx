@@ -11,7 +11,7 @@ import { dayOf } from "@/shared/offline";
 import { balance } from "@/shared/payments";
 import { useDeskData, type Data } from "./bookings";
 import { setRoomState } from "./housekeeping";
-import { Button, Card, Labeled, List, Notice, Switch } from "@/components/ui";
+import { Button, Card, Chip, Labeled, List, Notice, PageHeader, Switch } from "@/components/ui";
 
 const hhmm = (now: Date, timeZone: string) =>
   new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hour12: false }).format(now);
@@ -38,7 +38,7 @@ function TodayBody({ data }: { data: Data }) {
   const stateOfRoom = (b: BookingRecord) => data.roomStatus.find((s) => s.id === b.nights[0]?.roomId)?.status;
   const room = (b: BookingRecord) => data.roomStatus.find((s) => s.id === b.nights[0]?.roomId)?.status;
   const dueOf = (b: BookingRecord) => balance(totalsOf(b).totalPaise, data.payments.filter((p) => p.bookingId === b.id)).duePaise;
-  const chip = (text: string, tone: "info" | "warning" = "info") => <span className={`chip ${tone}`}>{text}</span>;
+  const chip = (text: string, tone: "good" | "warning" = "good") => <Chip tone={tone}>{text}</Chip>;
   const line = (b: BookingRecord, status: React.ReactNode) => (
     <div className="today-line">
       <div>
@@ -49,8 +49,8 @@ function TodayBody({ data }: { data: Data }) {
         {status}
         {data.waiting.has(b.id) && chip("Not confirmed yet", "warning")}
       </div>
-      {b.status === "booked" && stateOfRoom(b) === "dirty" && <span className="notice warning" role="alert">Warning: this room is dirty and has not been cleaned yet.</span>}
-      {b.status === "booked" && stateOfRoom(b) === "repair" && <span className="notice warning" role="alert">Warning: this room is marked under repair.</span>}
+      {b.status === "booked" && stateOfRoom(b) === "dirty" && <Notice tone="warning" role="alert" className="mb-0 basis-full">This room is dirty and has not been cleaned yet.</Notice>}
+      {b.status === "booked" && stateOfRoom(b) === "repair" && <Notice tone="warning" role="alert" className="mb-0 basis-full">This room is marked under repair.</Notice>}
     </div>
   );
   const arrivalState = (b: BookingRecord) => (room(b) === "dirty" ? chip("Dirty", "warning") : room(b) === "repair" ? chip("Under repair", "warning") : chip("Clean"));
@@ -58,13 +58,11 @@ function TodayBody({ data }: { data: Data }) {
 
   return (
     <section aria-label="Today">
-      <div className="title-row">
-        <div>
-          <h2>Today</h2>
-          <p className="today-date">{new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "long", day: "numeric", month: "short", year: "numeric" }).format(new Date())}</p>
-        </div>
-        {canEdit && <Button type="button" onClick={() => { window.location.hash = "booking/new"; }}>New booking</Button>}
-      </div>
+      <PageHeader
+        title="Today"
+        description={new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "long", day: "numeric", month: "short", year: "numeric" }).format(new Date())}
+        actions={canEdit && <Button type="button" onClick={() => { window.location.hash = "booking/new"; }}>New booking</Button>}
+      />
       <div className="today-grid">
         <Card as="section" className="today-col" aria-label="Arriving">
           <h3>Arriving ({view.arrivals.length})</h3>
@@ -91,7 +89,7 @@ function TodayBody({ data }: { data: Data }) {
           {view.staying.length === 0 ? <p>Nobody else is staying.</p> : (
             <List>
               {view.staying.map((b) => (
-                <li key={b.id}>{line(b, <span className="chip checked-in">Checked in</span>)}{canEdit && <Button variant="secondary" type="button" aria-label={`Check out ${b.guestName} early`} onClick={() => setLeaving(b.id)}>Check out early</Button>}</li>
+                <li key={b.id}>{line(b, <Chip tone="neutral">Checked in</Chip>)}{canEdit && <Button variant="secondary" type="button" aria-label={`Check out ${b.guestName} early`} onClick={() => setLeaving(b.id)}>Check out early</Button>}</li>
               ))}
             </List>
           )}

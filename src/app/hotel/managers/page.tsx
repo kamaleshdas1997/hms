@@ -6,7 +6,7 @@ import { listManagers } from "@/server/staff";
 import { formatDate } from "@/shared/format";
 import { ResetTwoStep } from "@/components/reset-two-step";
 import { AddManagerForm, RemoveManagerForm } from "./manager-forms";
-import { List } from "@/components/ui";
+import { Button, Chip, FormSheet, PageHeader, TableScroll } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Managers" };
 
@@ -19,29 +19,44 @@ export default async function ManagersPage() {
   const managers = await listManagers(actor);
   return (
     <>
-      <h1>Managers</h1>
+      <PageHeader
+        title="Managers"
+        description="People who work at this hotel. What they may do is set in Manager permissions."
+        actions={
+          <FormSheet trigger={<Button>Add a manager</Button>} title="Add a manager" description="They get a temporary password and choose their own at first login.">
+            <AddManagerForm key={actor.hotel.id} />
+          </FormSheet>
+        }
+      />
       {managers.length === 0 ? (
         <Empty>No managers yet.</Empty>
       ) : (
-        <List>
-          {managers.map((m) => (
-            <li key={m.id}>
-              <div>
-                <strong>{m.name}</strong>
-                <span>{m.email}</span>
-                <span>
-                  Added {formatDate(m.addedAt, timeZone)}
-                  {m.waitingForFirstLogin && ", has not chosen a password yet"}
-                </span>
-              </div>
-              {m.hasTwoStep && <ResetTwoStep people={[{ id: m.id, name: m.name, hasTwoStep: true }]} />}
-              {m.id !== actor.userId && <RemoveManagerForm userId={m.id} name={m.name} />}
-            </li>
-          ))}
-        </List>
+        <TableScroll tabIndex={0}>
+          <table aria-label="Managers">
+            <thead>
+              <tr><th>Name</th><th>Email</th><th>Added</th><th /></tr>
+            </thead>
+            <tbody>
+              {managers.map((m) => (
+                <tr key={m.id}>
+                  <td><strong>{m.name}</strong></td>
+                  <td>{m.email}</td>
+                  <td>
+                    {formatDate(m.addedAt, timeZone)}
+                    {m.waitingForFirstLogin && <> <Chip tone="warning">No password chosen yet</Chip></>}
+                  </td>
+                  <td>
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {m.hasTwoStep && <ResetTwoStep people={[{ id: m.id, name: m.name, hasTwoStep: true }]} />}
+                      {m.id !== actor.userId && <RemoveManagerForm userId={m.id} name={m.name} />}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
       )}
-      <h2>Add a manager</h2>
-      <AddManagerForm key={actor.hotel.id} />
     </>
   );
 }

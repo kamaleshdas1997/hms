@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PageHeader } from "@/components/ui";
 import { NoAccess } from "@/components/shell";
 import { getProfile } from "@/server/hotel-profile";
 import { requireActor } from "@/server/request";
@@ -12,8 +13,7 @@ export default async function HotelSettingsPage() {
   const profile = await getProfile(actor);
   return (
     <>
-      <h1>Hotel details</h1>
-      <p>Bills, check-in and checkout times and prices read from this page.</p>
+      <PageHeader title="Hotel details" description="Bills, check-in and checkout times and prices read from this page." />
       <ProfileForm key={JSON.stringify(profile)} profile={profile} />
     </>
   );

@@ -20,7 +20,7 @@ export function ForgotPasswordForm() {
     <Card as="form" action={action}>
       <FormError message={state.error} />
       <Field label="Email" name="email" type="email" autoComplete="username" />
-      <SubmitButton>Send the link</SubmitButton>
+      <SubmitButton className="w-full">Send the link</SubmitButton>
     </Card>
   );
 }

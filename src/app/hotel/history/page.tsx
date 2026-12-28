@@ -7,7 +7,7 @@ import { listHistory } from "@/server/history";
 import { requireActor } from "@/server/request";
 import { changes, sentence } from "@/shared/audit-text";
 import { formatDate } from "@/shared/format";
-import { Button, Card, Labeled, List, Notice } from "@/components/ui";
+import { Button, Card, Chip, Labeled, List, Notice, PageHeader } from "@/components/ui";
 
 export const metadata: Metadata = { title: "History of changes" };
 
@@ -29,19 +29,18 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   const keep = new URLSearchParams(Object.entries({ who: p.who, action: p.action, from: p.from, to: p.to }).filter(([, v]) => v) as [string, string][]);
   return (
     <>
-      <h1>History of changes</h1>
-      <p>Everything that was changed in {actor.hotel.name}, with who did it and when. Only you can see this.</p>
+      <PageHeader title="History of changes" description={`Everything that was changed in ${actor.hotel.name}, with who did it and when. Only you can see this.`} />
       {problem && <Notice tone="warning" role="alert">{problem}</Notice>}
       {result && (
         <>
-          <Card as="form" method="get" aria-label="Filter the history">
+          <Card as="form" method="get" aria-label="Filter the history" className="grid items-end gap-x-4 sm:grid-cols-2 lg:grid-cols-4">
             <Labeled as="div"><label><span>Person</span>
               <select name="who" defaultValue={p.who ?? ""}><option value="">Everyone</option>{result.people.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label></Labeled>
             <Labeled as="div"><label><span>What was done</span>
               <select name="action" defaultValue={p.action ?? ""}><option value="">Anything</option>{result.actions.map((a) => <option key={a} value={a}>{sentence({ action: a, actorName: "Someone", support: false }).replace(/^Someone /, "")}</option>)}</select></label></Labeled>
             <Labeled as="div"><label><span>From</span><input type="date" name="from" defaultValue={p.from ?? ""} /></label></Labeled>
             <Labeled as="div"><label><span>To</span><input type="date" name="to" defaultValue={p.to ?? ""} /></label></Labeled>
-            <Button type="submit">Show</Button>{" "}<Link href="/hotel/history">Clear</Link>
+            <div className="mb-4 flex items-center gap-3 sm:col-span-2 lg:col-span-4"><Button type="submit">Show</Button><Link href="/hotel/history">Clear</Link></div>
           </Card>
           {result.entries.length === 0 ? <Empty>No changes match.</Empty> : (
             <List aria-label="Changes">
@@ -51,7 +50,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                   <li key={e.id}>
                     <div>
                       <strong>{sentence(e)}</strong>
-                      {e.support && <span className="notice warning">Made by the app owner&apos;s support staff while the hotel was open for support.</span>}
+                      {e.support && <Chip tone="warning">Made by the app owner&apos;s support staff while the hotel was open for support.</Chip>}
                       <span>{formatDate(new Date(e.at), timeZone)}</span>
                       {detail.length > 0 && <ul>{detail.slice(0, 12).map((d) => <li key={d}>{d}</li>)}</ul>}
                     </div>

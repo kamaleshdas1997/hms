@@ -28,7 +28,7 @@ import { parseRupees, rupees } from "@/shared/money";
 import { dayOf, type Snapshot } from "@/shared/offline";
 import type { HotelProfile } from "@/shared/hotel-profile";
 import type { RoomRecord, RoomTypeRecord } from "@/shared/rooms";
-import { Actions, Button, Card, Chip, Labeled, List, Notice, Switch, Tabs, buttonClass, type ChipTone } from "@/components/ui";
+import { Actions, Button, Card, Chip, Labeled, List, Notice, PageHeader, Switch, TableScroll, Tabs, buttonClass, type ChipTone } from "@/components/ui";
 
 const formatDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
 const STATUS: Record<string, string> = { booked: "Booked", checked_in: "Checked in", checked_out: "Checked out", cancelled: "Cancelled", no_show: "No-show" };
@@ -79,40 +79,66 @@ export function DeskBookings({ view, go }: { view: string; go: (hash: string) =>
 
 export type Data = NonNullable<ReturnType<typeof useDeskData>>;
 
+const STATUS_TONE: Record<string, ChipTone> = { booked: "neutral", checked_in: "good", checked_out: "neutral", cancelled: "danger", no_show: "danger" };
+
 function BookingList({ data, canEdit, go }: { data: Data; canEdit: boolean; go: (hash: string) => void }) {
   const [query, setQuery] = useState("");
+  const [status, setStatus] = useState("all");
   const numbers = useMemo(() => new Map(data.rooms.map((r) => [r.id, r.number])), [data.rooms]);
   const found = searchBookings(
     [...data.bookings].sort((a, b) => b.checkIn.localeCompare(a.checkIn)), numbers, query,
-  );
+  ).filter((b) => status === "all" || b.status === status);
   return (
     <section aria-label="Bookings">
-      <h2>Bookings</h2>
-      {canEdit && <p><Button type="button" onClick={() => go("booking/new")}>New booking</Button></p>}
-      <Labeled as="div">
-        <label>
-          <span>Find by guest name, phone or room number</span>
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
-        </label>
-      </Labeled>
+      <PageHeader
+        title="Bookings"
+        actions={canEdit && <Button type="button" onClick={() => go("booking/new")}>New booking</Button>}
+      />
+      <div className="mb-4 flex flex-wrap items-end gap-3">
+        <Labeled as="div" className="mb-0 min-w-56 flex-1">
+          <label>
+            <span>Find by guest name, phone or room number</span>
+            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
+          </label>
+        </Labeled>
+        <Labeled as="div" className="mb-0 w-44">
+          <label>
+            <span>Status</span>
+            <select value={status} onChange={(e) => setStatus(e.target.value)}>
+              <option value="all">All</option>
+              {Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+          </label>
+        </Labeled>
+      </div>
       {found.length === 0 ? (
         <p>{data.bookings.length ? "No booking matches." : "No bookings on this device yet."}</p>
       ) : (
-        <List>
-          {found.map((b) => {
-            const roomNumbers = [...new Set(b.nights.map((n) => numbers.get(n.roomId) ?? "?"))].join(", ");
-            return (
-              <li key={b.id}>
-                <div>
-                  <strong>{b.guestName}</strong>
-                  <span>Room {roomNumbers} · {formatDay(b.checkIn)} to {formatDay(b.checkOut)} · {b.nights.length} {b.nights.length === 1 ? "night" : "nights"}</span>
-                  <span>{STATUS[b.status]} · {rupees(totalsOf(b).totalPaise)} · {STATUS_LABEL[balance(totalsOf(b).totalPaise, data.payments.filter((p) => p.bookingId === b.id)).status].split(" (")[0]}{data.waiting.has(b.id) && " · Not confirmed yet"}</span>
-                </div>
-                {canEdit && <Button variant="secondary" type="button" onClick={() => go(`booking/edit/${b.id}`)}>Open {b.guestName}</Button>}
-              </li>
-            );
-          })}
-        </List>
+        <TableScroll tabIndex={0}>
+          <table aria-label="Bookings list">
+            <thead>
+              <tr><th>Guest</th><th>Room</th><th>Stay</th><th>Status</th><th>Total</th><th>Payment</th><th /></tr>
+            </thead>
+            <tbody>
+              {found.map((b) => {
+                const roomNumbers = [...new Set(b.nights.map((n) => numbers.get(n.roomId) ?? "?"))].join(", ");
+                const total = totalsOf(b).totalPaise;
+                const paid = balance(total, data.payments.filter((p) => p.bookingId === b.id)).status;
+                return (
+                  <tr key={b.id}>
+                    <td><strong>{b.guestName}</strong>{data.waiting.has(b.id) && <small className="block text-muted-foreground">Not confirmed yet</small>}</td>
+                    <td>{roomNumbers}</td>
+                    <td>{formatDay(b.checkIn)} to {formatDay(b.checkOut)} <small className="block text-muted-foreground">{b.nights.length} {b.nights.length === 1 ? "night" : "nights"}</small></td>
+                    <td><Chip tone={STATUS_TONE[b.status] ?? "neutral"}>{STATUS[b.status]}</Chip></td>
+                    <td>{rupees(total)}</td>
+                    <td><Chip tone={paid === "paid" || paid === "overpaid" ? "good" : paid === "partly_paid" ? "warning" : "neutral"}>{STATUS_LABEL[paid].split(" (")[0]}</Chip></td>
+                    <td>{canEdit && <Button variant="secondary" type="button" onClick={() => go(`booking/edit/${b.id}`)}>Open {b.guestName}</Button>}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </TableScroll>
       )}
       {data.permissions.includes("guest.view_id") && <FormCExport today={dayOf(new Date(), data.hotel?.timeZone ?? "Asia/Kolkata")} />}
     </section>

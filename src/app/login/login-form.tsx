@@ -22,7 +22,7 @@ export function LoginForm() {
         onChange={(e) => setEmail(e.target.value)}
       />
       <Field label="Password" name="password" type="password" autoComplete="current-password" />
-      <SubmitButton>Log in</SubmitButton>
+      <SubmitButton className="w-full">Log in</SubmitButton>
       <p>
         <Link href="/forgot-password">Forgot your password?</Link>
       </p>
@@ -44,7 +44,7 @@ function CodeStep() {
       ) : (
         <Field label="6-digit code from your authenticator app" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} />
       )}
-      <SubmitButton>Log in</SubmitButton>
+      <SubmitButton className="w-full">Log in</SubmitButton>
       <p>
         <Button variant="secondary" type="button" onClick={() => setRecovery(!recovery)}>
           {recovery ? "Use the app's code instead" : "Use a recovery code"}
