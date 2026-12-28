@@ -110,5 +110,5 @@ The plan is in [ui-redesign.md](ui-redesign.md). Task names U1 to U28 are the pl
 - [ ] [#96](https://github.com/kamaleshdas1997/hms/issues/96) Remove the old styles (needs #79, #86, #93)
 - [x] [#97](https://github.com/kamaleshdas1997/hms/issues/97) Update the Playwright tests and screenshots (needs #96)
 - [ ] [#98](https://github.com/kamaleshdas1997/hms/issues/98) Accessibility and phone pass (needs #96)
-- [ ] [#99](https://github.com/kamaleshdas1997/hms/issues/99) Add charts to reports (needs #89)
+- [x] [#99](https://github.com/kamaleshdas1997/hms/issues/99) Add charts to reports (needs #89)
 - [ ] [#100](https://github.com/kamaleshdas1997/hms/issues/100) Add dark mode (needs #96)

@@ -23,6 +23,12 @@ function Bars({ title, rows }: { title: string; rows: { name: string; rupees: nu
           <Bar dataKey="rupees" fill="var(--color-rupees)" radius={4} />
         </BarChart>
       </ChartContainer>
+      {/* The same figures as numbers, so nothing depends on seeing the chart. */}
+      <table aria-label={title} className="mt-3 text-sm">
+        <tbody>
+          {rows.map((r) => <tr key={r.name}><th scope="row">{r.name}</th><td>{rupees(Math.round(r.rupees * 100))}</td></tr>)}
+        </tbody>
+      </table>
     </Card>
   );
 }
