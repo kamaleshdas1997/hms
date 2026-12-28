@@ -99,7 +99,7 @@ function DeskBody() {
       {sync?.error && <Notice role="alert">Sync problem: {sync.error}</Notice>}
       <PlanBanner role={view.user.role} />
       <RefusedList />
-      <Tabs className="desk-tabs" aria-label="Front desk">
+      <Tabs className="desk-tabs max-md:flex-nowrap max-md:overflow-x-auto max-md:mb-0" aria-label="Front desk">
         <Button variant="secondary" type="button" aria-current={hash === "" ? "page" : undefined} onClick={() => go("")}>Overview</Button>{" "}
         <Button variant="secondary" type="button" aria-current={hash === "today" ? "page" : undefined} onClick={() => go("today")}>Today</Button>{" "}
         <Button variant="secondary" type="button" aria-current={hash === "rooms" ? "page" : undefined} onClick={() => go("rooms")}>Room status</Button>{" "}

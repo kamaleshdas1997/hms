@@ -8,7 +8,7 @@ import { parseRupees, rupees } from "@/shared/money";
 import { repairBlocks } from "@/shared/room-status";
 import type { Data } from "./bookings";
 import { setRoomState } from "./housekeeping";
-import { Button, Card, Labeled, Notice } from "@/components/ui";
+import { Actions, Button, Card, Labeled, Notice } from "@/components/ui";
 
 /** Extend a stay, or move it to another room from a night on. The server checks the rooms again when it syncs. */
 export function StayChanges({ booking, data }: { booking: BookingRecord; data: Data }) {
@@ -115,8 +115,8 @@ export function CancelPanel({ booking, data, today }: { booking: BookingRecord; 
       {message && <Notice role="status">{message}</Notice>}
       <Labeled as="div"><label><span>Reason</span><input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} /></label></Labeled>
       <Labeled as="div"><label><span>Keep part of the money as a charge (₹), if any</span><input value={keep} inputMode="decimal" onChange={(e) => setKeep(e.target.value)} /></label></Labeled>
-      <Button type="button" onClick={() => void apply("cancelled")}>Cancel booking</Button>{" "}
-      {canNoShow && <Button variant="secondary" type="button" onClick={() => void apply("no_show")}>Mark as no-show</Button>}
+      <Actions><Button variant="danger" type="button" onClick={() => void apply("cancelled")}>Cancel booking</Button>
+      {canNoShow && <Button variant="secondary" type="button" onClick={() => void apply("no_show")}>Mark as no-show</Button>}</Actions>
     </Card>
   );
 }

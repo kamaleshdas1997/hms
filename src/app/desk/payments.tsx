@@ -81,8 +81,9 @@ export function PaymentsPanel({ booking, payments, canRecord, canRefund, today }
         </List>
       )}
       {message && <Notice role="status">{message}</Notice>}
+      <div className="mt-5 grid gap-5 md:grid-cols-2 md:items-start">
       {canRecord && (
-        <form onSubmit={addPayment} aria-label="Record a payment">
+        <form onSubmit={addPayment} aria-label="Record a payment" className="rounded-lg border border-line p-4">
           <Labeled as="div"><label><span>Payment amount (₹)</span><input value={amount} inputMode="decimal" onChange={(e) => setAmount(e.target.value)} /></label></Labeled>
           <Labeled as="div">
             <label><span>Paid by</span>
@@ -95,12 +96,13 @@ export function PaymentsPanel({ booking, payments, canRecord, canRefund, today }
         </form>
       )}
       {canRefund && (
-        <form onSubmit={addRefund} aria-label="Record a refund">
+        <form onSubmit={addRefund} aria-label="Record a refund" className="rounded-lg border border-line p-4">
           <Labeled as="div"><label><span>Refund amount (₹)</span><input value={refundAmount} inputMode="decimal" onChange={(e) => setRefundAmount(e.target.value)} /></label></Labeled>
           <Labeled as="div"><label><span>Reason for the refund</span><input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} /></label></Labeled>
           <Button variant="secondary" type="submit">Record refund</Button>
         </form>
       )}
+      </div>
     </Card>
   );
 }

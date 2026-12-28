@@ -28,7 +28,7 @@ import { parseRupees, rupees } from "@/shared/money";
 import { dayOf, type Snapshot } from "@/shared/offline";
 import type { HotelProfile } from "@/shared/hotel-profile";
 import type { RoomRecord, RoomTypeRecord } from "@/shared/rooms";
-import { Actions, Button, Card, Labeled, List, Notice, Switch, Tabs, buttonClass } from "@/components/ui";
+import { Actions, Button, Card, Chip, Labeled, List, Notice, Switch, Tabs, buttonClass, type ChipTone } from "@/components/ui";
 
 const formatDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
 const STATUS: Record<string, string> = { booked: "Booked", checked_in: "Checked in", checked_out: "Checked out", cancelled: "Cancelled", no_show: "No-show" };
@@ -258,8 +258,8 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
   return (
     <>
     {existing && <BookingHeader booking={existing} data={data} />}
-    <div id="booking-details" />
-    <Card as="form" onSubmit={save} aria-label={existing ? "Edit booking" : "New booking"}>
+    <div id="booking-details" className="scroll-mt-44" />
+    <form onSubmit={save} aria-label={existing ? "Edit booking" : "New booking"}>
       <h2 className={existing ? "sr-only" : undefined}>{existing ? `Booking of ${existing.guestName}` : "New booking"}</h2>
       {error && <Notice tone="error" role="alert">{error}</Notice>}
       <div className="booking-grid">
@@ -420,7 +420,7 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
       )}
       </section>
         </div>
-        <aside className="booking-summary card"><h3>Booking summary</h3>
+        <Card as="aside" className="booking-summary"><h3>Booking summary</h3>
       {nights && totals && (
         <table aria-label="Total">
           <tbody>
@@ -435,14 +435,20 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
       <Button type="submit" disabled={saving}>{existing ? "Save changes" : "Save booking"}</Button>
       <Button variant="secondary" type="button" onClick={done}>Cancel</Button>
         </Actions>
-        </aside>
+        </Card>
       </div>
-    </Card>
-    {existing && <div id="booking-stay"><StayChanges booking={existing} data={data} /><CancelPanel booking={existing} data={data} today={today} /></div>}
-    {existing && <div id="booking-bill"><BillPanel booking={existing} data={data} /></div>}
-    <div id="booking-payments" />
+    </form>
     {existing && (
-      <PaymentsPanel booking={existing} payments={data.payments} canRecord={data.permissions.includes("payment.record")} canRefund={data.permissions.includes("payment.refund")} today={today} />
+      // The same width as the form's sections, so that the page reads as one column with the summary beside it.
+      <div className="booking-grid">
+        <div className="booking-main">
+          <div id="booking-stay" className="grid gap-5"><StayChanges booking={existing} data={data} /><CancelPanel booking={existing} data={data} today={today} /></div>
+          <div id="booking-bill"><BillPanel booking={existing} data={data} /></div>
+          <div id="booking-payments">
+            <PaymentsPanel booking={existing} payments={data.payments} canRecord={data.permissions.includes("payment.record")} canRefund={data.permissions.includes("payment.refund")} today={today} />
+          </div>
+        </div>
+      </div>
     )}
     </>
   );
@@ -473,18 +479,19 @@ function BookingHeader({ booking, data }: { booking: BookingRecord; data: Data }
   const roomNumbers = [...new Set(booking.nights.map((n) => numbers.get(n.roomId) ?? "?"))].join(", ");
   const total = totalsOf(booking).totalPaise;
   const bal = balance(total, data.payments.filter((p) => p.bookingId === booking.id));
-  const tone = booking.status === "checked_in" ? "checked-in" : booking.status === "cancelled" || booking.status === "no_show" ? "warning" : "";
+  const tone: ChipTone = booking.status === "checked_in" ? "good" : booking.status === "cancelled" || booking.status === "no_show" ? "warning" : "neutral";
+  const owing = bal.duePaise > 0;
   return (
     <Card as="section" className="booking-head" aria-label="Booking summary">
-      <div>
-        <p className="booking-name"><strong>{booking.guestName}</strong> <span className={`chip ${tone}`}>{STATUS[booking.status]}</span></p>
-        <p>Room {roomNumbers} · {formatDay(booking.checkIn)} to {formatDay(booking.checkOut)} ({booking.nights.length} {booking.nights.length === 1 ? "night" : "nights"})</p>
+      <div className="min-w-0">
+        <p className="booking-name flex flex-wrap items-center gap-2"><strong>{booking.guestName}</strong> <Chip tone={tone}>{STATUS[booking.status]}</Chip></p>
+        <p className="mt-1 text-sm text-muted">Room {roomNumbers} · {formatDay(booking.checkIn)} to {formatDay(booking.checkOut)} ({booking.nights.length} {booking.nights.length === 1 ? "night" : "nights"})</p>
       </div>
       <dl className="booking-figures">
         <div><dt>Booking total</dt><dd>{rupees(total)}</dd></div>
-        <div><dt>{bal.duePaise < 0 ? "Paid in advance" : "Balance due"}</dt><dd>{rupees(Math.abs(bal.duePaise))}</dd></div>
+        <div><dt>{bal.duePaise < 0 ? "Paid in advance" : "Balance due"}</dt><dd className={owing ? "text-danger-700" : undefined}>{rupees(Math.abs(bal.duePaise))}</dd></div>
       </dl>
-      <Tabs className="booking-tabs" aria-label="Booking sections">
+      <Tabs className="booking-tabs mb-0 max-md:flex-nowrap max-md:overflow-x-auto" aria-label="Booking sections">
         {SECTIONS.map(([id, label]) => (
           <Button variant="secondary" key={id} type="button" aria-current={here === id ? "true" : undefined} onClick={() => { setHere(id); document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>{label}</Button>
         ))}
