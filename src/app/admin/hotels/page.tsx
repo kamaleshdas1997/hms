@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { NoAccess } from "@/components/shell";
 import { Empty } from "@/components/state";
 import { getRetentionDays } from "@/server/retention";
@@ -9,7 +8,7 @@ import { ResetTwoStep } from "@/components/reset-two-step";
 import { listHotels } from "@/server/hotels";
 import { requireActor } from "@/server/request";
 import { formatDate } from "@/shared/format";
-import { List, buttonClass } from "@/components/ui";
+import { Button, Chip, FormSheet, LinkButton, PageHeader, TableScroll } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Hotels" };
 
@@ -19,31 +18,40 @@ export default async function HotelsPage() {
   const [hotels, retentionDays] = await Promise.all([listHotels(actor), getRetentionDays(actor)]);
   return (
     <>
-      <div className="title-row">
-        <h1>Hotels</h1>
-        <Link href="/admin/hotels/new" className={buttonClass()}>Add a hotel</Link>
-      </div>
-      <RetentionSetting days={retentionDays} />
+      <PageHeader
+        title="Hotels"
+        description="Every hotel on the app, with its owner and plan."
+        actions={<LinkButton href="/admin/hotels/new">Add a hotel</LinkButton>}
+      />
       {hotels.length === 0 ? (
         <Empty>No hotels yet. Add the first one to give its owner a login.</Empty>
       ) : (
-        <List>
-          {hotels.map((h) => (
-            <li key={h.id}>
-              <div>
-                <strong>{h.name}</strong>
-                <span>{h.owners}</span>
-              </div>
-              <div>
-                <span>{h.plan} plan, {h.status}</span>
-                <span>Added {formatDate(h.createdAt, h.timeZone)}</span>
-              </div>
-              <ResetTwoStep people={h.ownerList} />
-              <HotelActions id={h.id} name={h.name} suspended={h.status === "suspended"} />
-            </li>
-          ))}
-        </List>
+        <TableScroll tabIndex={0}>
+          <table aria-label="Hotels">
+            <thead>
+              <tr><th>Hotel</th><th>Owner</th><th>Plan</th><th>Status</th><th>Added</th><th /></tr>
+            </thead>
+            <tbody>
+              {hotels.map((h) => (
+                <tr key={h.id}>
+                  <td><strong>{h.name}</strong></td>
+                  <td>{h.owners}</td>
+                  <td>{h.plan}</td>
+                  <td><Chip tone={h.status === "suspended" ? "danger" : "good"}>{h.status === "suspended" ? "Suspended" : "Active"}</Chip></td>
+                  <td>{formatDate(h.createdAt, h.timeZone)}</td>
+                  <td>
+                    <FormSheet trigger={<Button variant="secondary" aria-label={`Manage ${h.name}`}>Manage</Button>} title={h.name} description="Suspend, open for support, or reset an owner's two-step login.">
+                      <HotelActions id={h.id} name={h.name} suspended={h.status === "suspended"} />
+                      <ResetTwoStep people={h.ownerList} />
+                    </FormSheet>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
       )}
+      <RetentionSetting days={retentionDays} />
     </>
   );
 }

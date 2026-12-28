@@ -19,6 +19,7 @@ import { DeskReports } from "./reports";
 import { ONLINE_ONLY, type Snapshot } from "@/shared/offline";
 import { CLOCK_WARNING_SECONDS } from "@/shared/sync";
 import { SHOW_OFFLINE } from "@/shared/features";
+import { DeskOverview } from "./overview";
 import { AuthPage, Button, LinkButton, Notice, Tabs } from "@/components/ui";
 
 interface View {
@@ -118,13 +119,14 @@ function DeskBody() {
       {hash === "rooms" && <DeskHousekeeping />}
       {hash === "reports" && <DeskReports go={go} />}
       {hash === "" && <>
-      <ul className="mb-8 grid list-none gap-3 p-0 sm:grid-cols-2 lg:grid-cols-4 [&>li]:rounded-xl [&>li]:border [&>li]:border-line [&>li]:bg-surface [&>li]:p-4 [&>li]:shadow-card">
-        <li>{view.rooms} rooms on this device</li>
-        <li>{view.bookings} bookings on this device</li>
-        {SHOW_OFFLINE && <li data-testid="waiting">{sync?.waiting ?? 0} changes waiting to be sent</li>}
-        {SHOW_OFFLINE && <li>Data from {new Date(view.syncedAt).toLocaleString()}</li>}
-      </ul>
-      {SHOW_OFFLINE && <><h2>Needs the internet</h2><p>{ONLINE_ONLY.join(", ")}.</p></>}
+        <DeskOverview />
+        {SHOW_OFFLINE && (
+          <ul className="my-8 grid list-none gap-3 p-0 sm:grid-cols-2 [&>li]:rounded-xl [&>li]:border [&>li]:border-line [&>li]:bg-surface [&>li]:p-4 [&>li]:shadow-card">
+            <li data-testid="waiting">{sync?.waiting ?? 0} changes waiting to be sent</li>
+            <li>Data from {new Date(view.syncedAt).toLocaleString()}</li>
+          </ul>
+        )}
+        {SHOW_OFFLINE && <><h2>Needs the internet</h2><p>{ONLINE_ONLY.join(", ")}.</p></>}
       </>}
     </main>
   );

@@ -11,8 +11,7 @@ export function HotelActions({ id, name, suspended }: { id: string; name: string
   );
   const [supportState, supportAction] = useActionState(startSupportAction, {});
   return (
-    <details className="manage">
-      <summary>Manage {name}</summary>
+    <div aria-label={`Manage ${name}`} className="flex flex-col gap-6">
       <form action={statusAction} aria-label={suspended ? "Reactivate" : "Suspend"}>
         <FormError message={statusState.error} />
         <input type="hidden" name="hotelId" value={id} />
@@ -33,6 +32,6 @@ export function HotelActions({ id, name, suspended }: { id: string; name: string
         <Field label="Why do you need access?" name="reason" minLength={10} maxLength={500} />
         <SubmitButton variant="secondary">Open for support</SubmitButton>
       </form>
-    </details>
+    </div>
   );
 }
