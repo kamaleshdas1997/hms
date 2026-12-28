@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { saveManagerPermissionsAction } from "@/app/actions";
+import { useSavedToast } from "@/components/use-saved-toast";
 import { FormError, SubmitButton } from "@/components/form";
 import { MANAGER_PERMISSIONS, type Permission } from "@/shared/permissions";
 import { Button, Card, Notice, Switch } from "@/components/ui";
@@ -10,6 +11,7 @@ const AREAS = [...new Set(MANAGER_PERMISSIONS.map((p) => p.area))];
 
 export function PermissionsForm({ saved }: { saved: Permission[] }) {
   const [state, action] = useActionState(saveManagerPermissionsAction, {});
+  useSavedToast(state.done);
   /** Switches the owner moved since the last save. */
   const [changes, setChanges] = useState<Partial<Record<Permission, boolean>>>({});
   const [askingReset, setAskingReset] = useState(false);
@@ -28,9 +30,6 @@ export function PermissionsForm({ saved }: { saved: Permission[] }) {
   return (
     <>
       <FormError message={state.error} />
-      {state.done && !changed && (
-        <Notice role="status">Saved.</Notice>
-      )}
       <form action={action}>
         {MANAGER_PERMISSIONS.filter((p) => isOn(p.code)).map((p) => (
           <input key={p.code} type="hidden" name="permission" value={p.code} />

@@ -1,8 +1,8 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
-import { toast } from "sonner";
+import { useActionState, useState } from "react";
 import { saveProfileAction } from "@/app/actions";
+import { useSavedToast } from "@/components/use-saved-toast";
 import { Field, FormError, SubmitButton } from "@/components/form";
 import type { StoredProfile } from "@/server/hotel-profile";
 import { STATES } from "@/shared/hotel-profile";
@@ -10,9 +10,7 @@ import { Card, Labeled, Switch } from "@/components/ui";
 
 export function ProfileForm({ profile }: { profile: StoredProfile }) {
   const [state, action] = useActionState(saveProfileAction, {});
-  useEffect(() => {
-    if (state.done) toast.success("Saved.");
-  }, [state.done]);
+  useSavedToast(state.done);
   const [registered, setRegistered] = useState(profile.gstRegistered);
   return (
     <Card as="form" action={action} aria-label="Hotel details">

@@ -7,6 +7,7 @@ import { Field, SubmitButton } from "@/components/form";
 import { GstRateField } from "./gst-rate-field";
 import { parseRupees, usualGstRateBp } from "@/shared/money";
 import { parseRoomNumbers, type RoomTypeRecord } from "@/shared/rooms";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/shadcn/tabs";
 import { Button, Labeled, Notice, Switch, TableScroll } from "@/components/ui";
 
 interface Props {
@@ -52,19 +53,21 @@ function Fields({ props, f }: { props: Props; f: ReturnType<typeof useRoomFields
 
 export function AddRoomForms(props: Props) {
   return (
-    <>
-      <h2>Add a room</h2>
-      <AddOne {...props} />
-      <h2>Add several rooms at once</h2>
-      <Bulk {...props} />
-    </>
+    <Tabs defaultValue="one">
+      <TabsList className="mb-4 w-full">
+        <TabsTrigger value="one">One room</TabsTrigger>
+        <TabsTrigger value="many">Several rooms</TabsTrigger>
+      </TabsList>
+      <TabsContent value="one"><AddOne {...props} /></TabsContent>
+      <TabsContent value="many"><Bulk {...props} /></TabsContent>
+    </Tabs>
   );
 }
 
 function AddOne(props: Props) {
   const f = useRoomFields(props);
   return (
-    <ActionForm action={roomAction} label="Add a room" card>
+    <ActionForm action={roomAction} label="Add a room">
       <input type="hidden" name="do" value="add" />
       <Field label="Room number" name="number" maxLength={12} />
       <Fields props={props} f={f} />
@@ -115,7 +118,7 @@ function Bulk(props: Props) {
   const bad = problems.some(Boolean);
 
   return (
-    <ActionForm action={roomAction} label="Add several rooms" card>
+    <ActionForm action={roomAction} label="Add several rooms">
       <input type="hidden" name="do" value="bulk" />
       <input type="hidden" name="rows" value={JSON.stringify(rows ?? [])} />
       <Fields props={props} f={f} />

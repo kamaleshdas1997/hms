@@ -2,12 +2,14 @@
 
 import { useActionState } from "react";
 import { saveDefaultsAction } from "@/app/actions";
+import { useSavedToast } from "@/components/use-saved-toast";
 import { FormError, SubmitButton } from "@/components/form";
 import { MANAGER_PERMISSIONS, PERMISSIONS, type HotelRole, type Permission } from "@/shared/permissions";
 import { Card, Notice, Switch } from "@/components/ui";
 
 export function DefaultsForm({ role, saved }: { role: HotelRole; saved: Permission[] }) {
   const [state, action] = useActionState(saveDefaultsAction, {});
+  useSavedToast(state.done);
   const list = role === "owner" ? PERMISSIONS : MANAGER_PERMISSIONS;
   const areas = [...new Set(list.map((p) => p.area))];
   const title = role === "owner" ? "Owner" : "Manager";
@@ -46,7 +48,6 @@ export function DefaultsForm({ role, saved }: { role: HotelRole; saved: Permissi
         </fieldset>
       ))}
       <SubmitButton>Save {title.toLowerCase()} defaults</SubmitButton>
-      {state.done && <Notice role="status">Saved.</Notice>}
     </Card>
   );
 }

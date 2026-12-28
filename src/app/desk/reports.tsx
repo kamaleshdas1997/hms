@@ -7,6 +7,7 @@ import { addDays } from "@/shared/bookings";
 import { rupees } from "@/shared/money";
 import { dayOf } from "@/shared/offline";
 import { METHOD_LABEL } from "@/shared/payments";
+import { ReportCharts } from "./report-charts";
 import { rangeFor, rangeProblem, type RangeKind } from "@/shared/reports";
 import type { ReportReply } from "@/server/reports";
 import type { GstSummary } from "@/shared/gst-summary";
@@ -171,6 +172,7 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
                 <div><span>Money received</span><strong>{rupees(shown.received.totalPaise)}</strong><small>Cash {rupees(shown.received.byMethod.cash)} · UPI {rupees(shown.received.byMethod.upi)} · Card {rupees(shown.received.byMethod.card)}</small></div>
                 <div><span>Pending dues</span><strong>{rupees(shown.dues.totalPaise)}</strong></div>
               </section>
+              <ReportCharts report={shown} />
               <h3>All figures</h3>
               <Card className="overflow-hidden p-0">
               <table aria-label="Figures" className="figures m-0">

@@ -2,12 +2,14 @@
 
 import { useActionState } from "react";
 import { setRetentionAction } from "@/app/actions";
+import { useSavedToast } from "@/components/use-saved-toast";
 import { Field, FormError, SubmitButton } from "@/components/form";
 import { RETENTION_OFF_WARNING } from "@/shared/retention";
 import { Card, Notice } from "@/components/ui";
 
 export function RetentionSetting({ days }: { days: number | null }) {
   const [state, action] = useActionState(setRetentionAction, {});
+  useSavedToast(state.done);
   return (
     <Card as="section" aria-label="ID photo retention">
       <h2>ID photo retention</h2>
@@ -24,7 +26,6 @@ export function RetentionSetting({ days }: { days: number | null }) {
           hint="Leave empty to switch automatic deletion off. Photos are erased from storage every day once the period has passed. Guest and booking records stay."
         />
         <SubmitButton>Save retention period</SubmitButton>
-        {state.done && <span role="status"> Saved.</span>}
       </form>
     </Card>
   );

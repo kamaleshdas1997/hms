@@ -84,11 +84,11 @@ Complete the tasks from top to bottom. A task can start once every task after "n
 
 The plan is in [ui-redesign.md](ui-redesign.md). Task names U1 to U28 are the plan's; the numbers are the GitHub issues.
 
-- [ ] [#73](https://github.com/kamaleshdas1997/hms/issues/73) Add shadcn/ui on the neutral black and white theme
+- [x] [#73](https://github.com/kamaleshdas1997/hms/issues/73) Add shadcn/ui on the neutral black and white theme
 - [ ] [#74](https://github.com/kamaleshdas1997/hms/issues/74) Move the existing UI kit onto shadcn components (needs #73)
 - [ ] [#75](https://github.com/kamaleshdas1997/hms/issues/75) Build the shared UI blocks (needs #74)
 - [ ] [#76](https://github.com/kamaleshdas1997/hms/issues/76) Build the new app shell (needs #75)
-- [ ] [#77](https://github.com/kamaleshdas1997/hms/issues/77) Add toasts and one standard form error (needs #75)
+- [x] [#77](https://github.com/kamaleshdas1997/hms/issues/77) Add toasts and one standard form error (needs #75)
 - [ ] [#78](https://github.com/kamaleshdas1997/hms/issues/78) Redesign the sign-in pages (needs #76, #77)
 - [ ] [#79](https://github.com/kamaleshdas1997/hms/issues/79) Redesign the front desk frame and Overview (needs #76)
 - [ ] [#80](https://github.com/kamaleshdas1997/hms/issues/80) Redesign Today and Room status (needs #79)

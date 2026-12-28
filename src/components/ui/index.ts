@@ -10,3 +10,6 @@ export { AuthPage } from "./auth-page";
 export { Switch } from "./switch";
 export { TableScroll } from "./table";
 export { Tabs } from "./tabs";
+export { StatCard, StatGrid } from "./stat-card";
+export { ConfirmDialog } from "./confirm-dialog";
+export { FormSheet } from "./form-sheet";
