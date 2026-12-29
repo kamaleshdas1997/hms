@@ -13,7 +13,7 @@ import type { ReportReply } from "@/server/reports";
 import type { GstSummary } from "@/shared/gst-summary";
 import { useDeskData } from "./bookings";
 import { ExpensesView } from "./expenses";
-import { Button, Card, DateRangePicker, Labeled, List, Notice, TableScroll, buttonClass } from "@/components/ui";
+import { Button, Card, DateRangePicker, Labeled, PeriodPicker, List, Notice, TableScroll, buttonClass } from "@/components/ui";
 
 const KINDS: { kind: RangeKind; label: string }[] = [
   { kind: "day", label: "Day" }, { kind: "week", label: "Week" }, { kind: "month", label: "Month" }, { kind: "year", label: "Financial year" }, { kind: "custom", label: "Custom" },
@@ -114,7 +114,7 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
       {kind !== "custom" ? (
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="secondary" type="button" onClick={() => setAnchor(shift(kind, day, -1))}>Earlier</Button>{" "}
-          <strong>{range.from === range.to ? formatDay(range.from) : `${formatDay(range.from)} to ${formatDay(range.to)}`}</strong>{" "}
+          <PeriodPicker from={range.from} to={range.to} day={day} max={today} onPick={(picked) => { setAnchor(picked); setDetail(null); }} />{" "}
           <Button variant="secondary" type="button" onClick={() => setAnchor(shift(kind, day, 1))}>Later</Button>
         </div>
       ) : (

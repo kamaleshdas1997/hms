@@ -51,3 +51,42 @@ export function DateRangePicker({
     </Popover>
   );
 }
+
+/**
+ * Shows the period being looked at (a day, a week, a month, a financial year) and opens a calendar to move to another one:
+ * the day that is clicked picks the period it falls in. The days of the period are shaded on the calendar.
+ */
+export function PeriodPicker({
+  from, to, day, onPick, max, label = "Choose a day in the period",
+}: { from: string; to: string; day: string; onPick: (day: string) => void; max?: string; label?: string }) {
+  const [open, setOpen] = useState(false);
+  const text = from === to ? show(from) : `${show(from)} to ${show(to)}`;
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="secondary" type="button" aria-label={`${label}. Now: ${text}`}>
+          <CalendarIcon className="size-4" aria-hidden="true" />
+          {text}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-auto p-0">
+        <Calendar
+          mode="single"
+          captionLayout="dropdown"
+          startMonth={new Date(2020, 0)}
+          endMonth={max ? fromDay(max) : new Date(new Date().getFullYear() + 1, 11)}
+          defaultMonth={fromDay(day)}
+          selected={fromDay(day)}
+          disabled={max ? { after: fromDay(max) } : undefined}
+          modifiers={{ period: { from: fromDay(from), to: fromDay(to) } }}
+          modifiersClassNames={{ period: "bg-accent text-accent-foreground" }}
+          onSelect={(picked) => {
+            if (!picked) return;
+            onPick(toDay(picked));
+            setOpen(false);
+          }}
+        />
+      </PopoverContent>
+    </Popover>
+  );
+}

@@ -14,4 +14,4 @@ export { StatCard, StatGrid } from "./stat-card";
 export { ConfirmDialog } from "./confirm-dialog";
 export { FormSheet } from "./form-sheet";
 export { Segmented } from "./segmented";
-export { DateRangePicker } from "./date-range-picker";
+export { DateRangePicker, PeriodPicker } from "./date-range-picker";
