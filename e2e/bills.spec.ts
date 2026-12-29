@@ -64,7 +64,7 @@ test("a GST bill starts with GST on, and unticking GST bill leaves who and when"
   await page.getByRole("button", { name: "Save PIN" }).click();
   await expect(page.getByTestId("sync-connection")).toBeVisible();
   await openMenu(page);
-  await page.getByRole("navigation").getByRole("link", { name: "Front desk" }).click();
+  await page.getByRole("navigation").getByRole("link", { name: "Today", exact: true }).click();
   await expect(page.getByRole("heading", { name: `Front desk: ${hotelName}` })).toBeVisible();
   await page.waitForFunction(async () => Boolean(await caches.match("/desk")));
 

@@ -11,6 +11,27 @@ export const STATES = [
 ] as const;
 
 export const GSTIN_PATTERN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+/**
+ * Why a GSTIN is not valid, in words, or null when it is. A GSTIN is 15 characters: 2 digits (state), 5 letters and
+ * 4 digits and 1 letter (the PAN), 1 letter or digit, the letter Z, and 1 letter or digit (check character).
+ */
+export function gstinProblem(value: string): string | null {
+  if (GSTIN_PATTERN.test(value)) return null;
+  const example = "Example: 29ABCDE1234F1Z5.";
+  if (value.length !== 15) return `That is not a valid GSTIN: it has ${value.length} characters and needs 15. ${example}`;
+  if (!/^[0-9A-Z]+$/.test(value)) return `That is not a valid GSTIN: use only capital letters and numbers. ${example}`;
+  const parts: [RegExp, string][] = [
+    [/^[0-9]{2}/, "the first 2 characters must be numbers (the state code)"],
+    [/^.{2}[A-Z]{5}/, "characters 3 to 7 must be letters"],
+    [/^.{7}[0-9]{4}/, "characters 8 to 11 must be numbers"],
+    [/^.{11}[A-Z]/, "character 12 must be a letter"],
+    [/^.{12}[1-9A-Z]/, "character 13 must be a letter or a number from 1 to 9"],
+    [/^.{13}Z/, "character 14 must be the letter Z"],
+  ];
+  const broken = parts.find(([pattern]) => !pattern.test(value));
+  return `That is not a valid GSTIN: ${broken ? broken[1] : "check each character"}. ${example}`;
+}
+
 const TIME = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 const blank = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
 const optional = (max: number, label: string) =>
@@ -33,7 +54,10 @@ export const hotelProfileSchema = z
     gstRegistered: z.boolean(),
     gstin: z.preprocess(
       (v) => (typeof v === "string" ? (v.trim() === "" ? undefined : v.trim().toUpperCase()) : v),
-      z.string().regex(GSTIN_PATTERN, "That is not a valid GSTIN. It has 15 letters and numbers, like 29ABCDE1234F1Z5.").optional(),
+      z.string().superRefine((value, context) => {
+        const problem = gstinProblem(value);
+        if (problem) context.addIssue({ code: "custom", message: problem });
+      }).optional(),
     ),
     website: z.preprocess(
       blank,

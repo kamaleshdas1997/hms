@@ -13,7 +13,7 @@ export function Card<T extends ElementType = "div">({ as, className, ...props }:
     <Tag
       {...props}
       className={cx(
-        "mb-5 min-w-0 rounded-xl border border-line bg-surface p-5 shadow-card last:mb-0 [&>h2:first-child]:mt-0 [&>h3:first-child]:mt-0",
+        "mb-5 min-w-0 rounded-xl border border-line bg-card p-5 shadow-sm last:mb-0 [&>h2:first-child]:mt-0 [&>h3:first-child]:mt-0",
         className as string | undefined,
       )}
     />

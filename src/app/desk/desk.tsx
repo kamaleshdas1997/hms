@@ -43,7 +43,9 @@ function useHash(): [string, (hash: string) => void] {
 }
 
 function DeskBody() {
-  const [hash, go] = useHash();
+  const [rawHash, go] = useHash();
+  // OFFLINE MODE IS OFF: the desk sits in the menu's page, and the view with nothing chosen is Today.
+  const hash = !SHOW_OFFLINE && rawHash === "" ? "today" : rawHash;
   const [view, setView] = useState<View | null | undefined>(undefined);
   const { view: sync, online } = useSyncView();
   const [storage, setStorage] = useState<StorageState>({ kind: "unknown" });
@@ -76,9 +78,11 @@ function DeskBody() {
     );
   }
   const warning = storageMessage(storage);
+  // In the menu's page the shell already has a <main>, a title and the links of the views, so the desk adds none of them.
+  const Page = SHOW_OFFLINE ? "main" : "div";
   return (
-    <main className="desk-page mx-auto w-full max-w-6xl px-5 pb-16 pt-6 max-md:pb-32 md:px-8 md:pt-8">
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+    <Page className={SHOW_OFFLINE ? "desk-page mx-auto w-full max-w-6xl px-5 pb-16 pt-6 max-md:pb-32 md:px-8 md:pt-8" : "desk-page"}>
+      {SHOW_OFFLINE && <div className="mb-5 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="min-w-0">
           <h1 className="m-0">Front desk: {view.hotel.name}</h1>
           {SHOW_OFFLINE && (
@@ -92,7 +96,7 @@ function DeskBody() {
           )}
         </div>
         <LinkButton href="/hotel" variant="secondary">Back to the hotel pages</LinkButton>
-      </div>
+      </div>}
       {SHOW_OFFLINE && warning && <Notice role="alert">{warning}</Notice>}
       {SHOW_OFFLINE && sync && Math.abs(sync.clockSkewSeconds) > CLOCK_WARNING_SECONDS && (
         <Notice role="alert">
@@ -103,14 +107,14 @@ function DeskBody() {
       {sync?.error && <Notice role="alert">Sync problem: {sync.error}</Notice>}
       <PlanBanner role={view.user.role} />
       <RefusedList />
-      <Tabs className="desk-tabs max-md:flex-nowrap max-md:overflow-x-auto max-md:mb-0" aria-label="Front desk">
+      {SHOW_OFFLINE && <Tabs className="desk-tabs max-md:flex-nowrap max-md:overflow-x-auto max-md:mb-0" aria-label="Front desk">
         <Button variant="secondary" type="button" aria-current={hash === "" ? "page" : undefined} onClick={() => go("")}>Overview</Button>{" "}
         <Button variant="secondary" type="button" aria-current={hash === "today" ? "page" : undefined} onClick={() => go("today")}>Today</Button>{" "}
         <Button variant="secondary" type="button" aria-current={hash === "rooms" ? "page" : undefined} onClick={() => go("rooms")}>Room status</Button>{" "}
         <Button variant="secondary" type="button" aria-current={hash === "calendar" ? "page" : undefined} onClick={() => go("calendar")}>Calendar</Button>{" "}
         <Button variant="secondary" type="button" aria-current={hash.startsWith("booking") ? "page" : undefined} onClick={() => go("bookings")}>Bookings</Button>
         {view.user.role === "owner" && <>{" "}<Button variant="secondary" type="button" aria-current={hash === "reports" ? "page" : undefined} onClick={() => go("reports")}>Reports</Button></>}
-      </Tabs>
+      </Tabs>}
       {hash.startsWith("booking") && (
         <DeskBookings view={hash === "bookings" ? "list" : hash.replace(/^booking\//, "")} go={go} />
       )}
@@ -128,7 +132,7 @@ function DeskBody() {
         )}
         {SHOW_OFFLINE && <><h2>Needs the internet</h2><p>{ONLINE_ONLY.join(", ")}.</p></>}
       </>}
-    </main>
+    </Page>
   );
 }
 

@@ -25,9 +25,14 @@ describe("main menu", () => {
       "Default permissions",
       "Plans and invoices",
       "Home",
-      "Front desk",
-      "Hotel details",
+      "Today",
+      "Bookings",
+      "New booking",
+      "Calendar",
+      "Room status",
+      "Reports",
       "Rooms",
+      "Hotel details",
       "History of changes",
       "Plan and use",
       "Managers",
@@ -38,9 +43,14 @@ describe("main menu", () => {
   it("shows an owner everything", () => {
     expect(labels({ isSuperUser: false, role: "owner", permissions: all })).toEqual([
       "Home",
-      "Front desk",
-      "Hotel details",
+      "Today",
+      "Bookings",
+      "New booking",
+      "Calendar",
+      "Room status",
+      "Reports",
       "Rooms",
+      "Hotel details",
       "History of changes",
       "Plan and use",
       "Managers",
@@ -51,14 +61,18 @@ describe("main menu", () => {
   it("hides what a manager has no permission for", () => {
     expect(
       labels({ isSuperUser: false, role: "manager", permissions: new Set(DEFAULT_MANAGER_PERMISSIONS) }),
-    ).toEqual(["Home", "Front desk", "Rooms"]);
+    ).toEqual(["Home", "Today", "Bookings", "New booking", "Calendar", "Room status", "Rooms"]);
   });
 
   it("shows Managers to a manager who is given that permission, but never the permissions page", () => {
     const given = new Set<Permission>([...DEFAULT_MANAGER_PERMISSIONS, "staff.manage"]);
     expect(labels({ isSuperUser: false, role: "manager", permissions: given })).toEqual([
       "Home",
-      "Front desk",
+      "Today",
+      "Bookings",
+      "New booking",
+      "Calendar",
+      "Room status",
       "Rooms",
       "Managers",
     ]);

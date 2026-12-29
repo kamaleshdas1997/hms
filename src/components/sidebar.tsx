@@ -3,14 +3,48 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useId, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  BarChart3, BedDouble, BookText, CalendarCheck, CalendarDays, ChevronDown, CreditCard, DoorOpen, History, Home, Hotel,
+  Inbox, type LucideIcon, Menu, Plus, Settings, ShieldCheck, Smartphone, Users, X,
+} from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/shadcn/collapsible";
 import type { MenuItem } from "@/shared/menu";
-import { cx } from "@/components/ui";
 import { SHOW_OFFLINE } from "@/shared/features";
+import { cx } from "@/components/ui";
+
+const ICONS: Record<string, LucideIcon> = {
+  home: Home, today: CalendarCheck, bookings: BookText, plus: Plus, calendar: CalendarDays, bed: BedDouble, chart: BarChart3,
+  door: DoorOpen, settings: Settings, device: Smartphone, inbox: Inbox, history: History, card: CreditCard, users: Users,
+  shield: ShieldCheck, hotel: Hotel,
+};
+const iconOf = (name: string): LucideIcon => ICONS[name] ?? Home;
+
+function subscribeHash(onChange: () => void) {
+  window.addEventListener("hashchange", onChange);
+  return () => window.removeEventListener("hashchange", onChange);
+}
+/** The part of the address after the #, which chooses the view of the front desk. */
+const useHash = () => useSyncExternalStore(subscribeHash, () => window.location.hash.replace(/^#/, ""), () => "");
+
+/**
+ * The front desk is one page with several views. This says which menu address a view belongs to: a booking that is open
+ * belongs to Bookings, and the page with no view chosen is Today.
+ */
+function deskAddress(hash: string): string {
+  if (hash === "" || hash === "today") return "/desk#today";
+  if (hash === "booking/new" || hash.startsWith("booking/new/")) return "/desk#booking/new";
+  if (hash === "bookings" || hash.startsWith("booking/")) return "/desk#bookings";
+  return `/desk#${hash}`;
+}
 
 /** The link for the page you are on. For a page below a link (a room's page) the nearest link is the one. */
-function currentHref(items: MenuItem[], pathname: string): string | undefined {
+function currentHref(items: MenuItem[], pathname: string, hash: string): string | undefined {
+  if (pathname === "/desk") {
+    const wanted = deskAddress(hash);
+    return items.find((item) => item.href === wanted)?.href;
+  }
   return items
-    .filter((item) => pathname === item.href || pathname.startsWith(`${item.href}/`))
+    .filter((item) => !item.href.includes("#") && (pathname === item.href || pathname.startsWith(`${item.href}/`)))
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 }
 
@@ -40,37 +74,58 @@ function ConnectionChip() {
 }
 
 const linkBase =
-  "flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-ink no-underline transition-colors hover:bg-wash";
-const linkCurrent = "bg-accent-50 font-semibold text-accent-700 shadow-[inset_3px_0_0_var(--color-accent-600)] hover:bg-accent-50";
+  "group flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium text-muted-foreground no-underline transition-colors hover:bg-secondary hover:text-foreground";
+const linkCurrent = "bg-primary text-primary-foreground shadow-sm hover:bg-primary hover:text-primary-foreground";
+
+/** The initials of a name, for the round badge. */
+const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "H";
 
 /**
  * The left column. On a phone it shrinks to a bar with the hotel name, the links that are used most move to a bar at the
- * bottom, and its More button opens the whole menu over the page. The menu closes when a link is followed.
+ * bottom, and its Menu button opens the whole menu over the page. The menu closes when a link is followed.
  */
-export function Sidebar({ title, items, children }: { title: string; items: MenuItem[]; children: ReactNode }) {
+export function Sidebar({ title, subtitle, items, children }: { title: string; subtitle?: string; items: MenuItem[]; children: ReactNode }) {
   const pathname = usePathname();
+  const hash = useHash();
   // Remembers the page the menu was opened on, so that moving to another page closes it without an effect.
   const [openOn, setOpenOn] = useState<string | null>(null);
-  const open = openOn === pathname;
+  const place = `${pathname}#${hash}`;
+  const open = openOn === place;
   const bodyId = useId();
-  const here = currentHref(items, pathname);
+  const here = currentHref(items, pathname, hash);
   return (
     <>
       <aside
         data-open={open}
         className={cx(
-          "z-10 flex flex-col border-b border-line bg-surface",
+          "z-10 flex flex-col border-b border-line bg-card",
           "max-md:sticky max-md:top-0 max-md:data-[open=true]:fixed max-md:data-[open=true]:inset-x-0 max-md:data-[open=true]:top-0 max-md:data-[open=true]:bottom-[calc(4.25rem+env(safe-area-inset-bottom))] max-md:data-[open=true]:overflow-hidden",
           "md:sticky md:top-0 md:h-dvh md:border-b-0 md:border-r",
         )}
       >
-        <div className="flex items-center justify-between gap-3 px-4 py-3 md:px-5 md:pb-2 md:pt-5">
-          <strong className="text-base font-semibold leading-6 text-ink">{title}</strong>
+        <div className="flex items-center gap-3 px-4 py-3 md:px-5 md:py-5">
+          <span aria-hidden="true" className="grid size-10 flex-none place-items-center rounded-xl bg-primary text-sm font-semibold text-primary-foreground">
+            {initials(title)}
+          </span>
+          <div className="min-w-0 flex-1">
+            <strong className="block truncate text-sm font-semibold leading-5 text-foreground">{title}</strong>
+            {subtitle && <span className="block truncate text-xs leading-4 text-muted-foreground">{subtitle}</span>}
+          </div>
           {SHOW_OFFLINE && <ConnectionChip />}
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={bodyId}
+            aria-label={open ? "Close the menu" : "Open the menu"}
+            onClick={() => setOpenOn(open ? null : place)}
+            className="grid size-10 flex-none cursor-pointer place-items-center rounded-lg border border-line bg-card text-foreground md:hidden"
+          >
+            {open ? <X className="size-5" /> : <Menu className="size-5" />}
+          </button>
         </div>
         <div
           id={bodyId}
-          className={cx("min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 pb-4 pt-2", open ? "flex" : "hidden md:flex")}
+          className={cx("min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 pb-4 pt-1", open ? "flex" : "hidden md:flex")}
         >
           {children}
           {SHOW_OFFLINE && (
@@ -83,34 +138,39 @@ export function Sidebar({ title, items, children }: { title: string; items: Menu
       <div
         role="group"
         aria-label="Quick links"
-        className="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         {items
           .filter((item) => item.quick)
-          .map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={item.href === here ? "page" : undefined}
-              className={cx(
-                "flex min-h-17 min-w-0 flex-1 items-center justify-center px-1 text-sm font-semibold no-underline",
-                item.href === here ? "bg-accent-50 text-accent-700 shadow-[inset_0_3px_0_var(--color-accent-600)]" : "text-accent-700",
-              )}
-            >
-              {item.label}
-            </Link>
-          ))}
+          .map((item) => {
+            const Icon = iconOf(item.icon);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={item.href === here ? "page" : undefined}
+                className={cx(
+                  "flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 text-xs font-medium no-underline",
+                  item.href === here ? "text-foreground shadow-[inset_0_2px_0_var(--primary)]" : "text-muted-foreground",
+                )}
+              >
+                <Icon className="size-5" aria-hidden="true" />
+                {item.label}
+              </Link>
+            );
+          })}
         <button
           type="button"
           data-testid="more-menu"
           aria-expanded={open}
           aria-controls={bodyId}
-          onClick={() => setOpenOn(open ? null : pathname)}
+          onClick={() => setOpenOn(open ? null : place)}
           className={cx(
-            "flex min-h-17 min-w-0 flex-1 cursor-pointer items-center justify-center border-0 px-1 text-sm font-semibold",
-            open ? "bg-accent-50 text-accent-700 shadow-[inset_0_3px_0_var(--color-accent-600)]" : "bg-transparent text-accent-700",
+            "flex min-h-16 min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-1 border-0 bg-transparent px-1 text-xs font-medium",
+            open ? "text-foreground shadow-[inset_0_2px_0_var(--primary)]" : "text-muted-foreground",
           )}
         >
+          <Menu className="size-5" aria-hidden="true" />
           More
         </button>
       </div>
@@ -118,21 +178,43 @@ export function Sidebar({ title, items, children }: { title: string; items: Menu
   );
 }
 
-/** The links, under their headings. */
+/** The links, in their categories. A category folds away with the arrow beside its name. */
 export function SideNav({ items }: { items: MenuItem[] }) {
-  const here = currentHref(items, usePathname());
+  const pathname = usePathname();
+  const hash = useHash();
+  const here = currentHref(items, pathname, hash);
+  const groups = [...new Set(items.map((item) => item.group))];
+  const [closed, setClosed] = useState<Record<string, boolean>>({});
   return (
-    <nav aria-label="Main" className="flex flex-col items-stretch">
-      {items.map((item, i) => (
-        <span key={item.href} className="flex flex-col">
-          {item.group !== items[i - 1]?.group && (
-            <span className={cx("px-3 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground", i > 0 && "pt-4")}>{item.group}</span>
-          )}
-          <Link href={item.href} aria-current={item.href === here ? "page" : undefined} className={cx(linkBase, item.href === here && linkCurrent)}>
-            {item.label}
-          </Link>
-        </span>
-      ))}
+    <nav aria-label="Main" className="flex flex-col items-stretch gap-1">
+      {groups.map((group) => {
+        const inGroup = items.filter((item) => item.group === group);
+        const holdsHere = inGroup.some((item) => item.href === here);
+        return (
+          <Collapsible
+            key={group}
+            open={holdsHere || !closed[group]}
+            onOpenChange={(next) => setClosed((c) => ({ ...c, [group]: !next }))}
+            className="flex flex-col"
+          >
+            <CollapsibleTrigger className="flex min-h-8 w-full cursor-pointer items-center justify-between rounded-md border-0 bg-transparent px-3 pt-2 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground [&[data-state=open]>svg]:rotate-0 [&>svg]:-rotate-90 [&>svg]:transition-transform">
+              {group}
+              <ChevronDown className="size-3.5" aria-hidden="true" />
+            </CollapsibleTrigger>
+            <CollapsibleContent className="flex flex-col gap-0.5 pt-1">
+              {inGroup.map((item) => {
+                const Icon = iconOf(item.icon);
+                return (
+                  <Link key={item.href} href={item.href} aria-current={item.href === here ? "page" : undefined} className={cx(linkBase, item.href === here && linkCurrent)}>
+                    <Icon className="size-4 flex-none" aria-hidden="true" />
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </CollapsibleContent>
+          </Collapsible>
+        );
+      })}
     </nav>
   );
 }

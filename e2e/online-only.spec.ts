@@ -52,9 +52,11 @@ test("the front desk opens by itself, with no PIN, no service worker and no offl
 
   // The desk is the first page of this visit to ask for the device's data, and it opens without asking for a PIN.
   await owner.goto("/desk");
-  await expect(owner.getByRole("heading", { name: `Front desk: ${hotelName}` })).toBeVisible({ timeout: 30_000 });
+  await expect(owner.getByRole("heading", { name: "Today", exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(owner.getByText("Set a PIN for offline use")).toHaveCount(0);
-  await owner.getByRole("button", { name: "Room status", exact: true }).click();
+  await expect(owner.getByRole("button", { name: "Overview", exact: true })).toHaveCount(0); // the desk has no bar of its own: its views are in the menu
+  await openMenu(owner);
+  await owner.getByRole("navigation").getByRole("link", { name: "Room status" }).click();
   await expect(owner.getByRole("article", { name: "Room 101" })).toBeVisible();
 
   // Nothing is kept for opening offline.

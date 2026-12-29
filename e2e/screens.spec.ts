@@ -110,7 +110,7 @@ test("pictures of the pages", async ({ page, browser }, info) => {
   await page.getByRole("button", { name: "Save PIN" }).click();
   await expect(page.getByTestId("sync-connection")).toBeVisible();
   await openMenu(page);
-  await page.getByRole("navigation").getByRole("link", { name: "Front desk" }).click();
+  await page.getByRole("navigation").getByRole("link", { name: "Today", exact: true }).click();
   await expect(page.getByRole("heading", { name: `Front desk: ${hotelName}` })).toBeVisible();
   await shot(page, "20-desk-today-empty");
 

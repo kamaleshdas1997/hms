@@ -74,7 +74,7 @@ test("the front desk opens without the internet, also after a restart", async ({
   await page.reload();
   await setPin(page);
   await openMenu(page);
-  await page.getByRole("navigation").getByRole("link", { name: "Front desk" }).click();
+  await page.getByRole("navigation").getByRole("link", { name: "Today", exact: true }).click();
   await expect(page.getByRole("heading", { name: `Front desk: ${hotelName}` })).toBeVisible();
   await expect(page.getByTestId("connection")).toContainText("Online");
   await page.waitForFunction(async () => (await caches.keys()).length > 0 && Boolean(await caches.match("/desk")));

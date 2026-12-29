@@ -29,7 +29,7 @@ async function logIn(page: Page, email: string, password: string, newPassword?: 
 /** Opens the front desk, entering the PIN when the device asks for it. */
 async function openDesk(page: Page, hotelName: string) {
   await openMenu(page);
-  await page.getByRole("navigation").getByRole("link", { name: "Front desk" }).click();
+  await page.getByRole("navigation").getByRole("link", { name: "Today", exact: true }).click();
   await expect(page).toHaveURL(/\/desk/); // the page being left has a PIN form too: do not type into that one
   const unlock = page.getByRole("button", { name: "Unlock" });
   const heading = page.getByRole("heading", { name: `Front desk: ${hotelName}` });
