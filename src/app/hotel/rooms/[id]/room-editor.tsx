@@ -32,8 +32,7 @@ export function RoomEditor({
         <Field label="Price per night (₹)" name="price" defaultValue={String(room.pricePaise / 100)} inputMode="decimal"
           hint="Before GST. GST is added on top." />
         <GstRateField defaultValue={String(room.gstRateBp / 100)} />
-        <Field label="Check-in time (empty: the hotel&apos;s)" name="checkInTime" type="time" defaultValue={room.checkInTime ?? ""} required={false} />
-        <Field label="Checkout time (empty: the hotel&apos;s)" name="checkOutTime" type="time" defaultValue={room.checkOutTime ?? ""} required={false} />
+        <p className="text-sm text-muted-foreground">Check-in and checkout times come from Hotel details, the same for every room.</p>
         <SubmitButton>Save room</SubmitButton>
       </ActionForm>
       <ActionForm action={roomAction} label={room.hidden ? "Show room" : "Hide room"} saved={false}>

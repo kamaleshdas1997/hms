@@ -1,14 +1,17 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { BedDouble, IndianRupee, Layers, TriangleAlert } from "lucide-react";
 import { NoAccess } from "@/components/shell";
 import { Empty } from "@/components/state";
 import { getProfile } from "@/server/hotel-profile";
 import { requireActor } from "@/server/request";
+import { listRoomStatuses } from "@/server/room-status";
 import { listRoomTypes, listRooms } from "@/server/rooms";
 import { rupees } from "@/shared/money";
 import { AddRoomForms } from "./add-room-forms";
 import { RoomTypeForms } from "../room-types/room-type-forms";
-import { Button, Chip, FormSheet, PageHeader, TableScroll } from "@/components/ui";
+import { RefreshRoomsButton } from "./refresh-rooms-button";
+import { RoomBrowser, type RoomCard } from "./room-browser";
+import { Button, FormSheet, PageHeader, StatCard, StatGrid } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Rooms" };
 
@@ -16,16 +19,28 @@ export default async function RoomsPage() {
   const actor = await requireActor();
   if (!actor.hotel) return <NoAccess />;
   const canEdit = actor.permissions.has("room.edit");
-  const [rooms, types, profile] = await Promise.all([listRooms(actor), listRoomTypes(actor), getProfile(actor)]);
-  const typeName = (id: string) => types.find((t) => t.id === id)?.name ?? "";
+  // Four reads, however many rooms there are.
+  const [rooms, types, profile, statuses] = await Promise.all([listRooms(actor), listRoomTypes(actor), getProfile(actor), listRoomStatuses(actor)]);
+  const statusOf = new Map(statuses.map((s) => [s.id, s]));
+  const typeName = new Map(types.map((t) => [t.id, t.name]));
+  const cards: RoomCard[] = rooms
+    .map((r) => ({
+      id: r.id, number: r.number, typeId: r.roomTypeId, typeName: typeName.get(r.roomTypeId) ?? "", pricePaise: r.pricePaise, gstRateBp: r.gstRateBp,
+      hidden: r.hidden, status: statusOf.get(r.id)?.status ?? ("clean" as const), note: statusOf.get(r.id)?.note ?? "",
+    }))
+    .sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
   const open = types.filter((t) => !t.hidden);
+  const shown = cards.filter((c) => !c.hidden);
+  const average = shown.length ? Math.round(shown.reduce((sum, c) => sum + c.pricePaise, 0) / shown.length) : 0;
+  const attention = shown.filter((c) => c.status !== "clean").length;
   return (
     <>
       <PageHeader
         title="Rooms"
-        description={`Prices are before GST. The GST rate of each room is added on top.${profile.gstRegistered ? "" : " This hotel is not GST registered, so no GST is charged."}`}
+        description={`Prices are before GST, and each room's GST rate is added on top. Check-in is at ${profile.checkInTime} and checkout at ${profile.checkOutTime} for every room.${profile.gstRegistered ? "" : " This hotel is not GST registered, so no GST is charged."}`}
         actions={canEdit && (
           <>
+            <RefreshRoomsButton />
             <FormSheet trigger={<Button variant="secondary">Room types</Button>} title="Room types" description="A type can hold a usual price that new rooms start from. Types are hidden, never erased.">
               <RoomTypeForms types={types} />
             </FormSheet>
@@ -37,28 +52,17 @@ export default async function RoomsPage() {
           </>
         )}
       />
+      <StatGrid>
+        <StatCard label="Rooms" value={shown.length} icon={BedDouble} note={cards.length > shown.length ? `${cards.length - shown.length} hidden` : undefined} />
+        <StatCard label="Room types" value={open.length} icon={Layers} />
+        <StatCard label="Average price" value={rupees(average)} icon={IndianRupee} note="per night, before GST" />
+        <StatCard label="Need attention" value={attention} icon={TriangleAlert} note="dirty or under repair" />
+      </StatGrid>
       {canEdit && open.length === 0 && <Empty>Add a room type first, like Single or Suite (the Room types button). Then you can add rooms.</Empty>}
-      {rooms.length === 0 ? (
+      {cards.length === 0 ? (
         open.length > 0 && <Empty>No rooms yet.{canEdit && " Use Add rooms, one at a time or many at once."}</Empty>
       ) : (
-        <TableScroll tabIndex={0}>
-          <table aria-label="Rooms">
-            <thead>
-              <tr><th>Room</th><th>Type</th><th>Price per night</th><th>GST</th><th /></tr>
-            </thead>
-            <tbody>
-              {rooms.map((r) => (
-                <tr key={r.id}>
-                  <td><strong>{r.number}</strong> {r.hidden && <Chip tone="neutral">Hidden</Chip>}</td>
-                  <td>{typeName(r.roomTypeId)}</td>
-                  <td>{rupees(r.pricePaise)}</td>
-                  <td>{r.gstRateBp / 100}%</td>
-                  <td>{canEdit && <Link href={`/hotel/rooms/${r.id}`} aria-label={`Open room ${r.number}`}>Open</Link>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </TableScroll>
+        <RoomBrowser rooms={cards} types={(open.length ? open : types).map((t) => ({ id: t.id, name: t.name }))} canEdit={canEdit} gstRegistered={profile.gstRegistered} />
       )}
     </>
   );

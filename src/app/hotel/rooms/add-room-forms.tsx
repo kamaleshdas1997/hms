@@ -71,8 +71,6 @@ function AddOne(props: Props) {
       <input type="hidden" name="do" value="add" />
       <Field label="Room number" name="number" maxLength={12} />
       <Fields props={props} f={f} />
-      <Field label="Check-in time (leave empty for the hotel's)" name="checkInTime" type="time" required={false} />
-      <Field label="Checkout time (leave empty for the hotel's)" name="checkOutTime" type="time" required={false} />
       <SubmitButton>Add room</SubmitButton>
     </ActionForm>
   );

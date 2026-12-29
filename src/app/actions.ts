@@ -6,7 +6,7 @@ import { changePassword, logIn, logOut, selectHotel } from "@/server/auth";
 import { setDefaults } from "@/server/default-permissions";
 import { updateProfile } from "@/server/hotel-profile";
 import { parsePercentBp, parseRupees } from "@/shared/money";
-import { addDeduction, copyDeductions, createRooms, createRoomType, removeDeduction, updateRoom, updateRoomType } from "@/server/rooms";
+import { addDeduction, copyDeductions, createRooms, createRoomType, refreshRooms, removeDeduction, updateRoom, updateRoomType } from "@/server/rooms";
 import { setRetentionDays } from "@/server/retention";
 import { removeDevice } from "@/server/devices";
 import { confirmSetup, disableMfa, resetMfaFor, startSetup, useRecoveryCode, verifyLoginCode } from "@/server/mfa";
@@ -341,13 +341,21 @@ export async function roomTypeAction(_: FormState<number>, form: FormData): Prom
   return result;
 }
 
+/** The Refresh button of the room list: see refreshRooms. */
+export async function refreshRoomsAction() {
+  const actor = await requireActor();
+  const result = await formResult(() => refreshRooms(actor));
+  revalidatePath("/hotel/rooms");
+  return result;
+}
+
 export async function roomAction(_: FormState<number>, form: FormData): Promise<FormState<number>> {
   const actor = await requireActor();
   const result = await formResult(async () => {
     const id = text(form, "id");
     const fields = () => ({
       number: text(form, "number"), roomTypeId: text(form, "roomTypeId"), pricePaise: rupeesToPaise(text(form, "price")),
-      gstRateBp: percentToBp(text(form, "gstRate")), checkInTime: text(form, "checkInTime") || null, checkOutTime: text(form, "checkOutTime") || null,
+      gstRateBp: percentToBp(text(form, "gstRate")), checkInTime: null, checkOutTime: null, // every room uses the hotel's check-in and checkout times
     });
     switch (text(form, "do")) {
       case "add":

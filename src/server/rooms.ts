@@ -5,6 +5,7 @@ import { assertReady, assertWritable, scopeOf, type Actor } from "./auth";
 import { withDb, type Db } from "./db";
 import { AppError, ForbiddenError } from "./errors";
 import { assertRoomsFit } from "./limits";
+import { USUAL_GST, usualGstRateBp } from "@/shared/money";
 import { roomEconomics, deductionPaise, type DeductionRecord, type RoomRecord, type RoomTypeRecord } from "@/shared/rooms";
 
 const TIME = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
@@ -244,6 +245,33 @@ export async function updateRoom(
     if (!Object.keys(after).length) return;
     await db.room.updateMany({ where: { id }, data });
     await recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "room.updated", entityType: "room", entityId: id, before, after });
+  });
+}
+
+/**
+ * Brings the rooms in line with the hotel's details, in a fixed number of queries however many rooms there are:
+ *  - when the hotel is GST registered, a room that has no GST rate (0%, from the time it was not) gets the usual rate for its
+ *    price, which the owner can still change on the room;
+ *  - every room uses the hotel's check-in and checkout times, so any time a room once had of its own is cleared.
+ * Bookings already made and bills already issued keep what they saved.
+ */
+export async function refreshRooms(actor: Actor): Promise<{ rated: number; cleared: number; gstRegistered: boolean }> {
+  const hotel = editor(actor);
+  return withDb(scopeOf(actor), async (db) => {
+    await lockHotelRooms(db, hotel.id);
+    const { gstRegistered } = await db.hotel.findUniqueOrThrow({ where: { id: hotel.id }, select: { gstRegistered: true } });
+    const now = new Date();
+    const unrated = gstRegistered ? await db.room.findMany({ where: { gstRateBp: 0 }, select: { id: true, pricePaise: true } }) : [];
+    const low = unrated.filter((r) => usualGstRateBp(r.pricePaise) === USUAL_GST.belowBp).map((r) => r.id);
+    const high = unrated.filter((r) => usualGstRateBp(r.pricePaise) !== USUAL_GST.belowBp).map((r) => r.id);
+    if (low.length) await db.room.updateMany({ where: { id: { in: low } }, data: { gstRateBp: USUAL_GST.belowBp, updatedAt: now } });
+    if (high.length) await db.room.updateMany({ where: { id: { in: high } }, data: { gstRateBp: USUAL_GST.aboveBp, updatedAt: now } });
+    const own = await db.room.updateMany({ where: { OR: [{ checkInTime: { not: null } }, { checkOutTime: { not: null } }] }, data: { checkInTime: null, checkOutTime: null, updatedAt: now } });
+    const rated = unrated.length;
+    if (rated || own.count) {
+      await recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "room.refreshed", entityType: "hotel", entityId: hotel.id, after: { ratedWithUsualGst: rated, ownTimesCleared: own.count } });
+    }
+    return { rated, cleared: own.count, gstRegistered };
   });
 }
 

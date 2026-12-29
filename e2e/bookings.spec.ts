@@ -49,7 +49,7 @@ test("a booking is made, found and edited on the front desk without the internet
   await one.getByRole("button", { name: "Add room" }).click();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("link", { name: "Open room 101" })).toBeVisible();
-  await expect(page.getByRole("cell", { name: "12.5%", exact: true })).toBeVisible();
+  await expect(page.getByText("12.5%", { exact: true })).toBeVisible();
 
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
