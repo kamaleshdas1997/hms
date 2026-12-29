@@ -12,12 +12,12 @@ legend { padding: 0 .35rem 0 0; font-weight: 600; }
 .tabs [aria-current="page"], .tabs [aria-pressed="true"], .tabs [aria-current="true"] { border-color: var(--color-accent-600); background: var(--color-accent-600); color: #fff; }
 @media (max-width: 47.99rem) {
   .desk-tabs {
-    position: fixed; z-index: 20; inset: auto 0 0 0; margin: 0; gap: .35rem; flex-wrap: nowrap; overflow-x: auto;
-    padding: .5rem .5rem calc(.5rem + env(safe-area-inset-bottom));
+    position: fixed; z-index: 15; inset: auto 0 calc(4rem + env(safe-area-inset-bottom)) 0; margin: 0; gap: .35rem; flex-wrap: nowrap; overflow-x: auto;
+    padding: .5rem;
     background: var(--color-surface); border-top: 1px solid var(--color-line);
   }
   .desk-tabs > * { flex: 1 0 auto; padding-inline: .75rem; font-size: .8rem; white-space: nowrap; overflow-wrap: normal; }
-  .desk-page { padding-bottom: 6rem; }
+  .desk-page { padding-bottom: 4rem; }
 }
 
 /* Today: three columns on a wide screen, stacked on a phone. */

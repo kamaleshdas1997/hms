@@ -1,12 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { format } from "date-fns";
 import { CalendarIcon } from "lucide-react";
 import type { DateRange } from "react-day-picker";
 import { Calendar } from "@/components/shadcn/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/shadcn/popover";
 import { Button } from "./button";
+
+const subscribeWide = (onChange: () => void) => {
+  const query = window.matchMedia("(min-width: 48rem)");
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+};
+/** Whether the screen is wide enough for two months side by side. A phone gets one. */
+const useWide = () => useSyncExternalStore(subscribeWide, () => window.matchMedia("(min-width: 48rem)").matches, () => true);
 
 /** A day as "2026-12-28", from the person's own calendar day, so that no time zone moves it. */
 const toDay = (date: Date) => format(date, "yyyy-MM-dd");
@@ -24,6 +32,7 @@ export function DateRangePicker({
   value, onChange, max, label = "Choose the days",
 }: { value: { from: string; to: string }; onChange: (range: { from: string; to: string }) => void; max?: string; label?: string }) {
   const [open, setOpen] = useState(false);
+  const wide = useWide();
   const selected: DateRange | undefined = value.from ? { from: fromDay(value.from), to: value.to ? fromDay(value.to) : undefined } : undefined;
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -33,10 +42,10 @@ export function DateRangePicker({
           {value.from && value.to ? `${show(value.from)} to ${show(value.to)}` : "Choose the days"}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-auto p-0">
+      <PopoverContent align="start" className="w-auto max-w-[calc(100vw-1rem)] p-0">
         <Calendar
           mode="range"
-          numberOfMonths={2}
+          numberOfMonths={wide ? 2 : 1}
           defaultMonth={selected?.from}
           selected={selected}
           disabled={max ? { after: fromDay(max) } : undefined}
@@ -69,7 +78,7 @@ export function PeriodPicker({
           {text}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-auto p-0">
+      <PopoverContent align="start" className="w-auto max-w-[calc(100vw-1rem)] p-0">
         <Calendar
           mode="single"
           captionLayout="dropdown"

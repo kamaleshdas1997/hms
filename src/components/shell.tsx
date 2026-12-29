@@ -20,6 +20,7 @@ export function Shell({ actor, children }: { actor: Actor; children: ReactNode }
   return (
     <div className="min-h-dvh max-md:pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:grid md:grid-cols-[16rem_minmax(0,1fr)]">
       <Sidebar
+        account={<UserMenu name={actor.name} role={actor.isSuperUser ? "App owner" : actor.hotel?.role === "owner" ? "Owner" : actor.hotel ? "Manager" : undefined} logOut={logOutAction} />}
         title={actor.isSuperUser && !actor.hotel ? "Hotel management" : (actor.hotel?.name ?? "Hotel management")}
         items={items}
       >
@@ -27,7 +28,7 @@ export function Shell({ actor, children }: { actor: Actor; children: ReactNode }
         <SideNav items={items} />
       </Sidebar>
       <div className="min-w-0">
-        <header className="sticky top-0 z-10 flex h-14 items-center justify-end gap-3 border-b border-line bg-card/90 px-5 backdrop-blur md:px-8">
+        <header className="sticky top-0 z-10 flex h-14 max-md:hidden items-center justify-end gap-3 border-b border-line bg-card/90 px-5 backdrop-blur md:px-8">
           <UserMenu name={actor.name} role={actor.isSuperUser ? "App owner" : actor.hotel?.role === "owner" ? "Owner" : actor.hotel ? "Manager" : undefined} logOut={logOutAction} />
         </header>
         {actor.hotel && actor.hotel.status === "active" && !actor.support && (

@@ -55,16 +55,19 @@ export function LimitedReportView({ report }: { report: LimitedReport }) {
           <h3>Stays in this period</h3>
           <TableScroll tabIndex={0}>
             <table aria-label="Stays">
-              <thead><tr><th>Guest</th><th>Stay</th><th>Status</th><th>Nights</th><th>Still owed</th></tr></thead>
+              <thead><tr><th>Guest</th><th className="max-md:hidden">Stay</th><th>Status</th><th className="max-md:hidden">Nights</th><th>Still owed</th></tr></thead>
               <tbody>
                 {stays.map((b) => {
                   const s = STATUS[b.status] ?? { label: b.status, tone: "neutral" as const };
                   return (
                     <tr key={b.id}>
-                      <td><strong>{b.guestName}</strong></td>
-                      <td>{formatDay(b.checkIn)} to {formatDay(b.checkOut)}</td>
+                      <td>
+                        <strong>{b.guestName}</strong>
+                        <small className="block text-muted-foreground md:hidden">{formatDay(b.checkIn)} to {formatDay(b.checkOut)} · {b.nights} {b.nights === 1 ? "night" : "nights"}</small>
+                      </td>
+                      <td className="max-md:hidden">{formatDay(b.checkIn)} to {formatDay(b.checkOut)}</td>
                       <td><Chip tone={s.tone}>{s.label}</Chip></td>
-                      <td>{b.nights}</td>
+                      <td className="max-md:hidden">{b.nights}</td>
                       <td>{b.duePaise > 0 ? <Chip tone="warning">{rupees(b.duePaise)}</Chip> : "Nothing"}</td>
                     </tr>
                   );

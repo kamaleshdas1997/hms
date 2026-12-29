@@ -34,14 +34,18 @@ export default async function ManagersPage() {
         <TableScroll tabIndex={0}>
           <table aria-label="Managers">
             <thead>
-              <tr><th>Name</th><th>Email</th><th>Added</th><th /></tr>
+              <tr><th>Name</th><th className="max-md:hidden">Email</th><th className="max-md:hidden">Added</th><th /></tr>
             </thead>
             <tbody>
               {managers.map((m) => (
                 <tr key={m.id}>
-                  <td><strong>{m.name}</strong></td>
-                  <td>{m.email}</td>
                   <td>
+                    <strong>{m.name}</strong>
+                    <small className="block text-muted-foreground md:hidden">{m.email}</small>
+                    {m.waitingForFirstLogin && <Chip tone="warning" className="md:hidden">No password chosen yet</Chip>}
+                  </td>
+                  <td className="max-md:hidden">{m.email}</td>
+                  <td className="max-md:hidden">
                     {formatDate(m.addedAt, timeZone)}
                     {m.waitingForFirstLogin && <> <Chip tone="warning">No password chosen yet</Chip></>}
                   </td>

@@ -117,7 +117,7 @@ function BookingList({ data, canEdit, go }: { data: Data; canEdit: boolean; go: 
         <TableScroll tabIndex={0}>
           <table aria-label="Bookings list">
             <thead>
-              <tr><th>Guest</th><th>Room</th><th>Stay</th><th>Status</th><th>Total</th><th>Payment</th><th /></tr>
+              <tr><th>Guest</th><th className="max-md:hidden">Room</th><th className="max-md:hidden">Stay</th><th>Status</th><th className="max-md:hidden">Total</th><th>Payment</th><th /></tr>
             </thead>
             <tbody>
               {found.map((b) => {
@@ -126,11 +126,15 @@ function BookingList({ data, canEdit, go }: { data: Data; canEdit: boolean; go: 
                 const paid = balance(total, data.payments.filter((p) => p.bookingId === b.id)).status;
                 return (
                   <tr key={b.id}>
-                    <td><strong>{b.guestName}</strong>{data.waiting.has(b.id) && <small className="block text-muted-foreground">Not confirmed yet</small>}</td>
-                    <td>{roomNumbers}</td>
-                    <td>{formatDay(b.checkIn)} to {formatDay(b.checkOut)} <small className="block text-muted-foreground">{b.nights.length} {b.nights.length === 1 ? "night" : "nights"}</small></td>
+                    <td>
+                      <strong>{b.guestName}</strong>
+                      {data.waiting.has(b.id) && <small className="block text-muted-foreground">Not confirmed yet</small>}
+                      <small className="block text-muted-foreground md:hidden">Room {roomNumbers} · {formatDay(b.checkIn)} to {formatDay(b.checkOut)} · {rupees(total)}</small>
+                    </td>
+                    <td className="max-md:hidden">{roomNumbers}</td>
+                    <td className="max-md:hidden">{formatDay(b.checkIn)} to {formatDay(b.checkOut)} <small className="block text-muted-foreground">{b.nights.length} {b.nights.length === 1 ? "night" : "nights"}</small></td>
                     <td><Chip tone={STATUS_TONE[b.status] ?? "neutral"}>{STATUS[b.status]}</Chip></td>
-                    <td>{rupees(total)}</td>
+                    <td className="max-md:hidden">{rupees(total)}</td>
                     <td><Chip tone={paid === "paid" || paid === "overpaid" ? "good" : paid === "partly_paid" ? "warning" : "neutral"}>{STATUS_LABEL[paid].split(" (")[0]}</Chip></td>
                     <td>{canEdit && <Button variant="secondary" type="button" onClick={() => go(`booking/edit/${b.id}`)}>Open {b.guestName}</Button>}</td>
                   </tr>

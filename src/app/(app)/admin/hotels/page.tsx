@@ -29,16 +29,19 @@ export default async function HotelsPage() {
         <TableScroll tabIndex={0}>
           <table aria-label="Hotels">
             <thead>
-              <tr><th>Hotel</th><th>Owner</th><th>Plan</th><th>Status</th><th>Added</th><th /></tr>
+              <tr><th>Hotel</th><th className="max-md:hidden">Owner</th><th className="max-md:hidden">Plan</th><th>Status</th><th className="max-md:hidden">Added</th><th /></tr>
             </thead>
             <tbody>
               {hotels.map((h) => (
                 <tr key={h.id}>
-                  <td><strong>{h.name}</strong></td>
-                  <td>{h.owners}</td>
-                  <td>{h.plan}</td>
+                  <td>
+                    <strong>{h.name}</strong>
+                    <small className="block text-muted-foreground md:hidden">{h.owners} · {h.plan}</small>
+                  </td>
+                  <td className="max-md:hidden">{h.owners}</td>
+                  <td className="max-md:hidden">{h.plan}</td>
                   <td><Chip tone={h.status === "suspended" ? "danger" : "good"}>{h.status === "suspended" ? "Suspended" : "Active"}</Chip></td>
-                  <td>{formatDate(h.createdAt, h.timeZone)}</td>
+                  <td className="max-md:hidden">{formatDate(h.createdAt, h.timeZone)}</td>
                   <td>
                     <FormSheet trigger={<Button variant="secondary" aria-label={`Manage ${h.name}`}>Manage</Button>} title={h.name} description="Suspend, open for support, or reset an owner's two-step login.">
                       <HotelActions id={h.id} name={h.name} suspended={h.status === "suspended"} />

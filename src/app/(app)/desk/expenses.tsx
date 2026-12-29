@@ -104,13 +104,16 @@ export function ExpensesView({ range, today }: { range: Range; today: string }) 
       {expenses.length === 0 ? <p>No expenses were entered for this period.</p> : (
         <TableScroll tabIndex={0}>
           <table aria-label="Expense list">
-            <thead><tr><th>Date</th><th>Category</th><th>Note</th><th>Amount</th><th /></tr></thead>
+            <thead><tr><th>Date</th><th>Category</th><th className="max-md:hidden">Note</th><th>Amount</th><th /></tr></thead>
             <tbody>
               {expenses.map((e) => (
                 <tr key={e.id} className={e.hidden ? "text-muted-foreground line-through" : undefined}>
                   <td>{formatDay(e.spentOn)}</td>
-                  <td>{e.categoryName}{e.hidden && <> <Chip tone="neutral">Hidden</Chip></>}</td>
-                  <td>{e.note}</td>
+                  <td>
+                    {e.categoryName}{e.hidden && <> <Chip tone="neutral">Hidden</Chip></>}
+                    {e.note && <small className="block text-muted-foreground md:hidden">{e.note}</small>}
+                  </td>
+                  <td className="max-md:hidden">{e.note}</td>
                   <td>{rupees(e.amountPaise)}</td>
                   <td>
                     <div className="flex flex-wrap justify-end gap-2">

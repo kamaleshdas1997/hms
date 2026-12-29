@@ -63,7 +63,7 @@ export function PaymentsPanel({ booking, payments, canRecord, canRefund, today }
       {entries.length > 0 && (
         <TableScroll tabIndex={0}>
           <table aria-label="Payment entries">
-            <thead><tr><th>Entry</th><th>When</th><th>Method</th><th>Amount</th><th /></tr></thead>
+            <thead><tr><th>Entry</th><th className="max-md:hidden">When</th><th className="max-md:hidden">Method</th><th>Amount</th><th /></tr></thead>
             <tbody>
               {entries.map((p) => {
                 const undone = entries.some((x) => x.reversesId === p.id);
@@ -71,10 +71,11 @@ export function PaymentsPanel({ booking, payments, canRecord, canRefund, today }
                   <tr key={p.id}>
                     <td>
                       <strong>{KIND[p.kind]}</strong>{undone && <> <Chip tone="neutral">Reversed</Chip></>}
+                      <small className="block text-muted-foreground md:hidden">{formatDay(p.paidOn)} · {METHOD_LABEL[p.method]}</small>
                       <small className="block text-muted-foreground">{[p.note, p.reason, `by ${p.recordedByName || "someone"}`].filter(Boolean).join(" · ")}</small>
                     </td>
-                    <td>{formatDay(p.paidOn)}</td>
-                    <td>{METHOD_LABEL[p.method]}</td>
+                    <td className="max-md:hidden">{formatDay(p.paidOn)}</td>
+                    <td className="max-md:hidden">{METHOD_LABEL[p.method]}</td>
                     <td>{p.kind === "payment" ? "" : "− "}{rupees(p.amountPaise)}</td>
                     <td>
                       {(p.kind === "refund" ? canRefund : canRecord) && canReverse(p, entries) && (
