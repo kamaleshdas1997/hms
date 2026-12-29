@@ -56,7 +56,7 @@ test("a person switches on two-step login, logs in with a code, sees recovery co
   await page.getByLabel("6-digit code from your authenticator app").fill(totp(secret, Date.now() + 30_000));
   await page.getByRole("button", { name: "Log in" }).click();
   await openMenu(page);
-  await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible();
 
   // Switch it off with the password and a current code.
   await page.goto("/account/security");

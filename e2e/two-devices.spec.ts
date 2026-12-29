@@ -23,7 +23,7 @@ async function logIn(page: Page, email: string, password: string, newPassword?: 
     await expect(page).not.toHaveURL("/change-password");
   }
   await openMenu(page);
-  await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible();
 }
 
 /** Opens the front desk, entering the PIN when the device asks for it. */

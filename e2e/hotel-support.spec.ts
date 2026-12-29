@@ -22,7 +22,7 @@ async function logInAndChoosePassword(page: Page, email: string, temporary: stri
   await page.getByRole("button", { name: "Save password" }).click();
   await expect(page).not.toHaveURL("/change-password");
   await openMenu(page);
-  await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible();
 }
 
 test("the super user suspends a hotel, opens it for support and reactivates it", async ({ page, browser }) => {
@@ -43,7 +43,7 @@ test("the super user suspends a hotel, opens it for support and reactivates it",
 
   const owner = await (await browser.newContext()).newPage();
   await logInAndChoosePassword(owner, ownerEmail, ownerPassword);
-  await expect(owner.getByRole("heading", { name: /Welcome/ })).toBeVisible();
+  await expect(owner.getByRole("heading", { name: /^(Good (morning|afternoon|evening)|Hello), / })).toBeVisible();
 
   await page.goto("/admin/hotels");
   const row = page.locator("tr").filter({ hasText: hotelName });
@@ -82,5 +82,5 @@ test("the super user suspends a hotel, opens it for support and reactivates it",
   await panel3.getByRole("button", { name: "Reactivate hotel" }).click();
   await expect(row).toContainText("Active");
   await owner.reload();
-  await expect(owner.getByRole("heading", { name: /Welcome/ })).toBeVisible();
+  await expect(owner.getByRole("heading", { name: /^(Good (morning|afternoon|evening)|Hello), / })).toBeVisible();
 });

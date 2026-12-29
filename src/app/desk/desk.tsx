@@ -1,6 +1,6 @@
 "use client";
 
-import { SkeletonDesk } from "@/components/skeleton";
+import { DeskSkeleton } from "@/components/desk-skeleton";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PinPanel } from "@/local/offline-access";
@@ -67,7 +67,7 @@ function DeskBody() {
     })().catch(() => setView(null));
   }, []);
 
-  if (view === undefined) return <SkeletonDesk />;
+  if (view === undefined) return <DeskSkeleton />;
   if (view === null) {
     return (
       <AuthPage>

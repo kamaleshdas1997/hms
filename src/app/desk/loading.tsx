@@ -1,5 +1,5 @@
-import { SkeletonDesk } from "@/components/skeleton";
+import { DeskSkeleton } from "@/components/desk-skeleton";
 
 export default function Loading() {
-  return <SkeletonDesk />;
+  return <DeskSkeleton />;
 }

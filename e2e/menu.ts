@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 
 /**
- * On a phone the menu is closed behind the More button in the bottom bar, so most links and the Log out button are hidden
+ * On a phone the menu is closed behind the More button in the bottom bar, so most links are hidden
  * until it is opened. On a larger screen the menu is always open and this does nothing. It stays open until the page changes.
  */
 export async function openMenu(page: Page): Promise<void> {

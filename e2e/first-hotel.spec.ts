@@ -25,13 +25,14 @@ async function replaceTemporaryPassword(page: Page, temporary: string) {
   await page.getByLabel("Repeat new password").fill(PASSWORD);
   await page.getByRole("button", { name: "Save password" }).click();
   await openMenu(page);
-  await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible();
   await expect(page).not.toHaveURL("/change-password");
 }
 
 const logOut = async (page: Page) => {
   await openMenu(page);
-  await page.getByRole("button", { name: "Log out" }).click();
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Log out" }).click();
   await expect(page).toHaveURL("/login");
 };
 const temporaryPassword = (page: Page) => page.getByTestId("temporary-password").innerText();

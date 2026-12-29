@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, BedDouble, BookText, CalendarDays, DoorOpen, LogIn, LogOut, Plus, Users } from "lucide-react";
-import { Chip, PageHeader, StatCard, StatGrid, LinkButton } from "@/components/ui";
+import { ArrowRight, BedDouble, BookText, CalendarDays, DoorOpen, LogIn, LogOut, Users } from "lucide-react";
+import { Chip, PageHeader, StatCard, StatGrid } from "@/components/ui";
+import { HomeHeader } from "./home-header";
 import { listBookings } from "@/server/bookings";
 import { getProfile } from "@/server/hotel-profile";
 import { requireActor } from "@/server/request";
@@ -38,11 +39,7 @@ export default async function HotelHomePage() {
   ];
   return (
     <>
-      <PageHeader
-        title={`Welcome, ${actor.name}`}
-        description={`${actor.hotel.name} · ${actor.hotel.role === "owner" ? "Owner" : "Manager"}`}
-        actions={canBook && <LinkButton href="/desk#booking/new"><Plus className="size-4" aria-hidden="true" />New booking</LinkButton>}
-      />
+      <HomeHeader name={actor.name} canBook={canBook} />
       <StatGrid>
         <StatCard label="Arriving today" value={view.arrivals.length} icon={LogIn} />
         <StatCard label="Leaving today" value={view.departures.length} icon={LogOut} />

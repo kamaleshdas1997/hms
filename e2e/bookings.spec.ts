@@ -20,7 +20,7 @@ async function logInAndChoosePassword(page: Page, email: string, temporary: stri
   await page.getByRole("button", { name: "Save password" }).click();
   await expect(page).not.toHaveURL("/change-password");
   await openMenu(page);
-  await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible();
 }
 
 test("a booking is made, found and edited on the front desk without the internet, then reaches the server", async ({ page, browser, context }) => {

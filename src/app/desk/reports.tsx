@@ -13,7 +13,7 @@ import type { ReportReply } from "@/server/reports";
 import type { GstSummary } from "@/shared/gst-summary";
 import { useDeskData } from "./bookings";
 import { ExpensesView } from "./expenses";
-import { Button, Card, Labeled, List, Notice, TableScroll, buttonClass } from "@/components/ui";
+import { Button, Card, DateRangePicker, Labeled, List, Notice, TableScroll, buttonClass } from "@/components/ui";
 
 const KINDS: { kind: RangeKind; label: string }[] = [
   { kind: "day", label: "Day" }, { kind: "week", label: "Week" }, { kind: "month", label: "Month" }, { kind: "year", label: "Financial year" }, { kind: "custom", label: "Custom" },
@@ -80,12 +80,15 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
     }
   }, [query, range]);
 
+  // Only whether the hotel's data has arrived matters here. The data object itself is made again every time the device
+  // saves or syncs anything, and depending on it would work the whole report out again each time.
+  const ready = Boolean(data?.hotel);
   useEffect(() => {
-    if (!data?.hotel || !canSee || tab !== "figures") return;
+    if (!ready || !canSee || tab !== "figures") return;
     // A fresh look at every change of period.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
-  }, [data?.hotel, canSee, load, tab]);
+  }, [ready, canSee, load, tab]);
 
   if (!data || !data.hotel) return <SkeletonPanel kind="report" label="Opening reports…" />;
   if (!canSee) return <Notice role="alert">Only the owner can see reports.</Notice>;
@@ -116,8 +119,7 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
         </div>
       ) : (
         <div className="flex basis-full flex-wrap items-end gap-x-4">
-          <Labeled as="div"><label><span>First day</span><input type="date" value={custom.from} onChange={(e) => setCustom({ ...custom, from: e.target.value })} /></label></Labeled>
-          <Labeled as="div"><label><span>Last day</span><input type="date" value={custom.to} onChange={(e) => setCustom({ ...custom, to: e.target.value })} /></label></Labeled>
+          <DateRangePicker value={custom} onChange={setCustom} max={today} label="Choose the first and last day" />
           {problem && <Notice tone="error" role="alert">{problem}</Notice>}
         </div>
       )}

@@ -19,7 +19,7 @@ async function logInAndChoosePassword(page: Page, email: string, temporary: stri
   await page.getByRole("button", { name: "Save password" }).click();
   await expect(page).not.toHaveURL("/change-password");
   await openMenu(page);
-  await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible();
 }
 
 test("a GST bill starts with GST on, and unticking GST bill leaves who and when", async ({ page, browser, context }) => {

@@ -49,7 +49,7 @@ async function logInAndChoosePassword(page: Page, email: string, temporary: stri
   await page.getByRole("button", { name: "Save password" }).click();
   await expect(page).not.toHaveURL("/change-password");
   await openMenu(page);
-  await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible();
 }
 
 test("the front desk opens without the internet, also after a restart", async ({ page, browser, context }) => {
@@ -162,10 +162,11 @@ test("the front desk opens without the internet, also after a restart", async ({
     await dialog.dismiss();
   });
   await openMenu(page);
-  await page.getByRole("button", { name: "Log out" }).click();
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Log out" }).click();
   await expect.poll(() => warning).toContain("1 change has not synced yet");
   await openMenu(page);
-  await expect(page.getByRole("button", { name: "Log out" })).toBeVisible(); // still logged in
+  await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible(); // still logged in
   await context.setOffline(false);
 
   // The owner sees the device, and can remove it.

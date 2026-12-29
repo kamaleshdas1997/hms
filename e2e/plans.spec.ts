@@ -22,7 +22,7 @@ test("the super user changes a hotel's plan, keeps a history, and makes and sett
   await page.getByRole("button", { name: "Save password" }).click();
   await expect(page).not.toHaveURL("/change-password");
   await openMenu(page);
-  await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible();
 
   await page.goto("/admin/hotels/new");
   await page.getByLabel("Hotel name").fill(hotelName);

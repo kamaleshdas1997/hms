@@ -1,5 +1,5 @@
-import { SkeletonList } from "@/components/skeleton";
+import { SkeletonPage } from "@/components/skeleton";
 
 export default function LoadingPage() {
-  return <SkeletonList />;
+  return <SkeletonPage />;
 }

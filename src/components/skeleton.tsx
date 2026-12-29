@@ -112,6 +112,18 @@ function FieldBones({ count }: { count: number }) {
   );
 }
 
+/** Any other page: a title, a line under it, and a panel. Only a page with no shape of its own falls back to this. */
+export function SkeletonPage({ label = "Loading…", bare = false }: { label?: string; bare?: boolean }) {
+  return (
+    <Page bare={bare}>
+      <Frame label={label}>
+        <HeaderBones />
+        <PanelBones rows={4} />
+      </Frame>
+    </Page>
+  );
+}
+
 /** A table page: Rooms, Managers, Hotels, Bookings, History. */
 export function SkeletonList({ rows = 6, columns = 5, action = true, filters = false, label = "Loading…", bare = false }: { rows?: number; columns?: number; action?: boolean; filters?: boolean; label?: string; bare?: boolean }) {
   return (

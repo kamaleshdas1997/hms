@@ -19,7 +19,7 @@ async function logIn(page: Page, email: string, password: string, temporary = fa
     await page.getByRole("button", { name: "Save password" }).click();
   }
   await openMenu(page);
-  await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible();
   await expect(page).not.toHaveURL("/change-password");
 }
 const newPage = async (browser: Browser) => {
