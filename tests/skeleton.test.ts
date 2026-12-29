@@ -47,8 +47,10 @@ describe("skeleton placeholders", () => {
       "hotel/plan", "hotel/history", "hotel/settings", "hotel/permissions", "account", "desk", "login", "forgot-password", "reset-password",
       "change-password",
     ];
-    for (const f of folders) expect(statSync(path.join("src/app", f, "loading.tsx")).isFile(), f).toBe(true);
-    const desk = readdirSync("src/app/desk").filter((n) => n.endsWith(".tsx")).map((n) => readFileSync(path.join("src/app/desk", n), "utf8")).join("\n");
+    // Admin, hotel and desk sit in the (app) group, which gives them one menu that stays while they load.
+    const inMenu = (f: string) => (/^(admin|hotel|desk)(\/|$)/.test(f) ? `(app)/${f}` : f);
+    for (const f of folders) expect(statSync(path.join("src/app", inMenu(f), "loading.tsx")).isFile(), f).toBe(true);
+    const desk = readdirSync("src/app/(app)/desk").filter((n) => n.endsWith(".tsx")).map((n) => readFileSync(path.join("src/app/(app)/desk", n), "utf8")).join("\n");
     expect(desk).not.toContain("<p>Opening…</p>");
   });
 });

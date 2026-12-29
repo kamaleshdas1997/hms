@@ -10,7 +10,8 @@ const OPEN = new Set([
 async function routes(): Promise<string[]> {
   const found: string[] = [];
   for await (const file of glob("src/app/**/{page.tsx,route.ts}")) {
-    const path = "/" + file.replace(/^src\/app\//, "").replace(/\/?(page\.tsx|route\.ts)$/, "");
+    // Folders in brackets, like (app), group pages that share a layout and are not part of an address.
+    const path = "/" + file.replaceAll("\\", "/").replace(/^src\/app\//, "").replace(/\([^)]*\)\//g, "").replace(/\/?(page\.tsx|route\.ts)$/, "");
     found.push(path.replace(/\[[^\]]+\]/g, "").replace(/\/$/, "") || "/");
   }
   return found.sort();

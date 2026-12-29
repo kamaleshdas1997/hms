@@ -78,10 +78,10 @@ function DeskBody() {
     );
   }
   const warning = storageMessage(storage);
-  // In the menu's page the shell already has a <main>, a title and the links of the views, so the desk adds none of them.
-  const Page = SHOW_OFFLINE ? "main" : "div";
+  // The desk sits in the menu's page, which already has a <main>. With offline mode on it also keeps a title, a status line
+  // and its own bar of views, which the menu's links do not replace there.
   return (
-    <Page className={SHOW_OFFLINE ? "desk-page mx-auto w-full max-w-6xl px-5 pb-16 pt-6 max-md:pb-32 md:px-8 md:pt-8" : "desk-page"}>
+    <div className="desk-page">
       {SHOW_OFFLINE && <div className="mb-5 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="min-w-0">
           <h1 className="m-0">Front desk: {view.hotel.name}</h1>
@@ -132,7 +132,7 @@ function DeskBody() {
         )}
         {SHOW_OFFLINE && <><h2>Needs the internet</h2><p>{ONLINE_ONLY.join(", ")}.</p></>}
       </>}
-    </Page>
+    </div>
   );
 }
 
