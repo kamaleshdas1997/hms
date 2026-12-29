@@ -79,7 +79,7 @@ export function ExpensesView({ range, today }: { range: Range; today: string }) 
     return !result.error;
   };
 
-  if (!loaded) return error ? <p role="alert">{error}</p> : <SkeletonPanel label="Opening expenses…" />;
+  if (!loaded) return error ? <p role="alert">{error}</p> : <SkeletonPanel kind="figures" label="Opening expenses…" />;
   return (
     <section aria-label="Expenses">
       <h3>Expenses</h3>

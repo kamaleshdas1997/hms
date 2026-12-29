@@ -11,7 +11,7 @@ import { useDeskData } from "./bookings";
 /** The first screen of the front desk: what is happening today, worked out from the device's own copy. */
 export function DeskOverview() {
   const data = useDeskData();
-  if (!data || !data.hotel) return <SkeletonPanel />;
+  if (!data || !data.hotel) return <SkeletonPanel kind="overview" />;
   const today = dayOf(new Date(), data.hotel.timeZone);
   const view = todayView(data.bookings, today);
   const inHotel = [...view.staying, ...view.departures];

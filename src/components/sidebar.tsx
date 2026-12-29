@@ -48,6 +48,19 @@ function currentHref(items: MenuItem[], pathname: string, hash: string): string 
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 }
 
+/**
+ * A link to a view of the front desk, while the front desk is already open, only changes the part after the #. Going
+ * through the router would ask the server for the whole page again (its login check, its menu) on every click, and the
+ * router changes the address without telling the page, so nothing would move. Setting the hash does both at once.
+ */
+function stayOnPage(event: React.MouseEvent, href: string, pathname: string) {
+  const [path, hash] = href.split("#");
+  if (hash === undefined || path !== pathname) return;
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+  event.preventDefault();
+  window.location.hash = hash;
+}
+
 function subscribe(onChange: () => void) {
   window.addEventListener("online", onChange);
   window.addEventListener("offline", onChange);
@@ -148,6 +161,7 @@ export function Sidebar({ title, subtitle, items, children }: { title: string; s
               <Link
                 key={item.href}
                 href={item.href}
+                onClick={(e) => stayOnPage(e, item.href, pathname)}
                 aria-current={item.href === here ? "page" : undefined}
                 className={cx(
                   "flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 text-xs font-medium no-underline",
@@ -205,7 +219,7 @@ export function SideNav({ items }: { items: MenuItem[] }) {
               {inGroup.map((item) => {
                 const Icon = iconOf(item.icon);
                 return (
-                  <Link key={item.href} href={item.href} aria-current={item.href === here ? "page" : undefined} className={cx(linkBase, item.href === here && linkCurrent)}>
+                  <Link key={item.href} href={item.href} onClick={(e) => stayOnPage(e, item.href, pathname)} aria-current={item.href === here ? "page" : undefined} className={cx(linkBase, item.href === here && linkCurrent)}>
                     <Icon className="size-4 flex-none" aria-hidden="true" />
                     {item.label}
                   </Link>

@@ -87,7 +87,7 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
     void load();
   }, [data?.hotel, canSee, load, tab]);
 
-  if (!data || !data.hotel) return <SkeletonPanel />;
+  if (!data || !data.hotel) return <SkeletonPanel kind="report" label="Opening reports…" />;
   if (!canSee) return <Notice role="alert">Only the owner can see reports.</Notice>;
   const shown = report ?? offlineCopy?.report ?? null;
   const tz = data.hotel.timeZone;
@@ -140,7 +140,7 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
       </Card>
       {tab === "expenses" ? <ExpensesView range={range} today={today} /> : tab === "gst" ? <GstView range={range} timeZone={tz} /> : (
         <>
-      {loading && <SkeletonPanel label="Working out the report…" />}
+      {loading && <SkeletonPanel kind="figures" label="Working out the report…" />}
       {error && <Notice tone="warning" role="alert">{error}</Notice>}
       {offlineCopy && (
         <Notice role="status">
@@ -290,7 +290,7 @@ function GstView({ range, timeZone }: { range: { from: string; to: string }; tim
   return (
     <section aria-label="GST summary">
       <h3>GST summary</h3>
-      {loading && <SkeletonPanel label="Working out the summary…" />}
+      {loading && <SkeletonPanel kind="figures" label="Working out the summary…" />}
       {error && <Notice tone="warning" role="alert">{error}</Notice>}
       {summary && (
         <>

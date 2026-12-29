@@ -61,7 +61,7 @@ export function useDeskData() {
 
 export function DeskBookings({ view, go }: { view: string; go: (hash: string) => void }) {
   const data = useDeskData();
-  if (!data || !data.hotel) return <SkeletonPanel />;
+  if (!data || !data.hotel) return <SkeletonPanel kind="table" label="Opening bookings…" />;
   const canEdit = data.permissions.includes("booking.edit");
   const today = dayOf(new Date(), data.hotel.timeZone);
   if (view === "new" || view.startsWith("new/") || view.startsWith("edit/")) {

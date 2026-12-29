@@ -1,5 +1,5 @@
-import { SkeletonForm } from "@/components/skeleton";
+import { SkeletonCards } from "@/components/skeleton";
 
 export default function Loading() {
-  return <SkeletonForm fields={6} bare />;
+  return <SkeletonCards bare label="Opening plans…" />;
 }

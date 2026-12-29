@@ -18,7 +18,7 @@ export function setRoomState(roomId: string, status: RoomStatusName, extra: { no
 
 export function DeskHousekeeping() {
   const data = useDeskData();
-  if (!data || !data.hotel) return <SkeletonPanel />;
+  if (!data || !data.hotel) return <SkeletonPanel kind="tiles" label="Opening room status…" />;
   return <Body data={data} />;
 }
 

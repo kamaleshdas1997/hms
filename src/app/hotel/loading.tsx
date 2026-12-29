@@ -1,5 +1,5 @@
-import { SkeletonList } from "@/components/skeleton";
+import { SkeletonHome } from "@/components/skeleton";
 
 export default function Loading() {
-  return <SkeletonList bare />;
+  return <SkeletonHome label="Opening your hotel…" />;
 }

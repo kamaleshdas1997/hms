@@ -43,7 +43,7 @@ export function DeskCalendar({ go }: { go: (hash: string) => void }) {
     return buildCalendar(rooms, data.bookings, data.blocks, from, days);
   }, [data, from, days, typeId]);
 
-  if (!data || !data.hotel) return <SkeletonPanel />;
+  if (!data || !data.hotel) return <SkeletonPanel kind="calendar" label="Opening the calendar…" />;
   const dates = Array.from({ length: days }, (_, i) => addDays(from, i));
   return (
     <section aria-label="Calendar">

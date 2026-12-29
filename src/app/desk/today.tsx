@@ -19,7 +19,7 @@ const hhmm = (now: Date, timeZone: string) =>
 /** Arrivals, departures and guests staying today, with check-in and checkout. Works from the device's own copy. */
 export function DeskToday() {
   const data = useDeskData();
-  if (!data || !data.hotel) return <SkeletonPanel />;
+  if (!data || !data.hotel) return <SkeletonPanel kind="today" label="Opening Today…" />;
   return <TodayBody data={data} />;
 }
 

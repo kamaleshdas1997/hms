@@ -1,5 +1,5 @@
-import { SkeletonForm } from "@/components/skeleton";
+import { SkeletonAuth } from "@/components/skeleton";
 
 export default function Loading() {
-  return <SkeletonForm fields={2} narrow />;
+  return <SkeletonAuth fields={3} />;
 }
