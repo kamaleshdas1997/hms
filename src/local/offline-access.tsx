@@ -26,6 +26,9 @@ export function PinPanel({ who, children }: { who?: Who; children?: ReactNode })
 
   if (offline.phase === "unlocked") return <>{children}</>;
   if (offline.phase === "loading") return null;
+  // OFFLINE MODE IS OFF: the PIN forms are not shown. The device opens by itself (use-offline.ts). The forms only appear
+  // for someone whose changes are still waiting behind a PIN they set earlier.
+  if (!SHOW_OFFLINE && (offline.phase === "needs-pin" || (offline.phase === "locked" && !(offline.user?.pin && !offline.user.plainKey && offline.user.pending > 0)))) return null;
 
   const message = offline.message && (
     <Notice role="alert" data-testid="pin-message">

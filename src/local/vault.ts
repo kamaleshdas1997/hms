@@ -13,6 +13,11 @@ export interface VaultUser {
   deviceSecret: string;
   /** The data key, locked with the PIN. Absent until the person sets a PIN. */
   pin?: { salt: string; iterations: number; wrapped: string };
+  /**
+   * OFFLINE MODE IS OFF: without a PIN the data key is kept as it is, so the device opens by itself. The data on the
+   * device is then not protected by a PIN. Turn offline mode on (src/shared/features.ts) to use PINs again.
+   */
+  plainKey?: string;
   wrongTries: number;
   lockedUntil: string | null;
   lastOnlineAt: string | null;
@@ -202,6 +207,27 @@ async function openFor(userId: string, key: Uint8Array) {
   await db.open();
   open = { userId, db };
   changed();
+}
+
+/**
+ * Opens the person's data without a PIN, for when offline mode is off. The first time, a data key is made and kept
+ * beside the person's record. Someone who already set a PIN keeps it until nothing is waiting to sync: then their data is
+ * cleared, so that it can be downloaded again without one. Returns false when the PIN is still needed.
+ */
+export async function openWithoutPin(userId: string): Promise<boolean> {
+  let user = await getUser(userId);
+  if (!user) return false;
+  if (user.pin && !user.plainKey) {
+    if (user.pending > 0) return false; // changes protected by the PIN are still waiting
+    await wipeUser(userId);
+    return false; // registered again by the next page load
+  }
+  if (!user.plainKey) {
+    user = { ...user, plainKey: toBase64(newDataKey()) };
+    await reg().users.put(user);
+  }
+  await openFor(userId, fromBase64(user.plainKey!));
+  return true;
 }
 
 /** Opens the person's data with their PIN. Counts wrong tries and locks after too many. */

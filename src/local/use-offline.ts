@@ -1,9 +1,10 @@
 "use client";
 
+import { SHOW_OFFLINE } from "@/shared/features";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import {
   AccessExpiredError, LockedOutError, PIN_PATTERN, PIN_HELP, WrongPinError, getUser, isExpired, listUsers,
-  lock, registerThisDevice, setPin, subscribeVault, unlock, unlocked, vaultVersion, wipeUser, type VaultUser,
+  lock, openWithoutPin, registerThisDevice, setPin, subscribeVault, unlock, unlocked, vaultVersion, wipeUser, type VaultUser,
 } from "./vault";
 
 export type Phase =
@@ -65,6 +66,14 @@ export function useOffline(who?: Who) {
     else if (isExpired(user, now)) phase = "expired";
     else phase = "locked";
   }
+
+  // OFFLINE MODE IS OFF: no PIN. Once the device is set up for the person, its data opens by itself.
+  // (With offline mode on, the PIN forms in offline-access.tsx are used instead.)
+  const needsPinStep = phase === "needs-pin" || phase === "locked";
+  useEffect(() => {
+    if (SHOW_OFFLINE || !needsPinStep || !userId || !user) return;
+    void openWithoutPin(userId);
+  }, [needsPinStep, userId, user]);
 
   // Offline access also ends while the page is open.
   useEffect(() => {

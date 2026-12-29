@@ -133,9 +133,9 @@ function DeskBody() {
 }
 
 /** The front desk opens offline, but its data needs the person's PIN. */
-export function Desk() {
+export function Desk({ who }: { who?: { userId: string; name: string; hotelId: string } }) {
   return (
-    <PinPanel>
+    <PinPanel who={who}>
       <DeskBody />
     </PinPanel>
   );
