@@ -43,7 +43,7 @@ export function menuItems({ isSuperUser, role, permissions }: MenuFor): MenuItem
     { href: "/desk#booking/new", label: "New booking", group: "Front desk", icon: "plus", show: permissions.has("booking.edit") },
     { href: "/desk#calendar", label: "Calendar", group: "Front desk", icon: "calendar", quick: true, show: inHotel },
     { href: "/desk#rooms", label: "Room status", group: "Front desk", icon: "bed", show: inHotel },
-    { href: "/desk#reports", label: "Reports", group: "Money", icon: "chart", show: permissions.has("report.view") },
+    { href: "/desk#reports", label: "Reports", group: "Money", icon: "chart", show: inHotel },
     { href: "/hotel/rooms", label: "Rooms", group: "Hotel setup", icon: "door", show: inHotel },
     { href: "/hotel/settings", label: "Hotel details", group: "Hotel setup", icon: "settings", show: permissions.has("hotel.edit") },
     { href: "/hotel/devices", label: "Devices", group: "Hotel setup", icon: "device", show: inHotel && SHOW_OFFLINE },

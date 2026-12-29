@@ -49,7 +49,8 @@ const ADMIN = (p: string) => p.startsWith("/admin");
 
 /** APIs: what a logged out caller, a manager and an owner get. */
 const APIS: { method: "GET" | "POST"; path: string; manager: number | "any"; owner: number | "any"; anon?: number }[] = [
-  { method: "GET", path: "/api/reports?kind=month&on=2027-01-15", manager: 403, owner: 200 },
+  // A manager gets the report without money figures; the GST summary and the export stay with the owner.
+  { method: "GET", path: "/api/reports?kind=month&on=2027-01-15", manager: 200, owner: 200 },
   { method: "GET", path: "/api/reports?kind=month&on=2027-01-15&report=gst", manager: 403, owner: 200 },
   { method: "GET", path: "/api/reports/export?type=report&from=2027-01-01&to=2027-01-31", manager: 403, owner: "any" },
   { method: "GET", path: "/api/expenses?from=2027-01-01&to=2027-01-31", manager: 403, owner: 200 },

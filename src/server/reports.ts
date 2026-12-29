@@ -8,7 +8,7 @@ import { listRoomStatuses } from "./room-status";
 import { assertHistoryAllowed } from "./limits";
 import type { PaymentRecord } from "@/shared/payments";
 import { repairBlocks } from "@/shared/room-status";
-import { buildReport, rangeProblem, type Range, type ReportData } from "@/shared/reports";
+import { buildReport, limitReport, rangeProblem, type LimitedReport, type Range, type ReportData } from "@/shared/reports";
 import { type BookingRecord } from "@/shared/bookings";
 import { profitPaise, summariseExpenses, type ExpenseSummary } from "@/shared/expenses";
 
@@ -37,6 +37,43 @@ export async function getReport(actor: Actor, range: Range, now = new Date()): P
   const hotel = actor.hotel;
   if (!hotel) throw new AppError("Choose a hotel first.");
   if (!actor.permissions.has("report.view")) throw new ForbiddenError();
+  const report = await baseReport(actor, range);
+  const from = dateOf(range.from);
+  const to = dateOf(range.to);
+  const cutoff = new Date(now.getTime() - STALE_DEVICE_HOURS * 3_600_000);
+  const devices = await withDb(scopeOf(actor), (db) =>
+    db.device.findMany({ where: { removedAt: null, lastSeenAt: { lt: cutoff } }, select: { name: true, lastSeenAt: true, user: { select: { name: true } } }, orderBy: { lastSeenAt: "asc" } }),
+  );
+  const spent = await withDb(scopeOf(actor), (db) =>
+    db.expense.findMany({ where: { hiddenAt: null, spentOn: { gte: from, lte: to } }, select: { categoryId: true, amountPaise: true, category: { select: { name: true } } } }),
+  );
+  const expenses = summariseExpenses(spent.map((e) => ({ categoryId: e.categoryId, categoryName: e.category.name, amountPaise: e.amountPaise, hidden: false })));
+  await withDb(scopeOf(actor), (db) =>
+    recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "report.view", entityType: "hotel", entityId: hotel.id, after: { from: range.from, to: range.to } }),
+  );
+  return {
+    ...report, madeAt: now.toISOString(), expenses, profitPaise: profitPaise(report.netIncomePaise, expenses.totalPaise),
+    staleDevices: devices.map((d) => ({ name: d.name, userName: d.user.name, lastSeenAt: d.lastSeenAt.toISOString() })),
+  };
+}
+
+/**
+ * The manager's report: occupancy, what was collected and what is owed. Anyone who works in the hotel may ask. It is cut down
+ * here, on the server, from the same figures, so no revenue, income, GST or profit reaches a manager's device.
+ */
+export async function getLimitedReport(actor: Actor, range: Range, now = new Date()): Promise<LimitedReport & { madeAt: string }> {
+  assertReady(actor);
+  const hotel = actor.hotel;
+  if (!hotel) throw new AppError("Choose a hotel first.");
+  const report = await baseReport(actor, range);
+  await withDb(scopeOf(actor), (db) =>
+    recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "report.view_basic", entityType: "hotel", entityId: hotel.id, after: { from: range.from, to: range.to } }),
+  );
+  return { ...limitReport(report), madeAt: now.toISOString() };
+}
+
+/** The figures of a period, with no permission check: the callers above decide who sees what. */
+async function baseReport(actor: Actor, range: Range): Promise<ReportData> {
   const problem = rangeProblem(range);
   if (problem) throw new AppError(problem);
   await assertHistoryAllowed(actor, range);
@@ -64,14 +101,6 @@ export async function getReport(actor: Actor, range: Range, now = new Date()): P
   const named = unseen.length
     ? await withDb(scopeOf(actor), (db) => db.booking.findMany({ where: { id: { in: [...new Set(unseen)] } }, select: { id: true, guestName: true } }))
     : [];
-  const cutoff = new Date(now.getTime() - STALE_DEVICE_HOURS * 3_600_000);
-  const devices = await withDb(scopeOf(actor), (db) =>
-    db.device.findMany({ where: { removedAt: null, lastSeenAt: { lt: cutoff } }, select: { name: true, lastSeenAt: true, user: { select: { name: true } } }, orderBy: { lastSeenAt: "asc" } }),
-  );
-  const spent = await withDb(scopeOf(actor), (db) =>
-    db.expense.findMany({ where: { hiddenAt: null, spentOn: { gte: from, lte: to } }, select: { categoryId: true, amountPaise: true, category: { select: { name: true } } } }),
-  );
-  const expenses = summariseExpenses(spent.map((e) => ({ categoryId: e.categoryId, categoryName: e.category.name, amountPaise: e.amountPaise, hidden: false })));
   const report = buildReport({
     range,
     bookings: rows.bookings.map((b) => ({ ...(toBooking(b) as unknown as BookingRecord) })),
@@ -81,11 +110,5 @@ export async function getReport(actor: Actor, range: Range, now = new Date()): P
     })),
     rooms, roomTypes: types, blocks: repairBlocks(statuses), names: Object.fromEntries(named.map((n) => [n.id, n.guestName])),
   });
-  await withDb(scopeOf(actor), (db) =>
-    recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "report.view", entityType: "hotel", entityId: hotel.id, after: { from: range.from, to: range.to } }),
-  );
-  return {
-    ...report, madeAt: now.toISOString(), expenses, profitPaise: profitPaise(report.netIncomePaise, expenses.totalPaise),
-    staleDevices: devices.map((d) => ({ name: d.name, userName: d.user.name, lastSeenAt: d.lastSeenAt.toISOString() })),
-  };
+  return report;
 }

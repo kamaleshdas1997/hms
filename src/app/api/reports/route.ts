@@ -1,12 +1,12 @@
 import { AppError, ForbiddenError } from "@/server/errors";
 import { getActor } from "@/server/request";
 import { getGstSummary } from "@/server/gst-summary";
-import { getReport } from "@/server/reports";
+import { getLimitedReport, getReport } from "@/server/reports";
 import { rangeFor, type RangeKind } from "@/shared/reports";
 
 export const dynamic = "force-dynamic";
 
-/** The owner's report for a period (add `&report=gst` for the GST summary): `?kind=day|week|month|year&on=YYYY-MM-DD`, or `?from=…&to=…` for a custom period. */
+/** The report for a period: the owner's in full, a manager's without money figures (add `&report=gst` for the GST summary): `?kind=day|week|month|year&on=YYYY-MM-DD`, or `?from=…&to=…` for a custom period. */
 export async function GET(request: Request) {
   const actor = await getActor();
   if (!actor || actor.mustChangePassword) return Response.json({ error: "Log in first." }, { status: 401 });
@@ -18,6 +18,10 @@ export async function GET(request: Request) {
     : { from: q.get("from") ?? "", to: q.get("to") ?? "" };
   try {
     if (q.get("report") === "gst") return Response.json(await getGstSummary(actor, range), { headers: { "Cache-Control": "no-store" } });
+    // The owner gets every figure. Anyone else who works in the hotel gets the report without money figures (see getLimitedReport).
+    if (!actor.permissions.has("report.view") && actor.hotel) {
+      return Response.json(await getLimitedReport(actor, range), { headers: { "Cache-Control": "no-store" } });
+    }
     return Response.json(await getReport(actor, range), { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof ForbiddenError) return Response.json({ error: "Only the owner can see reports." }, { status: 403 });

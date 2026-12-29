@@ -188,3 +188,32 @@ export function buildReport(input: ReportInput): ReportData {
     bookings: lines.sort((a, b) => a.checkIn.localeCompare(b.checkIn) || a.guestName.localeCompare(b.guestName)),
   };
 }
+
+/**
+ * What a manager sees of a period: how full the hotel was, what was collected and what is still owed, and the stays, with
+ * no revenue, deductions, income, GST, expenses or profit. The server builds this and sends only this to a manager, so
+ * the missing figures are never on their device.
+ */
+export interface LimitedReport {
+  range: Range;
+  days: number;
+  nightsStayed: number;
+  nightsAvailable: number;
+  occupancyBp: number | null;
+  received: { totalPaise: Paise; byMethod: Record<Method, Paise>; entries: number };
+  dues: { totalPaise: Paise; bookings: { bookingId: string; guestName: string; duePaise: Paise }[] };
+  /** Nights stayed in each room type, without money. */
+  byType: { typeId: string; typeName: string; nights: number }[];
+  /** The stays of the period, without money except what is still owed on each. */
+  bookings: { id: string; guestName: string; checkIn: Day; checkOut: Day; status: string; nights: number; duePaise: Paise }[];
+}
+
+export function limitReport(report: ReportData): LimitedReport {
+  return {
+    range: report.range, days: report.days, nightsStayed: report.nightsStayed, nightsAvailable: report.nightsAvailable, occupancyBp: report.occupancyBp,
+    received: { totalPaise: report.received.totalPaise, byMethod: report.received.byMethod, entries: report.received.entries },
+    dues: report.dues,
+    byType: report.byType.map((t) => ({ typeId: t.typeId, typeName: t.typeName, nights: t.nights })),
+    bookings: report.bookings.map((b) => ({ id: b.id, guestName: b.guestName, checkIn: b.checkIn, checkOut: b.checkOut, status: b.status, nights: b.nights, duePaise: b.duePaise })),
+  };
+}

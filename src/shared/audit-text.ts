@@ -27,7 +27,7 @@ const LABELS: Record<string, string> = {
   "room_type.added": "added a room type", "room_type.updated": "changed a room type",
   "bill.create": "prepared a bill", "bill.void": "cancelled a draft bill", "bill.issue": "issued a bill", "bill.gst_removed": "took GST off a bill", "bill.gst_restored": "put GST back on a bill",
   "bill.credit_note": "issued a credit note", "bill.cancelled": "cancelled a bill with credit notes", "bill.gst_differs": "issued a bill whose GST differs from the server's working", "bill.clock_warning": "issued a bill from a device with a clock that looked wrong",
-  "report.view": "looked at a report", "report.export": "exported a report",
+  "report.view": "looked at a report", "report.view_basic": "looked at the occupancy report", "report.export": "exported a report",
   "expense.added": "added an expense", "expense.corrected": "corrected an expense", "expense.hidden": "hid an expense", "expense.restored": "brought back an expense",
   "expense_category.added": "added an expense category", "expense_category.changed": "changed an expense category",
   "subscription.changed": "changed the hotel's plan", "invoice.created": "made an invoice", "invoice.paid": "marked an invoice paid", "invoice.voided": "cancelled an invoice",

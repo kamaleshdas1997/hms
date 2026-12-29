@@ -113,7 +113,7 @@ function DeskBody() {
         <Button variant="secondary" type="button" aria-current={hash === "rooms" ? "page" : undefined} onClick={() => go("rooms")}>Room status</Button>{" "}
         <Button variant="secondary" type="button" aria-current={hash === "calendar" ? "page" : undefined} onClick={() => go("calendar")}>Calendar</Button>{" "}
         <Button variant="secondary" type="button" aria-current={hash.startsWith("booking") ? "page" : undefined} onClick={() => go("bookings")}>Bookings</Button>
-        {view.user.role === "owner" && <>{" "}<Button variant="secondary" type="button" aria-current={hash === "reports" ? "page" : undefined} onClick={() => go("reports")}>Reports</Button></>}
+        {" "}<Button variant="secondary" type="button" aria-current={hash === "reports" ? "page" : undefined} onClick={() => go("reports")}>Reports</Button>
       </Tabs>}
       {hash.startsWith("booking") && (
         <DeskBookings view={hash === "bookings" ? "list" : hash.replace(/^booking\//, "")} go={go} />

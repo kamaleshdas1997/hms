@@ -8,27 +8,21 @@ import { rupees } from "@/shared/money";
 import { dayOf } from "@/shared/offline";
 import { METHOD_LABEL } from "@/shared/payments";
 import { ReportCharts } from "./report-charts";
-import { rangeFor, rangeProblem, type RangeKind } from "@/shared/reports";
+import { rangeFor, rangeProblem, type LimitedReport, type RangeKind } from "@/shared/reports";
 import type { ReportReply } from "@/server/reports";
 import type { GstSummary } from "@/shared/gst-summary";
 import { useDeskData } from "./bookings";
 import { ExpensesView } from "./expenses";
-import { Button, Card, DateRangePicker, Labeled, PeriodPicker, List, Notice, TableScroll, buttonClass } from "@/components/ui";
+import { BedDouble, CalendarClock, HandCoins, Hourglass, IndianRupee, Landmark, TrendingUp, Wallet } from "lucide-react";
+import { Button, Card, Labeled, List, Notice, PageHeader, StatCard, StatGrid, TableScroll, buttonClass } from "@/components/ui";
+import { LimitedReportHeader, LimitedReportView } from "./limited-report";
+import { PeriodBar } from "./period-bar";
 
-const KINDS: { kind: RangeKind; label: string }[] = [
-  { kind: "day", label: "Day" }, { kind: "week", label: "Week" }, { kind: "month", label: "Month" }, { kind: "year", label: "Financial year" }, { kind: "custom", label: "Custom" },
-];
 const formatDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const percent = (bp: number | null) => (bp === null ? "No rooms" : `${(bp / 100).toFixed(1)}%`);
 const LAST = "lastReport";
 type Saved = { query: string; report: ReportReply };
 type Detail = "revenue" | "nights" | "received" | "dues" | null;
-
-/** Moves the anchor day by one period, so that "next" and "back" keep the kind of period. */
-function shift(kind: Exclude<RangeKind, "custom">, anchor: string, by: 1 | -1): string {
-  const r = rangeFor(kind, anchor);
-  return by === 1 ? addDays(r.to, 1) : addDays(r.from, -1);
-}
 
 /**
  * The owner's figures: worked out by the server, and the last one opened is kept on the device, so that it can still be
@@ -41,6 +35,7 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
   const [anchor, setAnchor] = useState("");
   const [custom, setCustom] = useState({ from: "", to: "" });
   const [report, setReport] = useState<ReportReply | null>(null);
+  const [basic, setBasic] = useState<(LimitedReport & { madeAt: string }) | null>(null);
   const [offlineCopy, setOfflineCopy] = useState<Saved | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -67,63 +62,60 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
       const reply = await fetch(`/api/reports?${query}`, { cache: "no-store" });
       const body = (await reply.json().catch(() => ({}))) as ReportReply & { error?: string };
       if (!reply.ok) throw new Error(body.error ?? "The report could not be made.");
+      if (!canSee) {
+        // A manager gets the report without money figures. It is not kept for offline use.
+        setBasic(body as unknown as LimitedReport & { madeAt: string });
+        return;
+      }
       setReport(body);
       setOfflineCopy(null);
       await localDb().meta.put({ key: LAST, value: { query, report: body } satisfies Saved });
     } catch (failure) {
       setReport(null);
+      setBasic(null);
       const saved = (await localDb().meta.get(LAST))?.value as Saved | undefined;
       setOfflineCopy(saved ?? null);
       setError(failure instanceof TypeError ? "You are offline, so a new report cannot be made." : (failure as Error).message);
     } finally {
       setLoading(false);
     }
-  }, [query, range]);
+  }, [query, range, canSee]);
 
   // Only whether the hotel's data has arrived matters here. The data object itself is made again every time the device
   // saves or syncs anything, and depending on it would work the whole report out again each time.
   const ready = Boolean(data?.hotel);
   useEffect(() => {
-    if (!ready || !canSee || tab !== "figures") return;
+    if (!ready || tab !== "figures") return;
     // A fresh look at every change of period.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
-  }, [ready, canSee, load, tab]);
+  }, [ready, load, tab]);
 
   if (!data || !data.hotel) return <SkeletonPanel kind="report" label="Opening reports…" />;
-  if (!canSee) return <Notice role="alert">Only the owner can see reports.</Notice>;
+  if (!canSee) {
+    // A manager's report: the same periods, and only how full the hotel was and what was collected.
+    return (
+      <section aria-label="Reports">
+        <LimitedReportHeader />
+        <Card className="mb-6">
+          <PeriodBar kind={kind} onKind={setKind} custom={custom} onCustom={setCustom} range={range} day={day} today={today} onAnchor={setAnchor} />
+        </Card>
+        {loading && <SkeletonPanel kind="figures" label="Working out the report…" />}
+        {error && <Notice tone="warning" role="alert">{error}</Notice>}
+        {basic && !loading && <LimitedReportView report={basic} />}
+      </section>
+    );
+  }
   const shown = report ?? offlineCopy?.report ?? null;
   const tz = data.hotel.timeZone;
   const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { timeZone: tz, day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
   const nightsList = shown?.bookings.filter((b) => b.nights > 0) ?? [];
-  const problem = kind === "custom" && custom.from ? rangeProblem(custom) : null;
 
   return (
     <section aria-label="Reports">
-      <h2>Reports</h2>
-      <p>Revenue is before GST. GST is shown on its own and is never counted as income.</p>
+      <PageHeader title="Reports" description="Revenue is before GST. GST is shown on its own and is never counted as income." />
       <Card className="mb-6">
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-      <div role="group" aria-label="Period" className="tabs mb-0">
-        {KINDS.map((k) => (
-          <Button variant="secondary" key={k.kind} type="button" aria-pressed={kind === k.kind} onClick={() => { setKind(k.kind); setDetail(null); if (k.kind === "custom" && !custom.from) setCustom({ from: addDays(today, -29), to: today }); }}>
-            {k.label}
-          </Button>
-        ))}
-      </div>
-      {kind !== "custom" ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <Button variant="secondary" type="button" onClick={() => setAnchor(shift(kind, day, -1))}>Earlier</Button>{" "}
-          <PeriodPicker from={range.from} to={range.to} day={day} max={today} onPick={(picked) => { setAnchor(picked); setDetail(null); }} />{" "}
-          <Button variant="secondary" type="button" onClick={() => setAnchor(shift(kind, day, 1))}>Later</Button>
-        </div>
-      ) : (
-        <div className="flex basis-full flex-wrap items-end gap-x-4">
-          <DateRangePicker value={custom} onChange={setCustom} max={today} label="Choose the first and last day" />
-          {problem && <Notice tone="error" role="alert">{problem}</Notice>}
-        </div>
-      )}
-      </div>
+      <PeriodBar kind={kind} onKind={(k) => { setKind(k); setDetail(null); }} custom={custom} onCustom={setCustom} range={range} day={day} today={today} onAnchor={(d) => { setAnchor(d); setDetail(null); }} />
       <div className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-line pt-4">
       <div role="group" aria-label="Report" className="tabs mb-0">
         <Button variant="secondary" type="button" aria-pressed={tab === "figures"} onClick={() => setTab("figures")}>Income and occupancy</Button>{" "}
@@ -162,17 +154,21 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
             <Card><p className="m-0 text-muted-foreground">Nothing was stayed, booked or paid in this period.</p></Card>
           ) : (
             <>
-              <section className="kpi-grid" aria-label="Key figures">
-                <Card as="article" className="kpi mb-0"><span>Revenue (before GST)</span><strong>{rupees(shown.revenuePaise)}</strong><small>Nights stayed in this period</small></Card>
-                <Card as="article" className="kpi mb-0"><span>Net income</span><strong>{rupees(shown.netIncomePaise)}</strong><small>After {rupees(shown.deductionsPaise)} deductions</small></Card>
-                <Card as="article" className="kpi mb-0"><span>Profit</span><strong>{rupees(shown.profitPaise ?? shown.netIncomePaise)}</strong><small>After {rupees(shown.expenses?.totalPaise ?? 0)} expenses</small></Card>
-                <Card as="article" className="kpi mb-0"><span>Occupancy</span><strong>{percent(shown.occupancyBp)}</strong><small>{shown.nightsStayed} of {shown.nightsAvailable} nights stayed</small></Card>
+              <section aria-label="Key figures">
+                <StatGrid>
+                  <StatCard label="Revenue (before GST)" value={rupees(shown.revenuePaise)} icon={IndianRupee} note="Nights stayed in this period" />
+                  <StatCard label="Net income" value={rupees(shown.netIncomePaise)} icon={TrendingUp} note={`After ${rupees(shown.deductionsPaise)} deductions`} />
+                  <StatCard label="Profit" value={rupees(shown.profitPaise ?? shown.netIncomePaise)} icon={Wallet} note={`After ${rupees(shown.expenses?.totalPaise ?? 0)} expenses`} />
+                  <StatCard label="Occupancy" value={percent(shown.occupancyBp)} icon={BedDouble} note={`${shown.nightsStayed} of ${shown.nightsAvailable} nights stayed`} />
+                </StatGrid>
               </section>
-              <section className="kpi-strip" aria-label="Other figures">
-                <div><span>GST collected (not income)</span><strong>{rupees(shown.gstPaise)}</strong></div>
-                <div><span>Booked, not yet stayed</span><strong>{rupees(shown.bookedNotStayedPaise)}</strong></div>
-                <div><span>Money received</span><strong>{rupees(shown.received.totalPaise)}</strong><small>Cash {rupees(shown.received.byMethod.cash)} · UPI {rupees(shown.received.byMethod.upi)} · Card {rupees(shown.received.byMethod.card)}</small></div>
-                <div><span>Pending dues</span><strong>{rupees(shown.dues.totalPaise)}</strong></div>
+              <section aria-label="Other figures">
+                <StatGrid>
+                  <StatCard label="GST collected (not income)" value={rupees(shown.gstPaise)} icon={Landmark} />
+                  <StatCard label="Booked, not yet stayed" value={rupees(shown.bookedNotStayedPaise)} icon={CalendarClock} />
+                  <StatCard label="Money received" value={rupees(shown.received.totalPaise)} icon={HandCoins} note={`Cash ${rupees(shown.received.byMethod.cash)} · UPI ${rupees(shown.received.byMethod.upi)} · Card ${rupees(shown.received.byMethod.card)}`} />
+                  <StatCard label="Pending dues" value={rupees(shown.dues.totalPaise)} icon={Hourglass} />
+                </StatGrid>
               </section>
               <ReportCharts report={shown} />
               <h3>All figures</h3>
