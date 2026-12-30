@@ -109,15 +109,20 @@ describe("sending each file to the store its hotel uses", () => {
     expect(google.files.size).toBe(0);
   });
 
-  it("keeps a hotel on the private bucket while it has not connected, or is not set to Drive", async () => {
+  it("refuses a Drive hotel's new files until it is connected, and never puts them anywhere else", async () => {
     const fallback = memoryPhotoStore();
-    const { db } = settings({
-      [HOTEL]: { provider: "google_drive", folderId: null, refreshTokenEnc: null }, // chosen, not connected yet
-      [OTHER]: connected("supabase"), // connected once, then switched back
-    });
+    const { db } = settings({ [HOTEL]: { provider: "google_drive", folderId: null, refreshTokenEnc: null } }); // chosen, not connected yet
+    await expect(routedPhotoStore(db, fallback, google.fetch).put(`${HOTEL}/one`, new Uint8Array([1]))).rejects.toBeInstanceOf(DriveDisconnectedError);
+    expect(fallback.files.size).toBe(0);
+    expect(google.files.size).toBe(0);
+  });
+
+  it("keeps a hotel that is not set to Drive on the private bucket, also after it was connected once", async () => {
+    const fallback = memoryPhotoStore();
+    const { db } = settings({ [OTHER]: connected("supabase"), [HOTEL]: undefined as never });
     const store = routedPhotoStore(db, fallback, google.fetch);
-    expect(await store.put(`${HOTEL}/one`, new Uint8Array([1]))).toBe(`${HOTEL}/one`);
     expect(await store.put(`${OTHER}/two`, new Uint8Array([2]))).toBe(`${OTHER}/two`);
+    expect(await store.put(`${HOTEL}/three`, new Uint8Array([3]))).toBe(`${HOTEL}/three`); // no settings at all
     expect(fallback.files.size).toBe(2);
     expect(google.files.size).toBe(0);
   });

@@ -12,7 +12,7 @@ describe("the snapshot a device downloads", () => {
     expect(snap.hotel).toMatchObject({ id: hotel.id, name: "Snapshot Hotel", timeZone: "Asia/Kolkata" });
     expect(snap.user).toMatchObject({ id: owner.userId, role: "owner" });
     expect(snap.permissions).toContain("staff.manage");
-    expect(snap.settings.map((x) => x.key)).toEqual(["timeZone", "profile", "billSeries", "plan", "photoRetention"]);
+    expect(snap.settings.map((x) => x.key)).toEqual(["timeZone", "profile", "billSeries", "plan", "photoRetention", "photoStorage"]);
     expect(snap.settings[1]!.value).toMatchObject({ name: "Snapshot Hotel", currency: "INR", checkInTime: "14:00", gstRegistered: false });
     // The plan end date and grace days travel to the device, so that read-only mode can start offline. A plan with no end has none.
     expect(snap.settings[3]!.value).toEqual({ endsOn: null, graceDays: 7 });

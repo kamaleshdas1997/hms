@@ -6,7 +6,7 @@ import { shrinkPhoto } from "@/local/id-photo";
 import { ID_TYPES, maskedId, type IdTypeOrNone } from "@/shared/guest-id";
 import { CONSENT_NOTICE, MAX_PHOTOS_PER_GUEST, choosePhotos, photoPickMessage, sizeText } from "@/shared/id-photos";
 import { Input } from "@/components/shadcn/input";
-import { Button, Labeled, Notice, Switch } from "@/components/ui";
+import { Button, Labeled, LinkButton, Notice, Switch } from "@/components/ui";
 
 /** What the booking form keeps of one guest's ID while it is being filled in. */
 export interface IdFields {
@@ -22,6 +22,26 @@ export interface IdFields {
 /** Pictures only: by type, and by extension for the pickers that ignore the type. A file picker always lets a person open folders to find them. */
 const PHOTO_ACCEPT = "image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp";
 
+/**
+ * Shown instead of the photo and signature pickers while the hotel's Google Drive is not connected. The owner connects it in
+ * Hotel details (opened in a new tab, so the booking being filled in is kept). Anyone else is told to ask the owner.
+ */
+export function PhotosOffNotice({ canOpenSettings, what }: { canOpenSettings: boolean; what: string }) {
+  return (
+    <Notice tone="warning" role="status">
+      <strong className="block">{what} are switched off</strong>
+      This hotel keeps them in Google Drive, and Google Drive is not connected yet. The booking can still be saved.
+      {canOpenSettings ? (
+        <span className="mt-3 block">
+          <LinkButton href="/hotel/settings#photo-storage" target="_blank" rel="noopener" variant="secondary">Set up Google Drive</LinkButton>
+        </span>
+      ) : (
+        <span className="mt-2 block">Ask the hotel owner to connect it in Hotel details, under ID photo storage.</span>
+      )}
+    </Notice>
+  );
+}
+
 /** WebP files start with RIFF and JPEG files with FF D8: enough to show a preview of what the shrinking made. */
 const mimeOf = (bytes: Uint8Array) => (bytes[0] === 0xff && bytes[1] === 0xd8 ? "image/jpeg" : "image/webp");
 
@@ -31,7 +51,7 @@ const mimeOf = (bytes: Uint8Array) => (bytes[0] === 0xff && bytes[1] === 0xd8 ? 
  * view IDs (every look is logged).
  */
 export function GuestIdSection({
-  index, row, change, label, savedPhotos, erasedPhotos, savedLast4, guestId, canReveal, passportInForm,
+  index, row, change, label, savedPhotos, erasedPhotos, savedLast4, guestId, canReveal, passportInForm, photosOff, canOpenSettings,
 }: {
   index: number;
   row: IdFields;
@@ -44,6 +64,10 @@ export function GuestIdSection({
   canReveal: boolean;
   /** A foreign guest's passport number is asked with the Form C details, so it is not asked twice. */
   passportInForm: boolean;
+  /** The hotel's Google Drive is not connected yet: photos cannot be saved, so they are switched off. */
+  photosOff: boolean;
+  /** This person may open Hotel details, where the owner connects Drive. */
+  canOpenSettings: boolean;
 }) {
   const [note, setNote] = useState<{ tone: "warning" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -143,7 +167,8 @@ export function GuestIdSection({
             ))}
           </ul>
         )}
-        {taken < MAX_PHOTOS_PER_GUEST && (
+        {photosOff && <PhotosOffNotice canOpenSettings={canOpenSettings} what="ID photos" />}
+        {!photosOff && taken < MAX_PHOTOS_PER_GUEST && (
           <>
             <Notice>{CONSENT_NOTICE}</Notice>
             <Switch>

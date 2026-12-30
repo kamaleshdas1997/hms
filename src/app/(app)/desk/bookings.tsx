@@ -16,7 +16,8 @@ import { SignaturePad } from "./signature-pad";
 import { Pager } from "@/components/pager";
 import { DEFAULT_PAGE_SIZE, paginate } from "@/shared/paging";
 import { idNumberProblem, mainGuestIdProblem, type IdTypeOrNone } from "@/shared/guest-id";
-import { GuestIdSection } from "./guest-id";
+import { GuestIdSection, PhotosOffNotice } from "./guest-id";
+import { photosOff } from "@/shared/id-photos";
 import { repairBlocks, type RoomStatusRecord } from "@/shared/room-status";
 import { FOREIGN_FIELDS, FOREIGN_KEYS, FORM_C_NOTICE, foreignProblem, isForeign, type ForeignKey } from "@/shared/foreign-guest";
 import { availabilityByType, roomWarning, suggestAlternatives } from "@/shared/availability";
@@ -69,7 +70,9 @@ export function useDeskData() {
       const guestId = o.table === "idPhotos" ? (o.record as { guestId?: string } | undefined)?.guestId : undefined;
       if (guestId) pendingPhotos.set(guestId, (pendingPhotos.get(guestId) ?? 0) + 1);
     }
-    return { rooms, roomTypes, bookings, profile, permissions, hotel, waiting, pendingPhotos, guests, payments, roomStatus, bills, creditNotes, access };
+    // A hotel on Google Drive whose owner has not connected it yet cannot save ID photos or signatures.
+    const noPhotos = photosOff(settings.find((s) => s.key === "photoStorage")?.value as { provider: string; connected: boolean } | undefined);
+    return { rooms, roomTypes, bookings, profile, permissions, hotel, waiting, pendingPhotos, guests, payments, roomStatus, bills, creditNotes, access, noPhotos };
   });
 }
 
@@ -281,6 +284,7 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
         idType: mainRow.idType, idTypeOther: mainRow.idTypeOther, idNumber: passportOrTyped(mainRow),
         savedLast4: known && known.idType === mainRow.idType ? savedLast4Of(known) : "",
         photos: (known?.idPhotos ?? 0) + (known ? data.pendingPhotos.get(known.id) ?? 0 : 0) + mainRow.photos.length,
+        photosOff: data.noPhotos,
       });
       if (missing) return setError(`The main guest: ${missing}`);
     }
@@ -400,6 +404,7 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
                   savedPhotos={(known?.idPhotos ?? 0) + (known ? data.pendingPhotos.get(known.id) ?? 0 : 0)} erasedPhotos={known?.idPhotosErased ?? 0}
                   savedLast4={known && known.idType === r.idType ? savedLast4Of(known) : ""}
                   passportInForm={isForeign(r.nationality)}
+                  photosOff={data.noPhotos} canOpenSettings={data.permissions.includes("hotel.edit")}
                 />
               );
             })()}
@@ -423,8 +428,8 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
       </section>
       <section className="form-section" aria-label="Signature">
         <h3>Signature <small className="font-normal text-muted-foreground">(optional)</small></h3>
-        <SignaturePad onChange={setSignature} label="The guest's signature" />
-        {signature && (
+        {data.noPhotos ? <PhotosOffNotice canOpenSettings={data.permissions.includes("hotel.edit")} what="Signatures" /> : <SignaturePad onChange={setSignature} label="The guest's signature" />}
+        {signature && !data.noPhotos && (
           <Switch>
             <span>The guest agrees to the signature being kept</span>
             <input type="checkbox" checked={signatureConsent} onChange={(e) => setSignatureConsent(e.target.checked)} />

@@ -4,11 +4,12 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/auth";
 import { countQueries, withDb } from "@/server/db";
 import { ForbiddenError } from "@/server/errors";
-import { forgetAccessTokens } from "@/server/google-drive";
+import { DriveDisconnectedError, forgetAccessTokens } from "@/server/google-drive";
 import { saveGuest } from "@/server/guests";
 import { checkConnection, disconnect, finishConnect, getStorage, listStorage, setStorageProvider, startConnect } from "@/server/hotel-storage";
 import { openPhoto, storeIdPhoto, viewLink } from "@/server/id-photos";
 import { openText } from "@/server/photo-crypto";
+import { photosOff } from "@/shared/id-photos";
 import { memoryPhotoStore, routedPhotoStore, setPhotoStore } from "@/server/photo-store";
 import { admin, createHotel, createSuperUser, type TestHotel } from "./helpers";
 import { FakeGoogle } from "./fake-google";
@@ -57,6 +58,13 @@ async function addPhoto(): Promise<{ id: string; path: string }> {
 }
 
 describe("choosing where a hotel keeps its photos", () => {
+  it("tells devices to switch photos off only for a Drive hotel that is not connected", async () => {
+    expect(photosOff({ provider: "google_drive", connected: false })).toBe(true);
+    expect(photosOff({ provider: "google_drive", connected: true })).toBe(false);
+    expect(photosOff({ provider: "supabase", connected: false })).toBe(false);
+    expect(photosOff(undefined)).toBe(false);
+  });
+
   it("starts on the app's own storage, with nothing connected", async () => {
     expect(await getStorage(owner)).toMatchObject({ provider: "supabase", connected: false, googleEmail: null, googleReady: true });
   });
@@ -170,10 +178,9 @@ describe("photos of a hotel on Drive", () => {
     expect(google.files.size).toBe(1); // still in the owner's Drive
     const row = (await admin.query("select refresh_token_enc from hms.hotel_storage where hotel_id = $1", [hotel.id])).rows[0];
     expect(row.refresh_token_enc).toBeNull();
-    // Until connected again, new photos stay in the private bucket and nothing is lost.
-    const next = await addPhoto();
-    expect(next.path.startsWith("gdrive:")).toBe(false);
-    expect(fallback.files.size).toBe(1);
+    // Until connected again, new photos are refused (the booking screen switches them off): never put in another store.
+    await expect(addPhoto()).rejects.toBeInstanceOf(DriveDisconnectedError);
+    expect(fallback.files.size).toBe(0);
   });
 
   it("do not move when the hotel is switched back: old ones are read from the Drive, new ones go to the private bucket", async () => {

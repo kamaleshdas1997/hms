@@ -41,9 +41,10 @@ export function idNumberProblem(type: string, other: string, rawNumber: string):
 
 /**
  * What a booking still needs from its main guest: the type, the number (typed now, or already saved: `savedLast4`) and at
- * least one ID photo (`photos` saved and chosen). Null when nothing is missing.
+ * least one ID photo (`photos` saved and chosen). Null when nothing is missing. `photosOff` is a hotel whose photos cannot be
+ * saved yet (its Google Drive is not connected): the photo is then not asked for.
  */
-export function mainGuestIdProblem(g: { idType: string; idTypeOther: string; idNumber: string; savedLast4: string; photos: number }): string | null {
+export function mainGuestIdProblem(g: { idType: string; idTypeOther: string; idNumber: string; savedLast4: string; photos: number; photosOff?: boolean }): string | null {
   if (!ID_TYPE_VALUES.includes(g.idType as IdType)) return "Choose the type of the guest's ID.";
   if (g.idType === "other" && !g.idTypeOther.trim()) return "Type the name of the guest's ID, like Voter ID.";
   if (g.idNumber.trim()) {
@@ -52,6 +53,6 @@ export function mainGuestIdProblem(g: { idType: string; idTypeOther: string; idN
   } else if (!g.savedLast4) {
     return "Enter the guest's ID number.";
   }
-  if (g.photos < 1) return "Add at least one photo of the guest's ID.";
+  if (g.photos < 1 && !g.photosOff) return "Add at least one photo of the guest's ID.";
   return null;
 }

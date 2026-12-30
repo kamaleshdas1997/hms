@@ -40,6 +40,12 @@ export async function getStorage(actor: Actor): Promise<StorageView> {
   return view(await withDb(scopeOf(actor), (db) => db.hotelStorage.findUnique({ where: { hotelId: actor.hotel!.id }, select: VIEW }), { retry: true }));
 }
 
+/** What a device needs to know of the store: whether ID photos can be saved now (see `photosOff`). */
+export async function photoStorageNow(actor: Actor): Promise<{ provider: StorageProvider; connected: boolean }> {
+  const { provider, connected } = await getStorage(actor);
+  return { provider, connected };
+}
+
 /** The app owner's list: every hotel's store, in one read. */
 export async function listStorage(actor: Actor, hotelIds: string[]): Promise<Map<string, StorageView>> {
   assertSuperUser(actor);

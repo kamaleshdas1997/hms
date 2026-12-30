@@ -14,12 +14,12 @@ const RESULTS: Record<string, { tone: "info" | "warning" | "error"; text: string
 };
 
 /** The owner's side of Google Drive: connect, see which account is linked, disconnect. Shown only when the app owner chose Drive. */
-export function DriveCard({ storage, health, result, why }: { storage: StorageView; health: ConnectionHealth | null; result?: string; why?: string }) {
+export function DriveCard({ storage, health, result, why, canConnect }: { storage: StorageView; health: ConnectionHealth | null; result?: string; why?: string; canConnect: boolean }) {
   const [state, action] = useActionState(disconnectDriveAction, {});
   useSavedToast(state.done);
   const note = result === "failed" ? { tone: "error" as const, text: why || "Google Drive could not be connected." } : result ? RESULTS[result] : undefined;
   return (
-    <Card as="section" aria-label="ID photo storage">
+    <Card as="section" id="photo-storage" aria-label="ID photo storage" className="scroll-mt-20">
       <h2>ID photo storage</h2>
       <p className="text-sm text-muted-foreground">
         ID photos and signatures are encrypted before they are stored. Your hotel keeps them in your own Google Drive, in a folder the app makes.
@@ -34,20 +34,20 @@ export function DriveCard({ storage, health, result, why }: { storage: StorageVi
             </Chip>
             <span className="text-sm">Account: <strong>{storage.googleEmail}</strong></span>
           </p>
-          {health === "reconnect" && <Notice tone="warning" role="alert">Saving ID photos is waiting. Connect Google Drive again with the same account to continue; nothing is lost.</Notice>}
-          <div className="flex flex-wrap gap-3">
+          {health === "reconnect" && <Notice tone="warning" role="alert">Saving ID photos is waiting. {canConnect ? "Connect Google Drive again with the same account to continue; nothing is lost." : "Ask the hotel owner to connect Google Drive again."}</Notice>}
+          {canConnect && <div className="flex flex-wrap gap-3">
             <a href="/api/google-drive/connect" className={buttonClass("secondary")}>Connect again</a>
             <form action={action}>
               <FormError message={state.error} />
               <SubmitButton variant="danger">Disconnect</SubmitButton>
             </form>
-          </div>
-          <p className="mt-3 text-xs text-muted-foreground">Disconnecting keeps the files in your Drive, but the app cannot open them until you connect the same account again.</p>
+          </div>}
+          {canConnect && <p className="mt-3 text-xs text-muted-foreground">Disconnecting keeps the files in your Drive, but the app cannot open them until you connect the same account again.</p>}
         </>
       ) : (
         <>
-          <Notice tone="warning">Not connected yet. Until you connect, new ID photos stay in the app&rsquo;s private storage.</Notice>
-          <a href="/api/google-drive/connect" className={buttonClass("primary")}>Connect Google Drive</a>
+          <Notice tone="warning">Not connected yet. Until Google Drive is connected, ID photos and signatures are switched off in the booking screen.</Notice>
+          {canConnect ? <a href="/api/google-drive/connect" className={buttonClass("primary")}>Connect Google Drive</a> : <p className="text-sm">Only the hotel owner can connect it. Ask them to open Hotel details.</p>}
         </>
       )}
     </Card>

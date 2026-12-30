@@ -42,3 +42,10 @@ export function photoPickMessage({ notPictures, leftOut }: { notPictures: string
 export function sizeText(bytes: number): string {
   return bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
+
+/**
+ * A hotel set to Google Drive whose owner has not connected it yet cannot save ID photos or signatures: the booking screen switches
+ * them off and points to Hotel details, and the server refuses them (src/server/photo-store.ts).
+ */
+export const photosOff = (storage: { provider: string; connected: boolean } | null | undefined): boolean =>
+  storage?.provider === "google_drive" && !storage.connected;

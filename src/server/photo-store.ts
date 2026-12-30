@@ -50,16 +50,19 @@ export function supabasePhotoStore(): PhotoStore {
 
 type StoreDb = Pick<Db, "hotelStorage">;
 
-/** A hotel's Drive connection, or null when it has none (it never connected, or the setting row does not exist). */
+/** A hotel's store settings, or null when it has none (the hotel uses the private bucket). `connected` is false until its owner signs in with Google. */
 async function driveOf(db: StoreDb, hotelId: string) {
   const row = await db.hotelStorage.findUnique({ where: { hotelId }, select: { provider: true, folderId: true, refreshTokenEnc: true } });
-  if (!row?.folderId || !row.refreshTokenEnc) return null;
-  return { chosen: row.provider === "google_drive", folderId: row.folderId, refreshToken: openText(row.refreshTokenEnc) };
+  if (!row) return null;
+  const chosen = row.provider === "google_drive";
+  return row.folderId && row.refreshTokenEnc
+    ? { chosen, connected: true as const, folderId: row.folderId, refreshToken: openText(row.refreshTokenEnc) }
+    : { chosen, connected: false as const };
 }
 
 /**
- * Sends each file where its hotel keeps its files. New files of a hotel set to Google Drive go to its Drive once the owner has
- * connected it, and to the private bucket until then. Files already stored are read and erased where they are, whatever the
+ * Sends each file where its hotel keeps its files. New files of a hotel set to Google Drive go to its Drive. Until the owner has
+ * connected it they are refused (the booking screen switches photos off then), never put somewhere else. Files already stored are read and erased where they are, whatever the
  * hotel's setting is now. `db` reads the setting: use the person's own transaction, or the system's for the daily job.
  */
 export function routedPhotoStore(db: StoreDb, fallback: PhotoStore = supabasePhotoStore(), drive: typeof fetch = fetch): PhotoStore {
@@ -68,7 +71,7 @@ export function routedPhotoStore(db: StoreDb, fallback: PhotoStore = supabasePho
   const connectionOf = (hotelId: string) => (known.has(hotelId) ? known : known.set(hotelId, driveOf(db, hotelId))).get(hotelId)!;
   const driveToken = async (hotelId: string) => {
     const connection = await connectionOf(hotelId);
-    if (!connection) throw new DriveDisconnectedError();
+    if (!connection?.connected) throw new DriveDisconnectedError();
     return { connection, token: await accessToken(requireGoogleConfig(), connection.refreshToken, drive) };
   };
   return {
@@ -76,6 +79,7 @@ export function routedPhotoStore(db: StoreDb, fallback: PhotoStore = supabasePho
       const hotelId = path.split("/")[0]!;
       const connection = await connectionOf(hotelId);
       if (!connection?.chosen) return fallback.put(path, bytes);
+      if (!connection.connected) throw new DriveDisconnectedError();
       const token = await accessToken(requireGoogleConfig(), connection.refreshToken, drive);
       const fileId = await uploadFile(token, connection.folderId, `${path.split("/").pop()}.enc`, bytes, drive);
       return driveRef(hotelId, fileId);

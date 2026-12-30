@@ -12,6 +12,7 @@ import { listGuests } from "./guests";
 import { listPayments } from "./payments";
 import { listRoomStatuses } from "./room-status";
 import { listRoomTypes, listRooms } from "./rooms";
+import { photoStorageNow } from "./hotel-storage";
 import { keepWindow, type Snapshot } from "@/shared/offline";
 
 /**
@@ -64,6 +65,8 @@ export async function buildSnapshot(actor: Actor, now = new Date(), deviceId?: s
       { key: "plan", value: await planTerms(actor) },
       // So that a device can erase ID photos still waiting on it once the period has passed.
       { key: "photoRetention", value: { days: await getRetentionDays(actor) } },
+      // So that the booking screen can switch ID photos off while the hotel's Google Drive is not connected.
+      { key: "photoStorage", value: await photoStorageNow(actor) },
     ],
   };
   }, { timeoutMs: 30_000 });

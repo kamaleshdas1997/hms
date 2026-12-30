@@ -40,9 +40,9 @@ export function StorageSetting({ rows, googleReady }: { rows: StorageRow[]; goog
       <h2>Where ID photos are kept</h2>
       <p className="text-sm text-muted-foreground">
         Photos and signatures are always encrypted before they are stored. A hotel set to Google Drive keeps them in its owner&rsquo;s own Drive,
-        once the owner has connected it in Hotel details. Until then, new files stay in the app&rsquo;s private storage. Files already stored stay where they are.
+        once the owner has connected it in Hotel details. Until then, the booking screen switches ID photos and signatures off for that hotel. Files already stored stay where they are.
       </p>
-      {!googleReady && <Notice tone="warning" role="alert">Google is not set up on the server yet, so Google Drive cannot be chosen. Add GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI (see .env.example).</Notice>}
+      {!googleReady && <Notice tone="warning" role="alert">One-time setup for the app: Google Drive cannot be chosen until this app is registered with Google. Hotel owners will still sign in with their own Google account. Add GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI to the server settings (see .env.example).</Notice>}
       {rows.map((row) => <Row key={row.hotelId} row={row} />)}
     </Card>
   );
