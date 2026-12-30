@@ -231,16 +231,25 @@ function TodayBones() {
   );
 }
 
-/** Room status: a grid of tiles with a name, a status word and buttons. */
+/** Room status: four figures, a search row, and a grid of cards like the Rooms page. */
 function TilesBones() {
   return (
     <>
       <HeaderBones />
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <StatBones />
+      <div className="mb-4 flex flex-wrap items-end gap-3">
+        <Bone className="h-11 min-w-52 flex-1 rounded-md" />
+        <Bone className="h-11 w-40 rounded-md" />
+        <Bone className="h-11 w-40 rounded-md" />
+      </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {Array.from({ length: 6 }, (_, i) => (
           <div key={i} className="flex flex-col gap-3 rounded-xl border border-line bg-card p-5 shadow-sm">
-            <div className="flex items-center justify-between"><Bone className="h-5 w-24" /><Bone className="h-6 w-16 rounded-full" /></div>
-            <div className="flex gap-2"><Bone className="h-10 w-28 rounded-lg" /><Bone className="h-10 w-20 rounded-lg" /></div>
+            <div className="flex items-start justify-between">
+              <div className="flex items-center gap-3"><Bone className="size-10 rounded-lg" /><div><Bone className="h-5 w-24" /><Bone className="mt-1.5 h-3 w-16" /></div></div>
+              <Bone className="h-6 w-16 rounded-full" />
+            </div>
+            <Bone className="h-12 w-full rounded-lg" />
           </div>
         ))}
       </div>
