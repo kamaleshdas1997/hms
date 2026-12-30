@@ -126,3 +126,33 @@ describe("photos waiting on a device", () => {
     expect(expiredWaitingPhotos(waiting, null, NOW)).toEqual([]);
   });
 });
+
+describe("the ID number and the signature go with the photos", () => {
+  it("are erased in the same run, once the guest has left and the period has passed, and not before", async () => {
+    const guest = randomUUID();
+    await withDb({ userId: owner.userId, hotelId: hotel.id }, (db) => saveGuest(db, owner, { id: guest, name: "Number Guest", phone: "1", idType: "aadhaar", idNumber: "123456789012" }));
+    const booking = randomUUID();
+    await admin.query(
+      "insert into hms.bookings (id, hotel_id, status, guest_name, guest_phone, check_in, check_out, checked_out_at) values ($1, $2, 'checked_out', 'x', '1', '2027-01-01', '2027-01-02', '2027-01-02T10:00:00Z')",
+      [booking, hotel.id],
+    );
+    await admin.query("insert into hms.booking_guests (booking_id, guest_id, hotel_id, is_main) values ($1, $2, $3, true)", [booking, guest, hotel.id]);
+    const sigPath = `${hotel.id}/sig-${randomUUID()}`;
+    await store.put(sigPath, new Uint8Array([1, 2, 3]));
+    await admin.query(
+      "insert into hms.booking_signatures (id, hotel_id, booking_id, storage_path, mime, bytes, consent_at, signed_at, created_by) values ($1, $2, $3, $4, 'image/png', 3, now(), now(), $5)",
+      [randomUUID(), hotel.id, booking, sigPath, owner.userId],
+    );
+    // Off: nothing is erased.
+    expect(await runPhotoRetention(system, store, NOW)).toMatchObject({ erased: 0, failed: 0 });
+    expect((await admin.query("select id_last4 from hms.guests where id = $1", [guest])).rows[0].id_last4).toBe("9012");
+    // On, with the checkout well past the period.
+    await setRetentionDays(superUser, 30);
+    const run = await runPhotoRetention(system, store, NOW);
+    expect(run.numbers).toBeGreaterThanOrEqual(1);
+    expect(run.signatures).toBeGreaterThanOrEqual(1);
+    expect((await admin.query("select id_number_enc, id_last4 from hms.guests where id = $1", [guest])).rows[0]).toEqual({ id_number_enc: "", id_last4: "" });
+    expect((await admin.query("select deleted_at from hms.booking_signatures where storage_path = $1", [sigPath])).rows[0].deleted_at).not.toBeNull();
+    expect(store.files.has(sigPath)).toBe(false);
+  });
+});

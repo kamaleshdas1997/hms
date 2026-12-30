@@ -2,6 +2,7 @@
 import "./bookings";
 import "./guests";
 import "./id-photos";
+import "./signatures";
 import "./payments";
 import "./room-status";
 import "./bills";

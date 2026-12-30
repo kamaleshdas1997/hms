@@ -39,6 +39,18 @@ export async function queueIdPhoto(db: LocalDb, guestId: string, bytes: Uint8Arr
   });
 }
 
+/**
+ * Keeps a booking's signature on the device, sealed with the rest of the local data, until the next sync sends it. Like a
+ * photo, it lives only in the waiting change and is gone from the device once the server has it.
+ */
+export async function queueSignature(db: LocalDb, bookingId: string, bytes: Uint8Array): Promise<void> {
+  const now = new Date().toISOString();
+  await db.outbox.add({
+    changeId: newId(), table: "signatures", recordId: newId(), op: "put",
+    record: { bookingId, data: toBase64(bytes), consent: true, signedAt: now }, createdAt: now,
+  });
+}
+
 /** How many photos of a guest are waiting to be sent. */
 export async function pendingPhotos(db: LocalDb, guestId: string): Promise<number> {
   const waiting = await db.outbox.where("table").equals("idPhotos").toArray();

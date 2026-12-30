@@ -254,6 +254,7 @@ model Hotel {
   @@map("hotels")
   @@schema("hms")
   dataVersion          HotelDataVersion?
+  bookingSignatures    BookingSignature[]
 }
 
 model HotelMember {
@@ -473,6 +474,7 @@ model Booking {
   @@index([hotelId, checkIn])
   @@map("bookings")
   @@schema("hms")
+  signatures    BookingSignature[]
 }
 
 /// One night of a stay in one room. The database allows one active booking per room and night.
@@ -833,5 +835,31 @@ model HotelDataVersion {
   hotel     Hotel    @relation(fields: [hotelId], references: [id])
 
   @@map("hotel_data_versions")
+  @@schema("hms")
+}
+
+/// A guest's signature, drawn on the screen when the booking was made. Optional. Stored like an ID photo: encrypted, in the
+/// private bucket, at a random path. The list holds no picture.
+model BookingSignature {
+  id            String    @id @db.Uuid
+  hotelId       String    @map("hotel_id") @db.Uuid
+  bookingId     String    @map("booking_id") @db.Uuid
+  storagePath   String    @unique @map("storage_path")
+  mime          String
+  bytes         Int
+  /// When the guest agreed to the signature being kept, and when it was drawn (on the device).
+  consentAt     DateTime  @map("consent_at") @db.Timestamptz(6)
+  signedAt      DateTime  @map("signed_at") @db.Timestamptz(6)
+  createdBy     String    @map("created_by") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// Set when the signature has been erased from storage (see the retention job).
+  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz(6)
+  eraseAttempts Int       @default(0) @map("erase_attempts")
+  eraseError    String?   @map("erase_error")
+  hotel         Hotel     @relation(fields: [hotelId], references: [id])
+  booking       Booking   @relation(fields: [bookingId, hotelId], references: [id, hotelId])
+
+  @@index([hotelId, bookingId])
+  @@map("booking_signatures")
   @@schema("hms")
 }

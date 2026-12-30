@@ -11,7 +11,8 @@ import {
   reshapeNights, searchBookings, singleRoomId, type BookingRecord,
 } from "@/shared/bookings";
 import { newId } from "@/local/ids";
-import { queueIdPhoto } from "@/local/id-photo";
+import { queueIdPhoto, queueSignature } from "@/local/id-photo";
+import { SignaturePad } from "./signature-pad";
 import { idNumberProblem, mainGuestIdProblem, type IdTypeOrNone } from "@/shared/guest-id";
 import { GuestIdSection } from "./guest-id";
 import { repairBlocks, type RoomStatusRecord } from "@/shared/room-status";
@@ -204,6 +205,9 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
   const [paidNow, setPaidNow] = useState("");
   const [paidBy, setPaidBy] = useState<Method>("cash");
   const [advanceOk, setAdvanceOk] = useState(false);
+  // Optional: drawn on the screen with the guest's agreement, and sent with the booking.
+  const [signature, setSignature] = useState<Uint8Array | null>(null);
+  const [signatureConsent, setSignatureConsent] = useState(false);
   const paidNowPaise = paidNow.trim() === "" ? 0 : parseRupees(paidNow);
 
   const moved = existing !== undefined && startRoom === null; // the stay already moves between rooms
@@ -274,6 +278,7 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
       });
       if (missing) return setError(`The main guest: ${missing}`);
     }
+    if (signature && !signatureConsent) return setError("Tick that the guest agrees to the signature being kept, or clear the signature.");
     if (!validDates) return setError("Checkout must be after check-in.");
     if (!moved && !roomChosen) return setError("Choose a room that is free on those dates.");
     if (charged === null) return setError("Enter the price as rupees, like 1500 or 1500.50.");
@@ -310,6 +315,7 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
         record.guests = links;
       }
       await store.save("bookings", record as never);
+      if (signature) await queueSignature(localDb(), record.id as string, signature); // waits sealed on the device until it is sent
       if (!existing && paidNowPaise) {
         const user = (await localDb().meta.get("user"))?.value as { name?: string } | undefined;
         await store.save("payments", { id: newId(), bookingId: record.id, kind: "payment", amountPaise: paidNowPaise, method: paidBy, paidOn: today, note: "Paid when booked", reason: "", recordedByName: user?.name ?? "" } as never);
@@ -408,6 +414,16 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
       {canGuests && rows.length < 20 && (
         <p><Button variant="secondary" type="button" onClick={() => setRows([...rows, { key: newId(), name: "", phone: "", address: "", nationality: "Indian", idType: "", idTypeOther: "", idNumber: "", photos: [] }])}>Add another guest</Button></p>
       )}
+      </section>
+      <section className="form-section" aria-label="Signature">
+        <h3>Signature <small className="font-normal text-muted-foreground">(optional)</small></h3>
+        <SignaturePad onChange={setSignature} label="The guest's signature" />
+        {signature && (
+          <Switch>
+            <span>The guest agrees to the signature being kept</span>
+            <input type="checkbox" checked={signatureConsent} onChange={(e) => setSignatureConsent(e.target.checked)} />
+          </Switch>
+        )}
       </section>
       <section className="form-section"><h3>Stay</h3>
       <Labeled as="div"><label><span>Check-in date</span><input type="date" value={checkIn} onChange={(e) => setCheckIn(e.target.value)} /></label></Labeled>

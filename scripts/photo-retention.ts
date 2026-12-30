@@ -6,6 +6,6 @@ import { runScript, withAdminDb } from "./admin-db";
 
 runScript(async () => {
   const run = await withAdminDb((db) => runPhotoRetention(db, supabasePhotoStore()));
-  console.log(`Erased ${run.erased} ID photo(s). ${run.failed} could not be erased and will be tried again.`);
+  console.log(`Erased ${run.erased} ID photo(s), ${run.signatures ?? 0} signature(s) and ${run.numbers ?? 0} ID number(s). ${run.failed} could not be erased and will be tried again.`);
   if (run.failed > 0) process.exitCode = 1;
 });

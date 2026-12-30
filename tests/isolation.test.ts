@@ -19,12 +19,13 @@ import { buildNights } from "@/shared/bookings";
 import { closeDb, withDb } from "@/server/db";
 import { changeExpenses, listCategories } from "@/server/expenses";
 import { createInvoice } from "@/server/plans";
+import { storeSignature } from "@/server/signatures";
 import { admin, createHotel, createSuperUser, newDevice, type TestHotel } from "./helpers";
 
 // These tests write SQL with no hotel filter on purpose. The database alone must
 // keep hotels apart when application code forgets to.
 
-const TENANT_TABLES = ["hotel_members", "role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests", "id_photos", "payments", "room_status", "bills", "credit_notes", "expense_categories", "expenses", "subscription_changes", "invoices", "hotel_data_versions"];
+const TENANT_TABLES = ["hotel_members", "role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests", "id_photos", "payments", "room_status", "bills", "credit_notes", "expense_categories", "expenses", "subscription_changes", "invoices", "hotel_data_versions", "booking_signatures"];
 /** Only the owner can see these; a manager sees nothing of them. */
 const OWNER_ONLY = ["expense_categories", "expenses", "subscription_changes", "invoices"];
 
@@ -52,11 +53,16 @@ beforeAll(async () => {
       await saveGuest(db, owner, { id: guestId, name: "Isolation Guest", phone: "1" });
       setPhotoStore(memoryPhotoStore());
       await storeIdPhoto(db, owner, { id: randomUUID(), guestId, consent: true, bytes: await sharp({ create: { width: 4, height: 4, channels: 3, background: "#000" } }).png().toBuffer() });
+      const signedStay = randomUUID();
       await saveBooking(db, owner, {
-        id: randomUUID(), status: "booked", guestName: "G", guestPhone: "1", guestAddress: "", checkIn: "2027-01-10", checkOut: "2027-01-11",
+        id: signedStay, status: "booked", guestName: "G", guestPhone: "1", guestAddress: "", checkIn: "2027-01-10", checkOut: "2027-01-11",
         guests: [{ guestId, main: true }],
         nights: buildNights({ room: { id: roomId!, pricePaise: 100_000, gstRateBp: 500, deductions: [] }, settings: { gstRegistered: false, pricesIncludeGst: false }, checkIn: "2027-01-10", checkOut: "2027-01-11" }),
       });
+    });
+    await withDb({ userId: owner.userId, hotelId: hotel.id }, async (db) => {
+      const [signed] = await db.booking.findMany({ where: { checkIn: new Date("2027-01-10T00:00:00Z") }, select: { id: true }, take: 1 });
+      await storeSignature(db, owner, { id: randomUUID(), bookingId: signed!.id, consent: true, signedAt: new Date().toISOString(), bytes: await sharp({ create: { width: 8, height: 4, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer() });
     });
     const [category] = await listCategories(owner);
     await changeExpenses(owner, { action: "add_expense", id: randomUUID(), categoryId: category!.id, spentOn: "2027-01-02", amountPaise: 5_000, note: "Isolation expense" });
@@ -149,7 +155,7 @@ describe("isolation between hotels", () => {
     await expect(write(owner, a.id, "delete from hms.expense_categories")).rejects.toThrow(/permission denied/);
   });
 
-  it.each(["role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests", "id_photos", "payments", "room_status", "bills", "credit_notes", "expense_categories", "expenses", "subscription_changes", "invoices", "hotel_data_versions"])(
+  it.each(["role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests", "id_photos", "payments", "room_status", "bills", "credit_notes", "expense_categories", "expenses", "subscription_changes", "invoices", "hotel_data_versions", "booking_signatures"])(
     "shows nothing of %s when someone from hotel A claims to be in hotel B",
     async (table) => {
       const rows = await read(await a.owner(), b.id, `select ${columns(table)} from hms.${table}`);

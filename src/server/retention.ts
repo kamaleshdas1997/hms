@@ -25,7 +25,7 @@ export async function setRetentionDays(actor: Actor, days: number | null): Promi
   });
 }
 
-export interface RetentionRun { erased: number; failed: number; }
+export interface RetentionRun { erased: number; failed: number; /** ID numbers cleared, and signatures erased, with the photos. */ numbers?: number; signatures?: number; }
 
 /**
  * The daily job. Erases photos from storage, then marks them erased in the list. A guest still staying keeps their
@@ -64,6 +64,47 @@ export async function runPhotoRetention(db: PrismaClient, store: PhotoStore, now
       const reason = (error instanceof Error ? error.message : "Unknown error").slice(0, 200);
       await db.idPhoto.update({ where: { id: photo.id }, data: { eraseAttempts: { increment: 1 }, eraseError: reason } });
       await db.$transaction((tx) => recordAudit(tx, { actorId: null, hotelId: photo.hotel_id, action: "id_photo.erase_failed", entityType: "guest", entityId: photo.guest_id, after: { fileId: photo.id, reason } }));
+    }
+  }
+
+  // The ID number and the signature go together with the photos: the same period, counted from the last checkout.
+  const numbers = await db.$queryRaw<{ id: string; hotel_id: string }[]>`
+    update hms.guests g set id_number_enc = '', id_last4 = '', updated_at = now()
+    where g.id_number_enc <> ''
+      and not exists (
+        select 1 from hms.bookings b
+        join hms.booking_guests bg on bg.booking_id = b.id and bg.hotel_id = b.hotel_id
+        where bg.guest_id = g.id and b.hotel_id = g.hotel_id and b.status in ('booked', 'checked_in'))
+      and coalesce((
+        select max(b.checked_out_at) from hms.bookings b
+        join hms.booking_guests bg on bg.booking_id = b.id and bg.hotel_id = b.hotel_id
+        where bg.guest_id = g.id and b.hotel_id = g.hotel_id and b.status = 'checked_out'), g.created_at) < ${cutoff}
+    returning g.id, g.hotel_id`;
+  for (const g of numbers) {
+    await db.$transaction((tx) => recordAudit(tx, { actorId: null, hotelId: g.hotel_id, action: "guest.id_number_erase", entityType: "guest", entityId: g.id, after: { retentionDays: setting?.photoRetentionDays } }));
+  }
+  run.numbers = numbers.length;
+
+  const signatures = await db.$queryRaw<{ id: string; hotel_id: string; booking_id: string; storage_path: string }[]>`
+    select s.id, s.hotel_id, s.booking_id, s.storage_path
+    from hms.booking_signatures s
+    join hms.bookings b on b.id = s.booking_id and b.hotel_id = s.hotel_id
+    where s.deleted_at is null and b.status not in ('booked', 'checked_in')
+      and coalesce(b.checked_out_at, b.check_out::timestamptz) < ${cutoff}
+    order by s.created_at, s.id`;
+  run.signatures = 0;
+  for (const sig of signatures) {
+    try {
+      await store.remove(sig.storage_path);
+      await db.$transaction(async (tx) => {
+        await tx.bookingSignature.update({ where: { id: sig.id }, data: { deletedAt: now, eraseError: null } });
+        await recordAudit(tx, { actorId: null, hotelId: sig.hotel_id, action: "signature.erase", entityType: "booking", entityId: sig.booking_id, after: { fileId: sig.id, retentionDays: setting?.photoRetentionDays } });
+      });
+      run.signatures += 1;
+    } catch (error) {
+      run.failed += 1;
+      const reason = (error instanceof Error ? error.message : "Unknown error").slice(0, 200);
+      await db.bookingSignature.update({ where: { id: sig.id }, data: { eraseAttempts: { increment: 1 }, eraseError: reason } });
     }
   }
   return run;
