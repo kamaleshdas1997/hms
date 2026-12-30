@@ -99,7 +99,7 @@ async function baseReport(actor: Actor, range: Range): Promise<ReportData> {
   ]);
   const unseen = rows.payments.map((p) => p.bookingId).filter((id) => !rows.bookings.some((b) => b.id === id));
   const named = unseen.length
-    ? await withDb(scopeOf(actor), (db) => db.booking.findMany({ where: { id: { in: [...new Set(unseen)] } }, select: { id: true, guestName: true } }))
+    ? await withDb(scopeOf(actor), (db) => db.booking.findMany({ where: { id: { in: [...new Set(unseen)] } }, select: { id: true, guestName: true } }), { retry: true })
     : [];
   const report = buildReport({
     range,

@@ -140,7 +140,7 @@ export async function listGuestPhotos(actor: Actor, guestId: string): Promise<{ 
 /** A link that opens one photo for this person only, for a few minutes. */
 export async function viewLink(actor: Actor, photoId: string, now = new Date()): Promise<{ url: string; expiresAt: string }> {
   const hotel = viewer(actor);
-  const found = await withDb(scopeOf(actor), (db) => db.idPhoto.findUnique({ where: { id: photoId }, select: { id: true, deletedAt: true } }));
+  const found = await withDb(scopeOf(actor), (db) => db.idPhoto.findUnique({ where: { id: photoId }, select: { id: true, deletedAt: true } }), { retry: true });
   if (!found || found.deletedAt) throw new AppError("That photo is not available.");
   const exp = now.getTime() + VIEW_LINK_MINUTES * 60_000;
   const body = `${photoId}.${hotel.id}.${actor.userId}.${exp}`;

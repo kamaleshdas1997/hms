@@ -54,13 +54,13 @@ const toRoom = (r: RoomRow): RoomRecord => ({
 /** The rooms of the hotel, in room number order (numbers like 2 before 10). */
 export async function listRooms(actor: Actor): Promise<RoomRecord[]> {
   viewer(actor);
-  const rows = await withDb(scopeOf(actor), (db) => db.room.findMany({ include: { deductions: true } }));
+  const rows = await withDb(scopeOf(actor), (db) => db.room.findMany({ include: { deductions: true } }), { retry: true });
   return rows.map(toRoom).sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
 }
 
 export async function listRoomTypes(actor: Actor): Promise<RoomTypeRecord[]> {
   viewer(actor);
-  const rows = await withDb(scopeOf(actor), (db) => db.roomType.findMany({ orderBy: { createdAt: "asc" } }));
+  const rows = await withDb(scopeOf(actor), (db) => db.roomType.findMany({ orderBy: { createdAt: "asc" } }), { retry: true });
   return rows.map(toType);
 }
 

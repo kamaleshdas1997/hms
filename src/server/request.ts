@@ -6,7 +6,7 @@ import { cache } from "react";
 import { findActor, type Actor } from "./auth";
 import { LOGIN_COOKIE } from "./cookies";
 import { env } from "./env";
-import { AppError } from "./errors";
+import { AppError, ServerBusyError } from "./errors";
 
 /** Supabase client for this request. It keeps the login in the person's cookies. */
 export const getSupabase = cache(async () => {
@@ -56,7 +56,7 @@ export async function formResult<T>(work: () => Promise<T>): Promise<FormState<T
   try {
     return { done: await work() };
   } catch (error) {
-    if (error instanceof AppError) return { error: error.message };
+    if (error instanceof AppError || error instanceof ServerBusyError) return { error: error.message };
     throw error;
   }
 }

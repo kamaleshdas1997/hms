@@ -8,7 +8,7 @@ import { MAX_RETENTION_DAYS, retentionCutoff } from "@/shared/retention";
 
 /** The retention period in days, or null while it is off. Everyone may read it: devices need it to erase waiting photos. */
 export async function getRetentionDays(actor: Actor): Promise<number | null> {
-  const row = await withDb({ userId: actor.userId, hotelId: actor.hotel?.id }, (db) => db.retentionSetting.findUnique({ where: { id: true } }));
+  const row = await withDb({ userId: actor.userId, hotelId: actor.hotel?.id }, (db) => db.retentionSetting.findUnique({ where: { id: true } }), { retry: true });
   return row?.photoRetentionDays ?? null;
 }
 

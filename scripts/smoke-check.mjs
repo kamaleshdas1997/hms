@@ -2,11 +2,17 @@
 // this release is the one answering. By hand: `node scripts/smoke-check.mjs https://the-app [release]`.
 import { pathToFileURL } from "node:url";
 
+/** A small transaction slower than this is worth a warning. It does not fail the check. */
+export const SLOW_DATABASE_MS = 1500;
+
 /** The release (commit) an address is serving, or null when the app does not answer or its database is not reachable. */
 export async function liveRelease(base, { fetch: get = fetch, headers = {} } = {}) {
   try {
     const res = await get(`${base}/api/health`, { redirect: "manual", headers });
     const body = await res.json();
+    if (res.status === 200 && body.ok === true && typeof body.dbMs === "number" && body.dbMs > SLOW_DATABASE_MS) {
+      console.warn(`Warning: one small database transaction took ${body.dbMs} ms. Pages make several, so people will wait. Is the database in a region far from the app and its users?`);
+    }
     return res.status === 200 && body.ok === true ? String(body.release) : null;
   } catch {
     return null;

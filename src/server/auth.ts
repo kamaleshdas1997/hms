@@ -7,7 +7,7 @@ import { recordAudit } from "./audit";
 import { withDb, type Db } from "./db";
 import { AppError, ForbiddenError } from "./errors";
 import { peopleWithMfa } from "./mfa";
-import { loadPlanAccess } from "./plan-state";
+import { planAccessIn } from "./plan-state";
 import { READ_ONLY_MESSAGE, type PlanAccess } from "@/shared/access";
 
 export interface HotelLink {
@@ -149,65 +149,65 @@ interface SessionRow {
   must_change_password: boolean;
 }
 
+/**
+ * Who is asking, from the token and the app's own session. It all happens in ONE transaction, because the database may be
+ * far away and every transaction costs several round trips: this used to be five or six of them for every page. Reading and
+ * renewing the session gives the same result when it runs twice, so it is tried once more if the database timed out.
+ */
 export async function findActor(supabase: SupabaseClient): Promise<Actor | null> {
   const token = await readToken(supabase);
   if (!token) return null;
   const { userId, sessionId } = token;
-  const [session] = await withDb(
-    {},
-    (db) => db.$queryRaw<SessionRow[]>`
-      select * from hms.auth_use_session(${sessionId}::uuid, ${userId}::uuid, ${idleMinutes()}::int)`,
-  );
-  if (!session) return null;
+  return withDb({ userId }, async (db) => {
+    const [session] = await db.$queryRaw<SessionRow[]>`
+      select * from hms.auth_use_session(${sessionId}::uuid, ${userId}::uuid, ${idleMinutes()}::int)`;
+    if (!session) return null;
 
-  const actor: Actor = {
-    sessionId,
-    userId,
-    name: session.name,
-    email: session.email,
-    isSuperUser: session.is_super_user,
-    mustChangePassword: session.must_change_password,
-    hotels: [],
-    hotel: null,
-    support: null,
-    permissions: new Set(),
-    plan: null,
-  };
-  if (actor.mustChangePassword) return actor;
-  if (actor.isSuperUser) return withSupport(actor, session.hotel_id);
+    const actor: Actor = {
+      sessionId,
+      userId,
+      name: session.name,
+      email: session.email,
+      isSuperUser: session.is_super_user,
+      mustChangePassword: session.must_change_password,
+      hotels: [],
+      hotel: null,
+      support: null,
+      permissions: new Set(),
+      plan: null,
+    };
+    if (actor.mustChangePassword) return actor;
+    if (actor.isSuperUser) return withSupport(db, actor, session.hotel_id);
 
-  const links = await withDb({ userId }, (db) =>
-    db.hotelMember.findMany({
+    const links = await db.hotelMember.findMany({
       where: { userId, removedAt: null, hotel: { deletedAt: null } },
       select: {
         role: true,
         hotel: { select: { id: true, name: true, timeZone: true, status: true } },
       },
       orderBy: [{ hotel: { name: "asc" } }, { hotelId: "asc" }],
-    }),
-  );
-  actor.hotels = links.map(({ role, hotel }) => ({ ...hotel, role }));
-  const hotel = actor.hotels.find((h) => h.id === session.hotel_id) ?? actor.hotels[0];
-  if (hotel) {
-    actor.hotel = hotel;
-    const granted = await withDb(scopeOf(actor), (db) =>
-      db.rolePermission.findMany({ where: { hotelId: hotel.id, role: hotel.role } }),
-    );
-    actor.permissions = new Set(granted.map((g) => g.permissionCode as Permission));
-    actor.plan = await loadPlanAccess(actor);
-  }
-  return actor;
+    });
+    actor.hotels = links.map(({ role, hotel }) => ({ ...hotel, role }));
+    const hotel = actor.hotels.find((h) => h.id === session.hotel_id) ?? actor.hotels[0];
+    if (hotel) {
+      actor.hotel = hotel;
+      // From here the transaction acts in the hotel, as `scopeOf(actor)` would.
+      await db.$executeRaw`select set_config('app.hotel_id', ${hotel.id}, true)`;
+      const granted = await db.rolePermission.findMany({ where: { hotelId: hotel.id, role: hotel.role } });
+      actor.permissions = new Set(granted.map((g) => g.permissionCode as Permission));
+      actor.plan = await planAccessIn(db, hotel);
+    }
+    return actor;
+  }, { retry: true });
 }
 
 /** A super user who gave a reason has one hotel open. It is theirs to act in as its owner. */
-async function withSupport(actor: Actor, hotelId: string | null): Promise<Actor> {
+async function withSupport(db: Db, actor: Actor, hotelId: string | null): Promise<Actor> {
   if (!hotelId) return actor;
-  const found = await withDb({ userId: actor.userId }, (db) =>
-    db.session.findFirst({
-      where: { id: actor.sessionId, hotelId, supportReason: { not: null } },
-      include: { hotel: { select: { id: true, name: true, timeZone: true, status: true, deletedAt: true } } },
-    }),
-  );
+  const found = await db.session.findFirst({
+    where: { id: actor.sessionId, hotelId, supportReason: { not: null } },
+    include: { hotel: { select: { id: true, name: true, timeZone: true, status: true, deletedAt: true } } },
+  });
   if (!found?.supportReason || !found.supportStartedAt || !found.hotel || found.hotel.deletedAt) {
     return actor;
   }
@@ -215,9 +215,10 @@ async function withSupport(actor: Actor, hotelId: string | null): Promise<Actor>
   actor.hotels = [{ id, name, timeZone, status, role: "owner" }];
   actor.hotel = actor.hotels[0]!;
   actor.support = { reason: found.supportReason, startedAt: found.supportStartedAt };
-  const granted = await withDb(scopeOf(actor), (db) =>
-    db.rolePermission.findMany({ where: { hotelId, role: "owner" } }),
-  );
+  // The database treats a super user with a hotel open for support as its owner (see scopeOf).
+  await db.$executeRaw`select set_config('app.hotel_id', ${hotelId}, true)`;
+  await db.$executeRaw`select set_config('app.support', 'on', true)`;
+  const granted = await db.rolePermission.findMany({ where: { hotelId, role: "owner" } });
   actor.permissions = new Set(granted.map((g) => g.permissionCode as Permission));
   return actor;
 }

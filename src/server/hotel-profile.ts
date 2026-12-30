@@ -20,7 +20,7 @@ export async function getProfile(actor: Actor): Promise<StoredProfile> {
   assertReady(actor);
   if (!actor.hotel) throw new AppError("Choose a hotel first.");
   const hotelId = actor.hotel.id;
-  const row = await withDb(scopeOf(actor), (db) => db.hotel.findUnique({ where: { id: hotelId }, select: COLUMNS }));
+  const row = await withDb(scopeOf(actor), (db) => db.hotel.findUnique({ where: { id: hotelId }, select: COLUMNS }), { retry: true });
   if (!row) throw new AppError("This hotel was not found.");
   return row;
 }

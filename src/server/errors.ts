@@ -1,6 +1,29 @@
 /** An error whose message is safe and useful to show to the person. */
 export class AppError extends Error {}
 
+/**
+ * The database did not answer in time, or the connection dropped. It is not a mistake of the person and not a rule of the
+ * app, so it is deliberately not an AppError: sync must retry a change that met it, never treat it as a refusal.
+ */
+export class ServerBusyError extends Error {
+  constructor() {
+    super("The server was slow to answer, so this may not have gone through. Check, then try again.");
+  }
+}
+
+/**
+ * Whether an error from the database is a timeout or a dropped connection: Prisma's transaction and pool timeouts (P2028,
+ * P2024), a raw query that timed out (P2010), a database that cannot be reached, and the connection errors of the driver.
+ * Looked at before the message is cleaned, because the cleaning leaves only the code.
+ */
+export function isTransientDbError(error: unknown): boolean {
+  if (!(error instanceof Error) || error instanceof AppError) return false;
+  const code = (error as { code?: unknown }).code;
+  if (code === "P2024" || code === "P2028" || code === "P1001" || code === "P1002" || code === "P1008" || code === "P1017") return true;
+  return /Operation has timed out|timeout exceeded when trying to connect|Connection terminated|ECONNRESET|ETIMEDOUT|ECONNREFUSED|EPIPE|Can't reach database|Server has closed the connection|Unable to start a transaction in the given time/i.test(error.message) ||
+    error.name === "PrismaClientInitializationError";
+}
+
 export class ForbiddenError extends AppError {
   constructor(message = "You do not have permission to do this.") {
     super(message);

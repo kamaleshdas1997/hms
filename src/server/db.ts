@@ -1,4 +1,4 @@
-import { withoutValues } from "./errors";
+import { ServerBusyError, isTransientDbError, withoutValues } from "./errors";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type Prisma } from "@/generated/prisma/client";
 import { env } from "./env";
@@ -29,7 +29,15 @@ export async function countQueries<T>(work: () => Promise<T>): Promise<{ result:
 
 async function connect(): Promise<PrismaClient> {
   const prisma = new PrismaClient({
-    adapter: new PrismaPg({ connectionString: env("DATABASE_URL") }),
+    adapter: new PrismaPg({
+      connectionString: env("DATABASE_URL"),
+      // The database is reached through a pooler that drops idle connections and may be far away. Wait longer for a new
+      // connection, and drop idle ones early so that a dead one is not handed out.
+      connectionTimeoutMillis: 15_000,
+      idleTimeoutMillis: 10_000,
+      keepAlive: true,
+      max: 10,
+    }),
     log: [{ emit: "event", level: "query" }],
   });
   prisma.$on("query", () => { globals.hmsQueries = (globals.hmsQueries ?? 0) + 1; });
@@ -62,18 +70,43 @@ function getPrisma(): Promise<PrismaClient> {
   return globals.hmsPrisma;
 }
 
-/** Runs `work` in one transaction that acts for the given user and hotel. */
-export async function withDb<T>(scope: DbScope, work: (db: Db) => Promise<T>, options?: { timeoutMs?: number }): Promise<T> {
-  const prisma = await getPrisma();
-  return prisma.$transaction(async (db) => {
-    // "true" keeps the values inside this transaction, which the pooler needs.
-    await db.$queryRaw`select set_config('app.user_id', ${scope.userId ?? ""}, true),
-                              set_config('app.hotel_id', ${scope.hotelId ?? ""}, true),
-                              set_config('app.support', ${scope.support ? "on" : ""}, true)`;
-    return work(db);
-  }, options?.timeoutMs ? { timeout: options.timeoutMs } : undefined).catch((error: unknown) => {
-    throw withoutValues(error);
-  });
+/** Prisma waits this long for a connection and lets a transaction run this long. Its own limits (2 and 5 seconds) are too short for a database that is far away. */
+const MAX_WAIT_MS = 15_000;
+const TRANSACTION_MS = 20_000;
+
+/** Turns a database error into one that is safe to show or log: a timeout becomes ServerBusyError, anything else loses its values. */
+function translate(error: unknown): unknown {
+  return isTransientDbError(error) ? new ServerBusyError() : withoutValues(error);
+}
+
+/**
+ * Runs `work` in one transaction that acts for the given user and hotel.
+ *
+ * `retry` runs it once more, after a short wait, when the database timed out or dropped the connection. Only use it for work
+ * that gives the same result when it runs twice, such as reading. A write that timed out may have gone through.
+ */
+export async function withDb<T>(scope: DbScope, work: (db: Db) => Promise<T>, options?: { timeoutMs?: number; retry?: boolean }): Promise<T> {
+  const attempt = async () => {
+    const prisma = await getPrisma();
+    return prisma.$transaction(async (db) => {
+      // "true" keeps the values inside this transaction, which the pooler needs.
+      await db.$queryRaw`select set_config('app.user_id', ${scope.userId ?? ""}, true),
+                                set_config('app.hotel_id', ${scope.hotelId ?? ""}, true),
+                                set_config('app.support', ${scope.support ? "on" : ""}, true)`;
+      return work(db);
+    }, { maxWait: MAX_WAIT_MS, timeout: options?.timeoutMs ?? TRANSACTION_MS });
+  };
+  try {
+    return await attempt();
+  } catch (first) {
+    if (!options?.retry || !isTransientDbError(first)) throw translate(first);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    try {
+      return await attempt();
+    } catch (second) {
+      throw translate(second);
+    }
+  }
 }
 
 export async function closeDb(): Promise<void> {

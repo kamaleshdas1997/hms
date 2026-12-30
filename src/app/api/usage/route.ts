@@ -1,4 +1,4 @@
-import { AppError } from "@/server/errors";
+import { AppError, ServerBusyError } from "@/server/errors";
 import { getUsage } from "@/server/limits";
 import { getActor } from "@/server/request";
 
@@ -12,6 +12,7 @@ export async function GET() {
     return Response.json(await getUsage(actor), { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof AppError) return Response.json({ error: error.message }, { status: 400 });
+    if (error instanceof ServerBusyError) return Response.json({ error: error.message }, { status: 503, headers: { "Retry-After": "5" } });
     throw error;
   }
 }

@@ -24,7 +24,7 @@ const toPlan = (p: PlanRow): PlanRecord => ({
 /** The plans' own terms are the same for every hotel and change only when the super user edits them, so they are cached (see cache.ts). */
 export async function listPlans(actor: Actor): Promise<PlanRecord[]> {
   assertReady(actor);
-  return cached("plans", async () => (await withDb({}, (db) => db.plan.findMany({ orderBy: { sortOrder: "asc" } }))).map(toPlan));
+  return cached("plans", async () => (await withDb({}, (db) => db.plan.findMany({ orderBy: { sortOrder: "asc" } }), { retry: true })).map(toPlan));
 }
 
 /**
@@ -200,7 +200,7 @@ export async function createInvoice(actor: Actor, input: unknown): Promise<Invoi
 }
 
 async function changeInvoice(actor: Actor, id: string, to: "paid" | "void", extra: { paidOn?: string; note?: string }): Promise<InvoiceView> {
-  const found = await withDb({ userId: actor.userId }, (db) => db.invoice.findUnique({ where: { id }, select: { hotelId: true } }));
+  const found = await withDb({ userId: actor.userId }, (db) => db.invoice.findUnique({ where: { id }, select: { hotelId: true } }), { retry: true });
   if (!found) throw new AppError("That invoice was not found.");
   return withDb({ userId: actor.userId, hotelId: found.hotelId }, async (db) => {
     const load = () => db.invoice.findUnique({ where: { id }, include: { hotel: { select: { name: true } } } });

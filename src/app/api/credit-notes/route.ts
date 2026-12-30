@@ -1,7 +1,7 @@
 import { scopeOf } from "@/server/auth";
 import { issueCreditNote } from "@/server/credit-notes";
 import { withDb } from "@/server/db";
-import { AppError, ForbiddenError } from "@/server/errors";
+import { AppError, ServerBusyError, ForbiddenError } from "@/server/errors";
 import { getActor } from "@/server/request";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +20,7 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof ForbiddenError) return Response.json({ error: "You do not have permission to issue credit notes." }, { status: 403 });
     if (error instanceof AppError) return Response.json({ error: error.message }, { status: 400 });
+    if (error instanceof ServerBusyError) return Response.json({ error: error.message }, { status: 503, headers: { "Retry-After": "5" } });
     throw error;
   }
 }

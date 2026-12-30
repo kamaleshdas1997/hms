@@ -1,4 +1,4 @@
-import { ForbiddenError, AppError } from "@/server/errors";
+import { ForbiddenError, AppError, ServerBusyError } from "@/server/errors";
 import { changeExpenses, listCategories, listExpenses } from "@/server/expenses";
 import { getActor } from "@/server/request";
 
@@ -8,6 +8,7 @@ const headers = { "Cache-Control": "no-store" };
 function fail(error: unknown) {
   if (error instanceof ForbiddenError) return Response.json({ error: "Only the owner can see or change expenses." }, { status: 403 });
   if (error instanceof AppError) return Response.json({ error: error.message }, { status: 400 });
+  if (error instanceof ServerBusyError) return Response.json({ error: error.message }, { status: 503, headers: { "Retry-After": "5" } });
   throw error;
 }
 

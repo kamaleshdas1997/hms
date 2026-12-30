@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { withDb } from "@/server/db";
 import { describeRequestError } from "@/server/error-report";
-import { AppError, withoutValues } from "@/server/errors";
+import { AppError, ServerBusyError, isTransientDbError, withoutValues } from "@/server/errors";
 import { RateLimiter, clientAddress } from "@/server/rate-limit";
 import { securityHeaders } from "@/shared/security-headers";
 
@@ -74,5 +74,28 @@ describe("errors in the log", () => {
     const other = describeRequestError(new TypeError("Cannot read 'Secret Guest Name'"), { path: `/hotel/rooms/${randomUUID()}`, method: "POST" }, { routerKind: "App Router", routeType: "action" });
     expect(JSON.stringify(other)).not.toContain("Secret");
     expect(other.path).toBe("/hotel/rooms/:id");
+  });
+});
+
+describe("a slow or dropped database", () => {
+  const prisma = (code: string, message = "") => Object.assign(new Error(message), { name: "PrismaClientKnownRequestError", code });
+
+  it("is recognised from its code or its message", () => {
+    expect(isTransientDbError(prisma("P2028"))).toBe(true);
+    expect(isTransientDbError(prisma("P2024"))).toBe(true);
+    expect(isTransientDbError(prisma("P2010", "Raw query failed. Code: `N/A`. Message: `Operation has timed out`"))).toBe(true);
+    expect(isTransientDbError(new Error("Connection terminated unexpectedly"))).toBe(true);
+  });
+
+  it("does not mistake a refused row, a missing record or a message for the person", () => {
+    expect(isTransientDbError(prisma("P2002", "Unique constraint failed"))).toBe(false);
+    expect(isTransientDbError(prisma("P2025"))).toBe(false);
+    expect(isTransientDbError(new AppError("That room is taken."))).toBe(false);
+    expect(isTransientDbError("a string")).toBe(false);
+  });
+
+  it("is not an AppError, so sync retries the change instead of refusing it", () => {
+    expect(new ServerBusyError()).not.toBeInstanceOf(AppError);
+    expect(new ServerBusyError().message).toContain("may not have gone through");
   });
 });

@@ -184,6 +184,12 @@ Setup once per Supabase project: set `PHOTO_ENCRYPTION_KEY` (`openssl rand -base
 
 Open the site in Chrome or Edge and choose Install, or on an iPhone open it in Safari and choose Share, then Add to Home Screen. The app saves its own script and style files on the device, so the layout opens without internet. Pages and data are not saved yet: that is [#9](https://github.com/kamaleshdas1997/hms/issues/9). Only files that are the same for everyone are saved, and a test checks that.
 
+## Slow or dropped database connections
+
+If people sometimes see "Something went wrong", look at the server's log first (in development, `.next/dev/logs/next-development.log`). A database timeout shows as `P2028`, `P2024` or `P2010` ("Operation has timed out"). The cause is almost always distance: every transaction costs several round trips, so a database in another continent makes each page take seconds. Keep the Supabase project in a region near the app and its users (for hotels in India, Mumbai or Singapore), and use the pooler address for `DATABASE_URL`. `/api/health` reports `dbMs`, the time of one small transaction, and the smoke check warns when it is slow.
+
+What the app does about it: working out who is asking takes one transaction, not five or six; reading is tried once more after a timeout; the wait for a connection is 15 seconds and a transaction may run 20; and a timeout reaches the person as "The server was slow to answer, so this may not have gone through" with a reference code, never as a refusal of what they were doing (sync keeps such a change and sends it again).
+
 ## Hosted Supabase settings
 
 `supabase/config.jsonc` applies to local work only. Set these on the hosted project too, under Authentication:

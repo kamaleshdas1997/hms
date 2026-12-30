@@ -1,4 +1,4 @@
-import { AppError, ForbiddenError } from "@/server/errors";
+import { AppError, ServerBusyError, ForbiddenError } from "@/server/errors";
 import { exportCsv } from "@/server/export";
 import { EXPORT_PER_MINUTE, sharedLimit, tooMany } from "@/server/rate-limit";
 import { getActor } from "@/server/request";
@@ -18,6 +18,7 @@ export async function GET(request: Request) {
   } catch (error) {
     if (error instanceof ForbiddenError) return Response.json({ error: "Only the owner can export." }, { status: 403 });
     if (error instanceof AppError) return Response.json({ error: error.message }, { status: 400 });
+    if (error instanceof ServerBusyError) return Response.json({ error: error.message }, { status: 503, headers: { "Retry-After": "5" } });
     throw error;
   }
 }

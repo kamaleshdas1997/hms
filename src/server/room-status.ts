@@ -18,7 +18,7 @@ function viewer(actor: Actor) {
 /** The status of every room that has one. A room with none is clean. */
 export async function listRoomStatuses(actor: Actor): Promise<RoomStatusRecord[]> {
   const hotel = viewer(actor);
-  const rows = await withDb(scopeOf(actor), (db) => db.roomStatus.findMany());
+  const rows = await withDb(scopeOf(actor), (db) => db.roomStatus.findMany(), { retry: true });
   return rows.map((r) => ({
     id: r.roomId, status: r.status as RoomStatusData["status"], note: r.note,
     repairFrom: r.repairFrom ? dayOf(r.repairFrom) : null, repairTo: r.repairTo ? dayOf(r.repairTo) : null,

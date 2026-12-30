@@ -28,7 +28,7 @@ const toRecord = (r: Row, hotelId: string): CreditNoteRecord => ({
 /** The hotel's credit notes, newest first. */
 export async function listCreditNotes(actor: Actor): Promise<CreditNoteRecord[]> {
   const hotel = viewer(actor);
-  const rows = await withDb(scopeOf(actor), (db) => db.creditNote.findMany({ orderBy: [{ issuedAt: "desc" }, { id: "asc" }] }));
+  const rows = await withDb(scopeOf(actor), (db) => db.creditNote.findMany({ orderBy: [{ issuedAt: "desc" }, { id: "asc" }] }), { retry: true });
   return rows.map((r) => toRecord(r, hotel.id));
 }
 

@@ -1,4 +1,4 @@
-import { AppError, ForbiddenError } from "@/server/errors";
+import { AppError, ServerBusyError, ForbiddenError } from "@/server/errors";
 import { getActor } from "@/server/request";
 import { getGstSummary } from "@/server/gst-summary";
 import { getLimitedReport, getReport } from "@/server/reports";
@@ -26,6 +26,7 @@ export async function GET(request: Request) {
   } catch (error) {
     if (error instanceof ForbiddenError) return Response.json({ error: "Only the owner can see reports." }, { status: 403 });
     if (error instanceof AppError) return Response.json({ error: error.message }, { status: 400 });
+    if (error instanceof ServerBusyError) return Response.json({ error: error.message }, { status: 503, headers: { "Retry-After": "5" } });
     throw error;
   }
 }
