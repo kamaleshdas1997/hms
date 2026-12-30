@@ -7,7 +7,9 @@ const PASSWORD = "my-own-password-1";
 const manage = async (page: Page, hotelName: string): Promise<Locator> => {
   // The side panel stays open after an action, and a second click on its button would find the page behind it hidden.
   if (!(await page.getByRole("dialog").isVisible())) await page.locator("tr").filter({ hasText: hotelName }).getByRole("button", { name: `Manage ${hotelName}` }).click();
-  return page.getByRole("dialog");
+  const panel = page.getByRole("dialog");
+  await panel.getByRole("tab", { name: "Access" }).click(); // suspend and support are on the Access tab
+  return panel;
 };
 const newEmail = () => `${randomUUID()}@example.com`;
 

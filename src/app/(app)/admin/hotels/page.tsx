@@ -5,9 +5,10 @@ import { scopeOf } from "@/server/auth";
 import { readTogether } from "@/server/db";
 import { getRetentionDays } from "@/server/retention";
 import { RetentionSetting } from "./retention-setting";
-import { HotelActions } from "./hotel-actions";
-import { ResetTwoStep } from "@/components/reset-two-step";
-import { listHotels } from "@/server/hotels";
+import { HotelManager } from "./hotel-manager";
+import { listHotelDetails, listHotels } from "@/server/hotels";
+import { listPlanOverview, listPlans } from "@/server/plans";
+import { dayOf } from "@/shared/offline";
 import { requireActor } from "@/server/request";
 import { formatDate } from "@/shared/format";
 import { Button, Chip, FormSheet, LinkButton, PageHeader, TableScroll } from "@/components/ui";
@@ -17,7 +18,13 @@ export const metadata: Metadata = { title: "Hotels" };
 export default async function HotelsPage() {
   const actor = await requireActor();
   if (!actor.isSuperUser) return <NoAccess />;
-  const [hotels, retentionDays] = await readTogether(scopeOf(actor), () => Promise.all([listHotels(actor), getRetentionDays(actor)]));
+  // Everything the page needs, in one transaction: the hotels, their plans and details, and the retention setting.
+  const { hotels, retentionDays, plans, overview, details } = await readTogether(scopeOf(actor), async () => {
+    const hotels = await listHotels(actor);
+    const ids = hotels.map((h) => h.id);
+    const [retentionDays, plans, overview, details] = await Promise.all([getRetentionDays(actor), listPlans(actor), listPlanOverview(actor, ids), listHotelDetails(actor, ids)]);
+    return { hotels, retentionDays, plans, overview, details };
+  });
   return (
     <>
       <PageHeader
@@ -41,13 +48,22 @@ export default async function HotelsPage() {
                     <small className="block text-muted-foreground md:hidden">{h.owners} · {h.plan}</small>
                   </td>
                   <td className="max-md:hidden">{h.owners}</td>
-                  <td className="max-md:hidden">{h.plan}</td>
+                  <td className="max-md:hidden">
+                    {h.plan}
+                    {overview.get(h.id)?.subscription?.endsOn && <small className="block text-muted-foreground">to {overview.get(h.id)!.subscription!.endsOn}</small>}
+                  </td>
                   <td><Chip tone={h.status === "suspended" ? "danger" : "good"}>{h.status === "suspended" ? "Suspended" : "Active"}</Chip></td>
                   <td className="max-md:hidden">{formatDate(h.createdAt, h.timeZone)}</td>
                   <td>
-                    <FormSheet trigger={<Button variant="secondary" aria-label={`Manage ${h.name}`}>Manage</Button>} title={h.name} description="Suspend, open for support, or reset an owner's two-step login.">
-                      <HotelActions id={h.id} name={h.name} suspended={h.status === "suspended"} />
-                      <ResetTwoStep people={h.ownerList} />
+                    <FormSheet wide trigger={<Button variant="secondary" aria-label={`Manage ${h.name}`}>Manage</Button>} title={h.name} description="Change its plan and details, suspend it, or open it for support.">
+                      <HotelManager
+                        hotel={{ id: h.id, name: h.name, suspended: h.status === "suspended", owners: h.owners, ownerList: h.ownerList }}
+                        details={details.get(h.id)!}
+                        subscription={overview.get(h.id)?.subscription ?? null}
+                        history={overview.get(h.id)?.history ?? []}
+                        plans={plans}
+                        today={dayOf(new Date(), h.timeZone)}
+                      />
                     </FormSheet>
                   </td>
                 </tr>

@@ -5,12 +5,12 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 
 /** A side panel for a create or edit form: `<FormSheet trigger={<Button>Add</Button>} title="Add a room">…</FormSheet>`. */
 export function FormSheet({
-  trigger, title, description, children,
-}: { trigger: ReactNode; title: string; description?: string; children: ReactNode }) {
+  trigger, title, description, children, wide = false,
+}: { trigger: ReactNode; title: string; description?: string; children: ReactNode; wide?: boolean }) {
   return (
     <Sheet>
       <SheetTrigger asChild>{trigger}</SheetTrigger>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
+      <SheetContent className={wide ? "w-full overflow-y-auto sm:max-w-2xl" : "w-full overflow-y-auto sm:max-w-lg"}>
         <SheetHeader>
           <SheetTitle>{title}</SheetTitle>
           <SheetDescription className={description ? undefined : "sr-only"}>{description ?? title}</SheetDescription>

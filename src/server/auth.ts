@@ -5,7 +5,7 @@ import type { HotelRole, Permission } from "@/shared/permissions";
 import { visitorClient } from "./accounts";
 import { recordAudit } from "./audit";
 import { withDb, type Db } from "./db";
-import { AppError, ForbiddenError } from "./errors";
+import { AppError, ForbiddenError, ServerBusyError } from "./errors";
 import { peopleWithMfa } from "./mfa";
 import { planAccessIn } from "./plan-state";
 import { READ_ONLY_MESSAGE, type PlanAccess } from "@/shared/access";
@@ -45,9 +45,16 @@ function idleMinutes(): number {
   return minutes;
 }
 
+/** Supabase Auth could not be reached at all: no internet, or the service is down. Not a wrong password. */
+const unreachable = (error: unknown) =>
+  error instanceof Error && (error.name === "AuthRetryableFetchError" || /fetch failed/i.test(error.message));
+
 /** Who the Supabase token says is asking. This alone gives no access. */
 async function readToken(supabase: SupabaseClient) {
-  const { data } = await supabase.auth.getClaims();
+  const { data } = await supabase.auth.getClaims().catch((error: unknown) => {
+    if (unreachable(error)) throw new ServerBusyError();
+    throw error;
+  });
   return data ? { userId: data.claims.sub, sessionId: data.claims.session_id, aal: data.claims.aal } : null;
 }
 
@@ -61,8 +68,14 @@ export async function logIn(
   const email = emailSchema.safeParse(typedEmail).data;
   if (!email || !password) throw wrong;
 
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  const { error } = await supabase.auth.signInWithPassword({ email, password }).catch((failure: unknown) => {
+    if (unreachable(failure)) return { error: failure as Error & { code?: string } };
+    throw failure;
+  });
   if (error) {
+    if (unreachable(error)) {
+      throw new AppError("The login service could not be reached. Check the internet connection, then try again.");
+    }
     if (error.code === "over_request_rate_limit") {
       throw new AppError("Too many logins right now. Wait a few minutes, then try again.");
     }

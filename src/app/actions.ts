@@ -19,6 +19,7 @@ import {
   reactivateHotel,
   startSupport,
   suspendHotel,
+  updateHotelDetails,
   type OnboardedHotel,
 } from "@/server/hotels";
 import { resetManagerPermissions, setManagerPermissions } from "@/server/manager-permissions";
@@ -262,6 +263,23 @@ export async function saveProfileAction(_: FormState<number>, form: FormData): P
   return result;
 }
 
+/** The app owner corrects a hotel's details from the Hotels page. */
+export async function adminHotelDetailsAction(_: FormState<number>, form: FormData): Promise<FormState<number>> {
+  const actor = await requireActor();
+  const result = await formResult(async () => {
+    await updateHotelDetails(actor, text(form, "hotelId"), {
+      name: text(form, "name"), address: text(form, "address"), state: text(form, "state"),
+      gstRegistered: form.get("gstRegistered") === "on", gstin: text(form, "gstin"), website: text(form, "website"),
+      contactEmail: text(form, "contactEmail"), currency: text(form, "currency"), timeZone: text(form, "timeZone"),
+      checkInTime: text(form, "checkInTime"), checkOutTime: text(form, "checkOutTime"),
+      pricesIncludeGst: false,
+    });
+    return Date.now();
+  });
+  revalidatePath("/admin/hotels");
+  return result;
+}
+
 const percentToBp = (value: string) => parsePercentBp(value) ?? -1; // -1 is refused with a clear message
 const rupeesToPaise = (value: string) => parseRupees(value) ?? -1;
 
@@ -309,6 +327,7 @@ export async function plansAction(_: FormState<number>, form: FormData): Promise
     return Date.now();
   });
   revalidatePath("/admin/plans");
+  revalidatePath("/admin/hotels");
   return result;
 }
 

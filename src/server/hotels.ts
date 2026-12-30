@@ -9,6 +9,7 @@ import { recordAudit } from "./audit";
 import { assertSuperUser, recordSupportEnd, scopeOf, type Actor } from "./auth";
 import { withDb, type Db } from "./db";
 import { AppError } from "./errors";
+import { hotelProfileSchema, type HotelProfile } from "@/shared/hotel-profile";
 
 export interface HotelSummary {
   id: string;
@@ -179,6 +180,53 @@ async function setHotelStatus(
       entityId: hotelId,
       before: { status: hotel.status },
       after: { status, reason: parsed.data || undefined },
+    });
+  });
+}
+
+/** What the super user may see and change about a hotel's profile. The hotel's own owner changes the same fields on the Hotel details page. */
+export interface HotelDetails {
+  id: string; name: string; address: string | null; state: string | null; gstRegistered: boolean; gstin: string | null; website: string | null;
+  contactEmail: string | null; currency: string; timeZone: string; checkInTime: string; checkOutTime: string; pricesIncludeGst: boolean;
+}
+
+const DETAIL_COLUMNS = {
+  name: true, address: true, state: true, gstRegistered: true, gstin: true, website: true, contactEmail: true, currency: true,
+  timeZone: true, checkInTime: true, checkOutTime: true, pricesIncludeGst: true,
+} as const;
+
+/** The details of the given hotels, in one query. */
+export async function listHotelDetails(actor: Actor, hotelIds: string[]): Promise<Map<string, HotelDetails>> {
+  assertSuperUser(actor);
+  if (!hotelIds.length) return new Map();
+  const rows = await withDb({ userId: actor.userId }, (db) => db.hotel.findMany({ where: { id: { in: hotelIds }, deletedAt: null }, select: { id: true, ...DETAIL_COLUMNS } }), { retry: true });
+  return new Map(rows.map((r) => [r.id, r]));
+}
+
+/**
+ * The app owner corrects a hotel's details: its name, address, GST registration, contact, time zone and times. The same
+ * checks as for the hotel's own owner apply (a GST registered hotel needs a valid GSTIN). The change is in the audit log.
+ */
+export async function updateHotelDetails(actor: Actor, hotelId: string, input: unknown): Promise<void> {
+  assertSuperUser(actor);
+  const parsed = hotelProfileSchema.safeParse(input);
+  if (!parsed.success) throw new AppError(parsed.error.issues[0]!.message);
+  const next: HotelProfile = parsed.data;
+  await withDb({ userId: actor.userId, hotelId }, async (db) => {
+    const before = await db.hotel.findFirst({ where: { id: hotelId, deletedAt: null }, select: DETAIL_COLUMNS });
+    if (!before) throw new AppError("This hotel was not found.");
+    const data = {
+      ...next, address: next.address ?? null, state: next.state ?? null, gstin: next.gstRegistered ? next.gstin! : (next.gstin ?? null),
+      website: next.website ?? null, contactEmail: next.contactEmail ?? null,
+    };
+    const { count } = await db.hotel.updateMany({ where: { id: hotelId }, data });
+    if (count !== 1) throw new AppError("This hotel was not found.");
+    const changed = (Object.keys(DETAIL_COLUMNS) as (keyof typeof DETAIL_COLUMNS)[]).filter((key) => before[key] !== data[key]);
+    if (!changed.length) return;
+    await recordAudit(db, {
+      actorId: actor.userId, hotelId, action: "hotel.updated", entityType: "hotel", entityId: hotelId,
+      before: Object.fromEntries(changed.map((k) => [k, before[k]])),
+      after: Object.fromEntries(changed.map((k) => [k, data[k]])),
     });
   });
 }

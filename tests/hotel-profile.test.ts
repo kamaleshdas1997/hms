@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/auth";
 import { getProfile, updateProfile } from "@/server/hotel-profile";
+import { listHotelDetails, updateHotelDetails } from "@/server/hotels";
 import { setManagerPermissions } from "@/server/manager-permissions";
 import { withDb } from "@/server/db";
 import { admin, createHotel, createSuperUser, type TestHotel } from "./helpers";
@@ -78,5 +79,22 @@ describe("hotel details", () => {
     const touched = await withDb({ userId: owner.userId, hotelId: hotel.id }, (db) => db.$executeRaw`update hms.hotels set address = 'hack' where id = ${other.id}::uuid`);
     expect(touched).toBe(0);
     expect((await getProfile(await other.owner())).address).toBeNull();
+  });
+});
+
+describe("the app owner changing a hotel's details", () => {
+  it("can read and change them, with the same checks as the owner, and it is logged", async () => {
+    const details = await listHotelDetails(superUser, [hotel.id]);
+    expect(details.get(hotel.id)).toMatchObject({ name: expect.any(String), currency: "INR" });
+    await updateHotelDetails(superUser, hotel.id, { ...valid, name: "Profile Hotel (renamed)", address: "From the app owner" });
+    expect(await getProfile(await hotel.owner())).toMatchObject({ name: "Profile Hotel (renamed)", address: "From the app owner" });
+    await expect(updateHotelDetails(superUser, hotel.id, { ...valid, gstin: "23CKXPDD4377E12" })).rejects.toThrow("not a valid GSTIN");
+    const audit = await admin.query("select after from audit_log where action = 'hotel.updated' and hotel_id = $1 and actor_id = $2 order by created_at desc limit 1", [hotel.id, superUser.userId]);
+    expect(audit.rows[0]).toMatchObject({ after: { name: "Profile Hotel (renamed)" } });
+  });
+
+  it("is only for the app owner", async () => {
+    await expect(updateHotelDetails(await hotel.owner(), hotel.id, valid)).rejects.toThrow();
+    await expect(listHotelDetails(await hotel.owner(), [hotel.id])).rejects.toThrow();
   });
 });
