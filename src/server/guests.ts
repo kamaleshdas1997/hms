@@ -23,14 +23,13 @@ const foreignData = (g: GuestData) => Object.fromEntries(FOREIGN_KEYS.map((k) =>
 /** The hotel's guests, newest first. Another hotel's guests are never visible: the database filters them. */
 export async function listGuests(actor: Actor): Promise<GuestRecord[]> {
   const hotel = viewer(actor);
-  const [rows, counts, gone] = await withDb(scopeOf(actor), (db) =>
-    Promise.all([
-      db.guest.findMany({ orderBy: [{ createdAt: "desc" }, { id: "asc" }] }),
-      // Only how many photos, never the photos: they do not appear in lists.
-      db.idPhoto.groupBy({ by: ["guestId"], where: { deletedAt: null }, _count: { _all: true } }),
-      db.idPhoto.groupBy({ by: ["guestId"], where: { deletedAt: { not: null } }, _count: { _all: true } }),
-    ]),
-  );
+  // One after the other: a transaction has one connection, which can run one query at a time.
+  const [rows, counts, gone] = await withDb(scopeOf(actor), async (db) => [
+    await db.guest.findMany({ orderBy: [{ createdAt: "desc" }, { id: "asc" }] }),
+    // Only how many photos, never the photos: they do not appear in lists.
+    await db.idPhoto.groupBy({ by: ["guestId"], where: { deletedAt: null }, _count: { _all: true } }),
+    await db.idPhoto.groupBy({ by: ["guestId"], where: { deletedAt: { not: null } }, _count: { _all: true } }),
+  ] as const, { retry: true });
   const photos = new Map(counts.map((c) => [c.guestId, c._count._all]));
   const erased = new Map(gone.map((c) => [c.guestId, c._count._all]));
   return rows.map((g) => ({

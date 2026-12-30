@@ -1,7 +1,7 @@
 import { getRetentionDays } from "./retention";
 import { loadPlanAccess } from "./plan-state";
 import { assertReady, scopeOf, type Actor } from "./auth";
-import { withDb } from "./db";
+import { readTogether, withDb } from "./db";
 import { AppError } from "./errors";
 import { getProfile } from "./hotel-profile";
 import { listBills } from "./bills";
@@ -28,6 +28,8 @@ export async function buildSnapshot(actor: Actor, now = new Date(), deviceId?: s
   assertReady(actor);
   const hotel = actor.hotel;
   if (!hotel) throw new AppError("Choose a hotel first.");
+  // Everything the device is sent is read in one transaction, which also keeps it consistent: one moment in time.
+  return readTogether(scopeOf(actor), async () => {
   const profile = await getProfile(actor);
   const [roomTypes, rooms, bookings, guests, payments, roomStatus, bills, creditNotes] = await Promise.all([
     listRoomTypes(actor), listRooms(actor), listBookings(actor, keepWindow(now, hotel.timeZone)), listGuests(actor), listPayments(actor), listRoomStatuses(actor), listBills(actor), listCreditNotes(actor),
@@ -60,4 +62,5 @@ export async function buildSnapshot(actor: Actor, now = new Date(), deviceId?: s
       { key: "photoRetention", value: { days: await getRetentionDays(actor) } },
     ],
   };
+  }, { timeoutMs: 30_000 });
 }

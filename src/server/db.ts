@@ -71,7 +71,13 @@ function getPrisma(): Promise<PrismaClient> {
   return globals.hmsPrisma;
 }
 
-const together = new AsyncLocalStorage<{ db: Db; scope: DbScope }>();
+/**
+ * The open transaction of readTogether. A transaction has one connection, and the driver (pg) must not be given a second
+ * query while one is running, so calls that join it wait their turn in `shared.tail`. `holding` is true inside a call that
+ * has its turn: a call it makes in turn runs at once instead of waiting for itself.
+ */
+type Together = { db: Db; scope: DbScope; shared: { tail: Promise<unknown> }; holding: boolean };
+const together = new AsyncLocalStorage<Together>();
 const sameScope = (a: DbScope, b: DbScope) =>
   (a.userId ?? "") === (b.userId ?? "") && (a.hotelId ?? "") === (b.hotelId ?? "") && Boolean(a.support) === Boolean(b.support);
 
@@ -79,10 +85,11 @@ const sameScope = (a: DbScope, b: DbScope) =>
  * Runs several reads in ONE transaction. Every function that reads with `withDb` for the same person and hotel inside `work`
  * joins it, so a page that needs rooms, room types, the profile and more costs one connection and one begin and commit
  * instead of one each. For reading only: it is tried again from the start after a timeout, and a refused query would end all
- * of it. Do not write inside it.
+ * of it. Do not write inside it. Reads that are asked for at the same moment (Promise.all) run one after the other, because
+ * one connection can only do one thing at a time.
  */
 export function readTogether<T>(scope: DbScope, work: () => Promise<T>, options?: { timeoutMs?: number }): Promise<T> {
-  return withDb(scope, (db) => together.run({ db, scope }, work), { retry: true, timeoutMs: options?.timeoutMs });
+  return withDb(scope, (db) => together.run({ db, scope, shared: { tail: Promise.resolve() }, holding: false }, work), { retry: true, timeoutMs: options?.timeoutMs });
 }
 
 /** Prisma waits this long for a connection and lets a transaction run this long. Its own limits (2 and 5 seconds) are too short for a database that is far away. */
@@ -103,7 +110,13 @@ function translate(error: unknown): unknown {
 export async function withDb<T>(scope: DbScope, work: (db: Db) => Promise<T>, options?: { timeoutMs?: number; retry?: boolean }): Promise<T> {
   // Inside readTogether, work for the same person and hotel joins the transaction that is already open.
   const open = together.getStore();
-  if (open && sameScope(open.scope, scope)) return work(open.db);
+  if (open && sameScope(open.scope, scope)) {
+    if (open.holding) return work(open.db);
+    const turn = () => together.run({ ...open, holding: true }, () => work(open.db));
+    const done = open.shared.tail.then(turn, turn);
+    open.shared.tail = done.catch(() => undefined);
+    return done;
+  }
   const attempt = async () => {
     const prisma = await getPrisma();
     return prisma.$transaction(async (db) => {

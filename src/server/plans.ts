@@ -77,10 +77,11 @@ function toSubscription(s: SubscriptionRow): SubscriptionView {
 /** The plans and the plan histories of many hotels, for the super user's page: two queries however many hotels there are. */
 export async function listPlanOverview(actor: Actor, hotelIds: string[]): Promise<Map<string, { subscription: SubscriptionView | null; history: SubscriptionChangeView[] }>> {
   assertSuperUser(actor);
-  const [subs, changes] = await withDb({ userId: actor.userId }, (db) => Promise.all([
-    db.subscription.findMany({ where: { hotelId: { in: hotelIds } }, include: { plan: true } }),
-    db.subscriptionChange.findMany({ where: { hotelId: { in: hotelIds } }, orderBy: [{ changedAt: "desc" }, { id: "asc" }] }),
-  ]));
+  // One after the other: a transaction has one connection, which can run one query at a time.
+  const [subs, changes] = await withDb({ userId: actor.userId }, async (db) => [
+    await db.subscription.findMany({ where: { hotelId: { in: hotelIds } }, include: { plan: true } }),
+    await db.subscriptionChange.findMany({ where: { hotelId: { in: hotelIds } }, orderBy: [{ changedAt: "desc" }, { id: "asc" }] }),
+  ] as const, { retry: true });
   const overview = new Map(hotelIds.map((id) => [id, { subscription: null as SubscriptionView | null, history: [] as SubscriptionChangeView[] }]));
   for (const sub of subs) overview.get(sub.hotelId)!.subscription = toSubscription(sub);
   for (const r of changes) overview.get(r.hotelId)!.history.push(toChange(r));
