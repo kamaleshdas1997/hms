@@ -1,10 +1,10 @@
-import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { recordAudit } from "./audit";
 import { assertReady, type Actor } from "./auth";
 import type { Db } from "./db";
-import { env } from "./env";
 import { AppError, ForbiddenError } from "./errors";
+import { decrypt, encrypt, photoKey } from "./photo-crypto";
 import { photoStore } from "./photo-store";
 import { registerSyncTable } from "./sync";
 import { MAX_PHOTO_BYTES, PHOTO_QUALITY, PHOTO_SIDE } from "@/shared/id-photos";
@@ -14,26 +14,7 @@ const ALLOWED = { jpeg: "image/jpeg", png: "image/png", webp: "image/webp" } as 
 const MAX_SIDE = PHOTO_SIDE;
 export const STORED_MIME = "image/webp";
 
-/** The key that encrypts photos before they leave the server: 32 random bytes, base64. Kept apart from the database. */
-function key(): Buffer {
-  const raw = Buffer.from(env("PHOTO_ENCRYPTION_KEY"), "base64");
-  if (raw.length !== 32) throw new Error("PHOTO_ENCRYPTION_KEY must be 32 bytes, base64 encoded.");
-  return raw;
-}
-
-export function encrypt(plain: Uint8Array): Uint8Array {
-  const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", key(), iv);
-  const body = Buffer.concat([cipher.update(plain), cipher.final()]);
-  return Buffer.concat([iv, cipher.getAuthTag(), body]);
-}
-
-export function decrypt(sealed: Uint8Array): Uint8Array {
-  const buf = Buffer.from(sealed);
-  const decipher = createDecipheriv("aes-256-gcm", key(), buf.subarray(0, 12));
-  decipher.setAuthTag(buf.subarray(12, 28));
-  return Buffer.concat([decipher.update(buf.subarray(28)), decipher.final()]);
-}
+export { encrypt, decrypt };
 
 /**
  * Checks the bytes are really a picture, not only named like one, and returns a clean copy: turned the right way
@@ -83,16 +64,16 @@ export async function storeIdPhoto(
   const clean = await cleanPhoto(input.bytes);
   const path = `${hotel.id}/${randomBytes(24).toString("hex")}`;
   const sealed = encrypt(clean.data);
-  await photoStore().put(path, sealed);
+  const stored = await photoStore(db).put(path, sealed); // where it went: the path, or the hotel's Google Drive file
   try {
     const made = await db.idPhoto.createMany({
       skipDuplicates: true,
-      data: { id: input.id, hotelId: hotel.id, guestId: input.guestId, slot, storagePath: path, mime: clean.mime, bytes: clean.data.length, createdBy: actor.userId },
+      data: { id: input.id, hotelId: hotel.id, guestId: input.guestId, slot, storagePath: stored, mime: clean.mime, bytes: clean.data.length, createdBy: actor.userId },
     });
     if (made.count !== 1) throw new ForbiddenError();
     if (!guest.consentAt) await db.guest.updateMany({ where: { id: guest.id, hotelId: hotel.id }, data: { consentAt: new Date() } });
   } catch (error) {
-    await photoStore().remove(path).catch(() => {}); // no file is left behind without a record
+    await photoStore(db).remove(stored).catch(() => {}); // no file is left behind without a record
     throw error;
   }
   await recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "id_photo.add", entityType: "guest", entityId: input.guestId, after: { fileId: input.id, slot } });
@@ -119,7 +100,7 @@ import { withDb } from "./db";
 export const VIEW_LINK_MINUTES = 5;
 
 function sign(parts: string): string {
-  return createHmac("sha256", key()).update(`view:${parts}`).digest("base64url");
+  return createHmac("sha256", photoKey()).update(`view:${parts}`).digest("base64url");
 }
 
 function viewer(actor: Actor) {
@@ -160,7 +141,7 @@ export async function openPhoto(actor: Actor, token: string, now = new Date()): 
   return withDb(scopeOf(actor), async (db) => {
     const photo = await db.idPhoto.findUnique({ where: { id: photoId } });
     if (!photo || photo.deletedAt) throw new AppError("That photo is not available.");
-    const bytes = decrypt(await photoStore().get(photo.storagePath));
+    const bytes = decrypt(await photoStore(db).get(photo.storagePath));
     await recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "id_photo.view", entityType: "guest", entityId: photo.guestId, after: { fileId: photoId, at: now.toISOString() } });
     return { mime: photo.mime, bytes };
   });

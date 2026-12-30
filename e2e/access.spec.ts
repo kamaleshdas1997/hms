@@ -31,6 +31,7 @@ const newPage = async (browser: Browser) => {
 const PAGES: { path: string; owner: "yes"; manager: "yes" | "no" | "any"; super: "yes" | "no" | "any" }[] = [
   { path: "/hotel", owner: "yes", manager: "yes", super: "any" },
   { path: "/hotel/rooms", owner: "yes", manager: "yes", super: "any" },
+  { path: "/hotel/police-report", owner: "yes", manager: "yes", super: "any" },
   { path: "/hotel/room-types", owner: "yes", manager: "any", super: "any" },
   { path: "/hotel/settings", owner: "yes", manager: "any", super: "any" },
   { path: "/hotel/devices", owner: "yes", manager: "any", super: "any" },
@@ -61,6 +62,7 @@ const APIS: { method: "GET" | "POST"; path: string; manager: number | "any"; own
   { method: "GET", path: "/api/id-photos/not-a-real-token", manager: 403, owner: 403 },
   { method: "GET", path: "/api/offline/snapshot", manager: "any", owner: "any" },
   { method: "GET", path: "/api/offline/version", manager: "any", owner: "any" },
+  { method: "GET", path: "/api/reports/police?month=2027-01&info=1", manager: 200, owner: 200 },
   { method: "GET", path: "/api/guests/id-number/00000000-0000-4000-8000-000000000000", manager: "any", owner: 400 },
   { method: "POST", path: "/api/offline/device", manager: "any", owner: "any" },
   // Without a login, a device's changes are kept only when it proves who it is and its access has ended. A bad body is refused.

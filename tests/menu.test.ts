@@ -31,6 +31,7 @@ describe("main menu", () => {
       "Calendar",
       "Room status",
       "Reports",
+      "Police report",
       "Rooms",
       "Hotel details",
       "History of changes",
@@ -49,6 +50,7 @@ describe("main menu", () => {
       "Calendar",
       "Room status",
       "Reports",
+      "Police report",
       "Rooms",
       "Hotel details",
       "History of changes",
@@ -61,7 +63,7 @@ describe("main menu", () => {
   it("hides what a manager has no permission for", () => {
     expect(
       labels({ isSuperUser: false, role: "manager", permissions: new Set(DEFAULT_MANAGER_PERMISSIONS) }),
-    ).toEqual(["Home", "Today", "Bookings", "New booking", "Calendar", "Room status", "Reports", "Rooms"]);
+    ).toEqual(["Home", "Today", "Bookings", "New booking", "Calendar", "Room status", "Reports", "Police report", "Rooms"]);
   });
 
   it("shows Managers to a manager who is given that permission, but never the permissions page", () => {
@@ -74,6 +76,7 @@ describe("main menu", () => {
       "Calendar",
       "Room status",
       "Reports",
+      "Police report",
       "Rooms",
       "Managers",
     ]);

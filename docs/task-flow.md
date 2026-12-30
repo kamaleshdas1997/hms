@@ -126,3 +126,4 @@ The plan is in [guest-id-and-police-report.md](guest-id-and-police-report.md). T
 - [ ] [#107](https://github.com/kamaleshdas1997/hms/issues/107) Monthly police report as an Excel file (needs #105, #106)
 - [ ] [#108](https://github.com/kamaleshdas1997/hms/issues/108) Match the police report to the police station's sample (needs #107)
 - [ ] [#109](https://github.com/kamaleshdas1997/hms/issues/109) Decide the ID retention period and keep photos until they are reported (needs #107)
+- [ ] [#110](https://github.com/kamaleshdas1997/hms/issues/110) Store a hotel's ID photos and signatures in the owner's Google Drive (needs #31, #33)

@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 
 const IGNORED = {
   "GHSA-f763-mv98-7rv9": "mysql2 comes with the Prisma command line tool. This app uses PostgreSQL only and never loads mysql2. Recheck when Prisma is upgraded.",
+  "GHSA-2756-j7rr-9464": "unzipper comes with ExcelJS and is used only to read an Excel file into memory and to extract zip files to disk. This app only writes Excel files (the police report) and never opens one, so no zip is ever extracted. Recheck when ExcelJS is upgraded.",
   "GHSA-7589-6fvf-x4pw": "effect is used by the Prisma command line tool to read its config file, which we write ourselves. It is not loaded by the running app. Recheck when Prisma is upgraded.",
 };
 

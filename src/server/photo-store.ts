@@ -1,14 +1,30 @@
 import { createClient } from "@supabase/supabase-js";
+import { withDb, type Db, type DbScope } from "./db";
 import { env } from "./env";
+import { accessToken, DriveDisconnectedError, deleteFile, downloadFile, requireGoogleConfig, uploadFile } from "./google-drive";
+import { openText } from "./photo-crypto";
 
-/** Where encrypted ID photos live. A private bucket with no public address. */
+/**
+ * Where encrypted ID photos and signatures live. `put` returns the reference to keep with the record, and `get` and `remove` take
+ * it back. For the private bucket the reference is the path. For a hotel's Google Drive it is `gdrive:<hotel id>:<file id>`, so a
+ * file is always found where it was put, also after the hotel's store is changed.
+ */
 export interface PhotoStore {
-  put(path: string, bytes: Uint8Array): Promise<void>;
-  get(path: string): Promise<Uint8Array>;
-  remove(path: string): Promise<void>;
+  put(path: string, bytes: Uint8Array): Promise<string>;
+  get(ref: string): Promise<Uint8Array>;
+  remove(ref: string): Promise<void>;
 }
 
 export const PHOTO_BUCKET = "id-photos";
+const DRIVE_PREFIX = "gdrive:";
+
+export const driveRef = (hotelId: string, fileId: string) => `${DRIVE_PREFIX}${hotelId}:${fileId}`;
+/** The hotel and the Drive file a reference points to, or null for a file in the private bucket. */
+export function parseDriveRef(ref: string): { hotelId: string; fileId: string } | null {
+  if (!ref.startsWith(DRIVE_PREFIX)) return null;
+  const [hotelId, fileId] = ref.slice(DRIVE_PREFIX.length).split(":");
+  return hotelId && fileId ? { hotelId, fileId } : null;
+}
 
 /** The Supabase Storage bucket, reached with the server's secret key. It is never given to a browser. */
 export function supabasePhotoStore(): PhotoStore {
@@ -18,6 +34,7 @@ export function supabasePhotoStore(): PhotoStore {
     async put(path, bytes) {
       const { error } = await bucket().upload(path, bytes, { contentType: "application/octet-stream", upsert: false });
       if (error) throw new Error(`The photo could not be stored: ${error.message}`);
+      return path;
     },
     async get(path) {
       const { data, error } = await bucket().download(path);
@@ -31,12 +48,57 @@ export function supabasePhotoStore(): PhotoStore {
   };
 }
 
+type StoreDb = Pick<Db, "hotelStorage">;
+
+/** A hotel's Drive connection, or null when it has none (it never connected, or the setting row does not exist). */
+async function driveOf(db: StoreDb, hotelId: string) {
+  const row = await db.hotelStorage.findUnique({ where: { hotelId }, select: { provider: true, folderId: true, refreshTokenEnc: true } });
+  if (!row?.folderId || !row.refreshTokenEnc) return null;
+  return { chosen: row.provider === "google_drive", folderId: row.folderId, refreshToken: openText(row.refreshTokenEnc) };
+}
+
+/**
+ * Sends each file where its hotel keeps its files. New files of a hotel set to Google Drive go to its Drive once the owner has
+ * connected it, and to the private bucket until then. Files already stored are read and erased where they are, whatever the
+ * hotel's setting is now. `db` reads the setting: use the person's own transaction, or the system's for the daily job.
+ */
+export function routedPhotoStore(db: StoreDb, fallback: PhotoStore = supabasePhotoStore(), drive: typeof fetch = fetch): PhotoStore {
+  // One read of a hotel's setting for as long as this store is used, however many files it handles (no query per file).
+  const known = new Map<string, ReturnType<typeof driveOf>>();
+  const connectionOf = (hotelId: string) => (known.has(hotelId) ? known : known.set(hotelId, driveOf(db, hotelId))).get(hotelId)!;
+  const driveToken = async (hotelId: string) => {
+    const connection = await connectionOf(hotelId);
+    if (!connection) throw new DriveDisconnectedError();
+    return { connection, token: await accessToken(requireGoogleConfig(), connection.refreshToken, drive) };
+  };
+  return {
+    async put(path, bytes) {
+      const hotelId = path.split("/")[0]!;
+      const connection = await connectionOf(hotelId);
+      if (!connection?.chosen) return fallback.put(path, bytes);
+      const token = await accessToken(requireGoogleConfig(), connection.refreshToken, drive);
+      const fileId = await uploadFile(token, connection.folderId, `${path.split("/").pop()}.enc`, bytes, drive);
+      return driveRef(hotelId, fileId);
+    },
+    async get(ref) {
+      const found = parseDriveRef(ref);
+      if (!found) return fallback.get(ref);
+      return downloadFile((await driveToken(found.hotelId)).token, found.fileId, drive);
+    },
+    async remove(ref) {
+      const found = parseDriveRef(ref);
+      if (!found) return fallback.remove(ref);
+      await deleteFile((await driveToken(found.hotelId)).token, found.fileId, drive);
+    },
+  };
+}
+
 /** For tests: keeps photos in memory. */
 export function memoryPhotoStore(): PhotoStore & { files: Map<string, Uint8Array> } {
   const files = new Map<string, Uint8Array>();
   return {
     files,
-    async put(path, bytes) { files.set(path, bytes); },
+    async put(path, bytes) { files.set(path, bytes); return path; },
     async get(path) {
       const found = files.get(path);
       if (!found) throw new Error("The photo could not be read.");
@@ -46,10 +108,15 @@ export function memoryPhotoStore(): PhotoStore & { files: Map<string, Uint8Array
   };
 }
 
-let current: PhotoStore | undefined;
-export const photoStore = (): PhotoStore =>
+/** For work that holds no transaction of its own (a report): each lookup of a hotel's setting runs in a short one of the person's. */
+export const photoStoreFor = (scope: DbScope): PhotoStore =>
+  photoStore({ hotelStorage: { findUnique: (args: never) => withDb(scope, (db) => db.hotelStorage.findUnique(args), { retry: true }) } } as unknown as StoreDb);
+
+let override: PhotoStore | undefined;
+/** The store for this request. It is made for each call, because it reads the hotel's setting through the caller's own transaction. */
+export const photoStore = (db: StoreDb): PhotoStore =>
   // PHOTO_STORE=memory is for tests against the local Supabase only: it is ignored for any other address.
-  (current ??= process.env.PHOTO_STORE === "memory" && /^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(process.env.NEXT_SUPABASE_URL ?? "")
-    ? memoryPhotoStore()
-    : supabasePhotoStore());
-export const setPhotoStore = (store: PhotoStore | undefined) => { current = store; };
+  override ?? (process.env.PHOTO_STORE === "memory" && /^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(process.env.NEXT_SUPABASE_URL ?? "")
+    ? (override = memoryPhotoStore())
+    : routedPhotoStore(db));
+export const setPhotoStore = (store: PhotoStore | undefined) => { override = store; };

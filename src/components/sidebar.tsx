@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
-  BarChart3, BedDouble, BookText, CalendarCheck, CalendarDays, ChevronDown, CreditCard, DoorOpen, History, Home, Hotel,
+  BarChart3, BedDouble, BookText, FileSpreadsheet, CalendarCheck, CalendarDays, ChevronDown, CreditCard, DoorOpen, History, Home, Hotel,
   Inbox, type LucideIcon, Menu, Plus, Settings, ShieldCheck, Smartphone, Users, X,
 } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/shadcn/collapsible";
@@ -15,7 +15,7 @@ import { cx } from "@/components/ui";
 const ICONS: Record<string, LucideIcon> = {
   home: Home, today: CalendarCheck, bookings: BookText, plus: Plus, calendar: CalendarDays, bed: BedDouble, chart: BarChart3,
   door: DoorOpen, settings: Settings, device: Smartphone, inbox: Inbox, history: History, card: CreditCard, users: Users,
-  shield: ShieldCheck, hotel: Hotel,
+  shield: ShieldCheck, hotel: Hotel, file: FileSpreadsheet,
 };
 const iconOf = (name: string): LucideIcon => ICONS[name] ?? Home;
 

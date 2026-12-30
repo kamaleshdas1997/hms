@@ -255,6 +255,7 @@ model Hotel {
   @@schema("hms")
   dataVersion          HotelDataVersion?
   bookingSignatures    BookingSignature[]
+  storage              HotelStorage?
 }
 
 model HotelMember {
@@ -861,5 +862,23 @@ model BookingSignature {
 
   @@index([hotelId, bookingId])
   @@map("booking_signatures")
+  @@schema("hms")
+}
+
+/// Where a hotel's ID photos and signatures are kept: the app's own private bucket (the default) or the owner's Google Drive.
+/// The super user chooses the store, the owner connects the Drive. The token is encrypted with PHOTO_ENCRYPTION_KEY.
+model HotelStorage {
+  hotelId         String    @id @map("hotel_id") @db.Uuid
+  provider        String    @default("supabase")
+  googleEmail     String?   @map("google_email")
+  folderId        String?   @map("folder_id")
+  refreshTokenEnc String?   @map("refresh_token_enc")
+  connectedAt     DateTime? @map("connected_at") @db.Timestamptz(6)
+  connectedBy     String?   @map("connected_by") @db.Uuid
+  updatedBy       String?   @map("updated_by") @db.Uuid
+  updatedAt       DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  hotel           Hotel     @relation(fields: [hotelId], references: [id])
+
+  @@map("hotel_storage")
   @@schema("hms")
 }

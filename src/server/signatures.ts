@@ -49,15 +49,15 @@ export async function storeSignature(
   }
   const clean = await cleanSignature(input.bytes);
   const path = `${hotel.id}/sig-${randomBytes(24).toString("hex")}`;
-  await photoStore().put(path, encrypt(clean));
+  const stored = await photoStore(db).put(path, encrypt(clean));
   try {
     const made = await db.bookingSignature.createMany({
       skipDuplicates: true,
-      data: { id: input.id, hotelId: hotel.id, bookingId: input.bookingId, storagePath: path, mime: "image/png", bytes: clean.length, consentAt: new Date(), signedAt: when, createdBy: actor.userId },
+      data: { id: input.id, hotelId: hotel.id, bookingId: input.bookingId, storagePath: stored, mime: "image/png", bytes: clean.length, consentAt: new Date(), signedAt: when, createdBy: actor.userId },
     });
     if (made.count !== 1) throw new ForbiddenError();
   } catch (error) {
-    await photoStore().remove(path).catch(() => {}); // no file is left behind without a record
+    await photoStore(db).remove(stored).catch(() => {}); // no file is left behind without a record
     throw error;
   }
   await recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "signature.add", entityType: "booking", entityId: input.bookingId, after: { fileId: input.id } });
@@ -73,11 +73,12 @@ export async function readSignatures(db: Db, bookingIds: string[]): Promise<Map<
   const newest = new Map<string, string>();
   for (const r of rows) if (!newest.has(r.bookingId)) newest.set(r.bookingId, r.storagePath);
   const out = new Map<string, Uint8Array>();
+  const store = photoStore(db); // made once: it reads the hotel's setting once, not once per file
   const entries = [...newest];
   // A few files at a time: each is one request to storage, not one to the database.
   for (let i = 0; i < entries.length; i += 8) {
     await Promise.all(entries.slice(i, i + 8).map(async ([bookingId, path]) => {
-      try { out.set(bookingId, decrypt(await photoStore().get(path))); } catch { /* a signature that cannot be read is left out of the report */ }
+      try { out.set(bookingId, decrypt(await store.get(path))); } catch { /* a signature that cannot be read is left out of the report */ }
     }));
   }
   return out;
