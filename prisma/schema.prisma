@@ -253,6 +253,7 @@ model Hotel {
 
   @@map("hotels")
   @@schema("hms")
+  dataVersion          HotelDataVersion?
 }
 
 model HotelMember {
@@ -813,5 +814,17 @@ model RetentionSetting {
   updatedAt          DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
 
   @@map("retention_settings")
+  @@schema("hms")
+}
+
+/// A number that goes up whenever something in the hotel changes that a device keeps a copy of. A device asks for it before
+/// it downloads its snapshot, and downloads only when it is not the one it has. Kept by triggers, never by the app.
+model HotelDataVersion {
+  hotelId   String   @id @map("hotel_id") @db.Uuid
+  version   BigInt   @default(0)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  hotel     Hotel    @relation(fields: [hotelId], references: [id])
+
+  @@map("hotel_data_versions")
   @@schema("hms")
 }

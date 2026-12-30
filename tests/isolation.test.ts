@@ -24,7 +24,7 @@ import { admin, createHotel, createSuperUser, newDevice, type TestHotel } from "
 // These tests write SQL with no hotel filter on purpose. The database alone must
 // keep hotels apart when application code forgets to.
 
-const TENANT_TABLES = ["hotel_members", "role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests", "id_photos", "payments", "room_status", "bills", "credit_notes", "expense_categories", "expenses", "subscription_changes", "invoices"];
+const TENANT_TABLES = ["hotel_members", "role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests", "id_photos", "payments", "room_status", "bills", "credit_notes", "expense_categories", "expenses", "subscription_changes", "invoices", "hotel_data_versions"];
 /** Only the owner can see these; a manager sees nothing of them. */
 const OWNER_ONLY = ["expense_categories", "expenses", "subscription_changes", "invoices"];
 
@@ -149,7 +149,7 @@ describe("isolation between hotels", () => {
     await expect(write(owner, a.id, "delete from hms.expense_categories")).rejects.toThrow(/permission denied/);
   });
 
-  it.each(["role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests", "id_photos", "payments", "room_status", "bills", "credit_notes", "expense_categories", "expenses", "subscription_changes", "invoices"])(
+  it.each(["role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests", "id_photos", "payments", "room_status", "bills", "credit_notes", "expense_categories", "expenses", "subscription_changes", "invoices", "hotel_data_versions"])(
     "shows nothing of %s when someone from hotel A claims to be in hotel B",
     async (table) => {
       const rows = await read(await a.owner(), b.id, `select ${columns(table)} from hms.${table}`);

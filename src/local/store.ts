@@ -103,6 +103,8 @@ export class Store {
         { key: "permissions", value: snapshot.permissions },
         { key: "settings", value: snapshot.settings },
         { key: "syncedAt", value: snapshot.takenAt },
+        // Asked for before the next download: if the hotel still has this number, nothing needs downloading.
+        { key: "dataVersion", value: snapshot.dataVersion ?? null },
       ]);
     });
   }

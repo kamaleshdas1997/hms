@@ -46,6 +46,8 @@ export interface Snapshot {
   settings: { key: string; value: unknown }[];
   /** How many days the device may work offline without a sync. */
   offlineDays?: number;
+  /** The hotel's data version when this snapshot was read. A device asks for the current one before it downloads again. */
+  dataVersion?: number;
 }
 
 export const DATA_TABLES = ["roomTypes", "rooms", "bookings", "guests", "payments", "roomStatus", "bills", "creditNotes", "prices"] as const;

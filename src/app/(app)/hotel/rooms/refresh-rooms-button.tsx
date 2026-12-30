@@ -24,7 +24,7 @@ export function RefreshRoomsButton() {
           if (result.error || !result.done) return void toast.error(result.error ?? "The rooms could not be refreshed.");
           const { rated, cleared, gstRegistered } = result.done;
           // The device keeps its own copy of the rooms and the hotel's details, which the front desk reads.
-          await refreshLocalData().catch(() => {});
+          await refreshLocalData({ force: true }).catch(() => {});
           if (!gstRegistered) {
             return void toast.info("The hotel is not GST registered, so no GST is charged. Add the GSTIN in Hotel details, then refresh again.");
           }

@@ -4,6 +4,8 @@ import { refreshLocalData } from "./prime";
 import { getUser, isExpired, localDb, lock, markOnline, setPending, wipeUser } from "./vault";
 
 const EVERY = 30_000;
+/** The device asks whether anything changed at most this often when it has sent nothing. */
+const ASK_EVERY = 5 * 60_000;
 const MAX_WAIT = 5 * 60_000;
 
 /**
@@ -49,7 +51,10 @@ export function startSync(userId: string): () => void {
       failures = 0;
       if (outcome.kind === "done") {
         await markOnline(userId);
-        await refreshLocalData();
+        // After changes were sent, to pick up other people's work. Otherwise only now and then, and when the person comes back
+        // to the screen after a while. refreshLocalData first asks whether anything changed, and downloads only if so.
+        const last = Date.parse(String((await localDb().meta.get("syncedAt"))?.value ?? ""));
+        if (outcome.sent > 0 || !Number.isFinite(last) || Date.now() - last >= ASK_EVERY) await refreshLocalData();
       }
       schedule(EVERY);
     } finally {
