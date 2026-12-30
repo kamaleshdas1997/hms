@@ -188,7 +188,7 @@ Open the site in Chrome or Edge and choose Install, or on an iPhone open it in S
 
 If people sometimes see "Something went wrong", look at the server's log first (in development, `.next/dev/logs/next-development.log`). A database timeout shows as `P2028`, `P2024` or `P2010` ("Operation has timed out"). The cause is almost always distance: every transaction costs several round trips, so a database in another continent makes each page take seconds. Keep the Supabase project in a region near the app and its users (for hotels in India, Mumbai or Singapore), and use the pooler address for `DATABASE_URL`. `/api/health` reports `dbMs`, the time of one small transaction, and the smoke check warns when it is slow.
 
-What the app does about it: working out who is asking takes one transaction, not five or six; reading is tried once more after a timeout; the wait for a connection is 15 seconds and a transaction may run 20; and a timeout reaches the person as "The server was slow to answer, so this may not have gone through" with a reference code, never as a refusal of what they were doing (sync keeps such a change and sends it again).
+What the app does about it: working out who is asking takes one transaction, not five or six; a page that reads several things (rooms, room types, the profile, statuses) reads them in one transaction with `readTogether` (`src/server/db.ts`); reading is tried once more after a timeout; the wait for a connection is 15 seconds and a transaction may run 20; and a timeout reaches the person as "The server was slow to answer, so this may not have gone through" with a reference code, never as a refusal of what they were doing (sync keeps such a change and sends it again).
 
 ## Hosted Supabase settings
 

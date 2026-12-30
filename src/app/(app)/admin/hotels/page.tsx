@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { NoAccess } from "@/components/shell";
 import { Empty } from "@/components/state";
+import { scopeOf } from "@/server/auth";
+import { readTogether } from "@/server/db";
 import { getRetentionDays } from "@/server/retention";
 import { RetentionSetting } from "./retention-setting";
 import { HotelActions } from "./hotel-actions";
@@ -15,7 +17,7 @@ export const metadata: Metadata = { title: "Hotels" };
 export default async function HotelsPage() {
   const actor = await requireActor();
   if (!actor.isSuperUser) return <NoAccess />;
-  const [hotels, retentionDays] = await Promise.all([listHotels(actor), getRetentionDays(actor)]);
+  const [hotels, retentionDays] = await readTogether(scopeOf(actor), () => Promise.all([listHotels(actor), getRetentionDays(actor)]));
   return (
     <>
       <PageHeader

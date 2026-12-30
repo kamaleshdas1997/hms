@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { BedDouble, IndianRupee, Layers, TriangleAlert } from "lucide-react";
 import { NoAccess } from "@/components/shell";
 import { Empty } from "@/components/state";
+import { scopeOf } from "@/server/auth";
+import { readTogether } from "@/server/db";
 import { getProfile } from "@/server/hotel-profile";
 import { requireActor } from "@/server/request";
 import { listRoomStatuses } from "@/server/room-status";
@@ -19,8 +21,8 @@ export default async function RoomsPage() {
   const actor = await requireActor();
   if (!actor.hotel) return <NoAccess />;
   const canEdit = actor.permissions.has("room.edit");
-  // Four reads, however many rooms there are.
-  const [rooms, types, profile, statuses] = await Promise.all([listRooms(actor), listRoomTypes(actor), getProfile(actor), listRoomStatuses(actor)]);
+  // Four reads in one transaction, however many rooms there are.
+  const [rooms, types, profile, statuses] = await readTogether(scopeOf(actor), () => Promise.all([listRooms(actor), listRoomTypes(actor), getProfile(actor), listRoomStatuses(actor)]));
   const statusOf = new Map(statuses.map((s) => [s.id, s]));
   const typeName = new Map(types.map((t) => [t.id, t.name]));
   const cards: RoomCard[] = rooms

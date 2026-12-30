@@ -1,6 +1,6 @@
 import { recordAudit } from "./audit";
 import { assertReady, scopeOf, type Actor } from "./auth";
-import { withDb } from "./db";
+import { readTogether, withDb } from "./db";
 import { AppError, ForbiddenError } from "./errors";
 import { toBooking } from "./bookings";
 import { listRoomTypes, listRooms } from "./rooms";
@@ -37,16 +37,19 @@ export async function getReport(actor: Actor, range: Range, now = new Date()): P
   const hotel = actor.hotel;
   if (!hotel) throw new AppError("Choose a hotel first.");
   if (!actor.permissions.has("report.view")) throw new ForbiddenError();
-  const report = await baseReport(actor, range);
   const from = dateOf(range.from);
   const to = dateOf(range.to);
   const cutoff = new Date(now.getTime() - STALE_DEVICE_HOURS * 3_600_000);
-  const devices = await withDb(scopeOf(actor), (db) =>
-    db.device.findMany({ where: { removedAt: null, lastSeenAt: { lt: cutoff } }, select: { name: true, lastSeenAt: true, user: { select: { name: true } } }, orderBy: { lastSeenAt: "asc" } }),
-  );
-  const spent = await withDb(scopeOf(actor), (db) =>
-    db.expense.findMany({ where: { hiddenAt: null, spentOn: { gte: from, lte: to } }, select: { categoryId: true, amountPaise: true, category: { select: { name: true } } } }),
-  );
+  // Everything the report reads, in one transaction. The audit entry below is written after it, so a second try never writes twice.
+  const { report, devices, spent } = await readTogether(scopeOf(actor), async () => ({
+    report: await baseReport(actor, range),
+    devices: await withDb(scopeOf(actor), (db) =>
+      db.device.findMany({ where: { removedAt: null, lastSeenAt: { lt: cutoff } }, select: { name: true, lastSeenAt: true, user: { select: { name: true } } }, orderBy: { lastSeenAt: "asc" } }),
+    ),
+    spent: await withDb(scopeOf(actor), (db) =>
+      db.expense.findMany({ where: { hiddenAt: null, spentOn: { gte: from, lte: to } }, select: { categoryId: true, amountPaise: true, category: { select: { name: true } } } }),
+    ),
+  }), { timeoutMs: 30_000 });
   const expenses = summariseExpenses(spent.map((e) => ({ categoryId: e.categoryId, categoryName: e.category.name, amountPaise: e.amountPaise, hidden: false })));
   await withDb(scopeOf(actor), (db) =>
     recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "report.view", entityType: "hotel", entityId: hotel.id, after: { from: range.from, to: range.to } }),
@@ -65,7 +68,7 @@ export async function getLimitedReport(actor: Actor, range: Range, now = new Dat
   assertReady(actor);
   const hotel = actor.hotel;
   if (!hotel) throw new AppError("Choose a hotel first.");
-  const report = await baseReport(actor, range);
+  const report = await readTogether(scopeOf(actor), () => baseReport(actor, range), { timeoutMs: 30_000 });
   await withDb(scopeOf(actor), (db) =>
     recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "report.view_basic", entityType: "hotel", entityId: hotel.id, after: { from: range.from, to: range.to } }),
   );

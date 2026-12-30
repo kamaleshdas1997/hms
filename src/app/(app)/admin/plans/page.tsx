@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/ui";
+import { scopeOf } from "@/server/auth";
+import { readTogether } from "@/server/db";
 import { NoAccess } from "@/components/shell";
 import { listHotels } from "@/server/hotels";
 import { listInvoices, listPlanOverview, listPlans } from "@/server/plans";
@@ -11,8 +13,10 @@ export const metadata: Metadata = { title: "Plans and invoices" };
 export default async function PlansPage() {
   const actor = await requireActor();
   if (!actor.isSuperUser) return <NoAccess />;
-  const [plans, hotels, invoices] = await Promise.all([listPlans(actor), listHotels(actor), listInvoices(actor)]);
-  const overview = await listPlanOverview(actor, hotels.map((h) => h.id));
+  const { plans, hotels, invoices, overview } = await readTogether(scopeOf(actor), async () => {
+    const [plans, hotels, invoices] = await Promise.all([listPlans(actor), listHotels(actor), listInvoices(actor)]);
+    return { plans, hotels, invoices, overview: await listPlanOverview(actor, hotels.map((h) => h.id)) };
+  });
   const rows = hotels.map((h) => ({ id: h.id, name: h.name, ...overview.get(h.id)! }));
   return (
     <>

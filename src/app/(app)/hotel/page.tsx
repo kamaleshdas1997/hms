@@ -4,7 +4,8 @@ import { ArrowRight, BedDouble, BookText, CalendarDays, DoorOpen, LogIn, LogOut,
 import { Chip, PageHeader, StatCard, StatGrid } from "@/components/ui";
 import { HomeHeader } from "./home-header";
 import { listBookings } from "@/server/bookings";
-import { getProfile } from "@/server/hotel-profile";
+import { scopeOf } from "@/server/auth";
+import { readTogether } from "@/server/db";
 import { requireActor } from "@/server/request";
 import { listRooms } from "@/server/rooms";
 import { todayView, type BookingRecord } from "@/shared/bookings";
@@ -24,10 +25,9 @@ export default async function HotelHomePage() {
   if (!actor.hotel) {
     return <PageHeader title="No hotel to show" description="Your login is not linked to a hotel. Ask the hotel owner to add you again." />;
   }
-  // One read for the bookings of today, one for the rooms and one for the profile, however many bookings there are.
-  const profile = await getProfile(actor);
-  const today = dayOf(new Date(), profile.timeZone);
-  const [rooms, bookings] = await Promise.all([listRooms(actor), listBookings(actor, { from: today, to: today })]);
+  // The rooms and the bookings of today in one transaction, however many there are. The hotel's time zone is already known.
+  const today = dayOf(new Date(), actor.hotel.timeZone);
+  const [rooms, bookings] = await readTogether(scopeOf(actor), () => Promise.all([listRooms(actor), listBookings(actor, { from: today, to: today })]));
   const view = todayView(bookings, today);
   const number = new Map(rooms.map((r) => [r.id, r.number]));
   const roomsOf = (b: BookingRecord) => [...new Set(b.nights.map((n) => number.get(n.roomId) ?? "?"))].join(", ");

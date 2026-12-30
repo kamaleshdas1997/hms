@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { NoAccess } from "@/components/shell";
+import { scopeOf } from "@/server/auth";
+import { readTogether } from "@/server/db";
 import { getProfile } from "@/server/hotel-profile";
 import { requireActor } from "@/server/request";
 import { listRoomTypes, listRooms } from "@/server/rooms";
@@ -15,7 +17,7 @@ export default async function RoomPage({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const actor = await requireActor();
   if (!actor.hotel || !actor.permissions.has("room.edit")) return <NoAccess />;
-  const [rooms, types, profile] = await Promise.all([listRooms(actor), listRoomTypes(actor), getProfile(actor)]);
+  const [rooms, types, profile] = await readTogether(scopeOf(actor), () => Promise.all([listRooms(actor), listRoomTypes(actor), getProfile(actor)]));
   const room = rooms.find((r) => r.id === id);
   if (!room) notFound();
   const e = roomEconomics(room, profile);

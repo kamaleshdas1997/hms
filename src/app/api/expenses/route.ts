@@ -1,4 +1,6 @@
 import { ForbiddenError, AppError, ServerBusyError } from "@/server/errors";
+import { scopeOf } from "@/server/auth";
+import { readTogether } from "@/server/db";
 import { changeExpenses, listCategories, listExpenses } from "@/server/expenses";
 import { getActor } from "@/server/request";
 
@@ -18,8 +20,7 @@ export async function GET(request: Request) {
   if (!actor || actor.mustChangePassword) return Response.json({ error: "Log in first." }, { status: 401 });
   const q = new URL(request.url).searchParams;
   try {
-    const categories = await listCategories(actor);
-    const expenses = await listExpenses(actor, { from: q.get("from") ?? "", to: q.get("to") ?? "" });
+    const [categories, expenses] = await readTogether(scopeOf(actor), async () => [await listCategories(actor), await listExpenses(actor, { from: q.get("from") ?? "", to: q.get("to") ?? "" })] as const);
     return Response.json({ categories, expenses }, { headers });
   } catch (error) { return fail(error); }
 }

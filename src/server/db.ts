@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { ServerBusyError, isTransientDbError, withoutValues } from "./errors";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type Prisma } from "@/generated/prisma/client";
@@ -70,6 +71,20 @@ function getPrisma(): Promise<PrismaClient> {
   return globals.hmsPrisma;
 }
 
+const together = new AsyncLocalStorage<{ db: Db; scope: DbScope }>();
+const sameScope = (a: DbScope, b: DbScope) =>
+  (a.userId ?? "") === (b.userId ?? "") && (a.hotelId ?? "") === (b.hotelId ?? "") && Boolean(a.support) === Boolean(b.support);
+
+/**
+ * Runs several reads in ONE transaction. Every function that reads with `withDb` for the same person and hotel inside `work`
+ * joins it, so a page that needs rooms, room types, the profile and more costs one connection and one begin and commit
+ * instead of one each. For reading only: it is tried again from the start after a timeout, and a refused query would end all
+ * of it. Do not write inside it.
+ */
+export function readTogether<T>(scope: DbScope, work: () => Promise<T>, options?: { timeoutMs?: number }): Promise<T> {
+  return withDb(scope, (db) => together.run({ db, scope }, work), { retry: true, timeoutMs: options?.timeoutMs });
+}
+
 /** Prisma waits this long for a connection and lets a transaction run this long. Its own limits (2 and 5 seconds) are too short for a database that is far away. */
 const MAX_WAIT_MS = 15_000;
 const TRANSACTION_MS = 20_000;
@@ -86,6 +101,9 @@ function translate(error: unknown): unknown {
  * that gives the same result when it runs twice, such as reading. A write that timed out may have gone through.
  */
 export async function withDb<T>(scope: DbScope, work: (db: Db) => Promise<T>, options?: { timeoutMs?: number; retry?: boolean }): Promise<T> {
+  // Inside readTogether, work for the same person and hotel joins the transaction that is already open.
+  const open = together.getStore();
+  if (open && sameScope(open.scope, scope)) return work(open.db);
   const attempt = async () => {
     const prisma = await getPrisma();
     return prisma.$transaction(async (db) => {

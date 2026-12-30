@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { beforeAll, describe, expect, it } from "vitest";
-import type { Actor } from "@/server/auth";
+import { scopeOf, type Actor } from "@/server/auth";
 import { clearCache, cached } from "@/server/cache";
-import { countQueries, withDb } from "@/server/db";
+import { countQueries, readTogether, withDb } from "@/server/db";
 import { listHotels } from "@/server/hotels";
 import { listPlanOverview, listPlans } from "@/server/plans";
 import { copyDeductions, createRoomType, createRooms, addDeduction, listRooms } from "@/server/rooms";
@@ -83,5 +83,29 @@ describe("the cache", () => {
     // The loaders run with no person and no hotel, so they can only return what is true for everyone.
     const seen = await withDb({}, (db) => db.$queryRaw<{ n: number }[]>`select count(*)::int as n from hms.rooms`);
     expect(seen[0]!.n).toBe(0);
+  });
+});
+
+describe("reads that share a transaction", () => {
+  const txid = (scope: Parameters<typeof withDb>[0]) => withDb(scope, async (db) => (await db.$queryRaw<{ id: string }[]>`select txid_current()::text as id`)[0]!.id);
+
+  it("run in one transaction, however many functions ask", async () => {
+    const scope = scopeOf(owner);
+    const apart = [await txid(scope), await txid(scope)];
+    expect(apart[0]).not.toBe(apart[1]);
+    const [a, b, c] = await readTogether(scope, () => Promise.all([txid(scope), txid(scope), txid(scope)]));
+    expect(new Set([a, b, c]).size).toBe(1);
+  });
+
+  it("are not joined by work for another person or hotel", async () => {
+    const [inside, other] = await readTogether(scopeOf(owner), () => Promise.all([txid(scopeOf(owner)), txid({})]));
+    expect(inside).not.toBe(other);
+  });
+
+  it("make a page's rooms, types and statuses cost the same however many rooms there are", async () => {
+    const few = await countQueries(() => readTogether(scopeOf(owner), () => Promise.all([listRooms(owner), listRooms(owner)])));
+    await createRooms(owner, Array.from({ length: 20 }, room));
+    const many = await countQueries(() => readTogether(scopeOf(owner), () => Promise.all([listRooms(owner), listRooms(owner)])));
+    expect(many.queries).toBe(few.queries);
   });
 });

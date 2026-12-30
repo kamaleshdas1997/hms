@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { NoAccess } from "@/components/shell";
+import { scopeOf } from "@/server/auth";
+import { readTogether } from "@/server/db";
 import { getUsage } from "@/server/limits";
 import { getSubscription } from "@/server/plans";
 import { requireActor } from "@/server/request";
@@ -28,7 +30,8 @@ function Meter({ label, used, limit }: { label: string; used: number; limit: num
 export default async function PlanPage() {
   const actor = await requireActor();
   if (!actor.hotel || !actor.permissions.has("report.view")) return <NoAccess />;
-  const [usage, sub] = await Promise.all([getUsage(actor), getSubscription(actor, actor.hotel.id)]);
+  const hotelId = actor.hotel.id;
+  const [usage, sub] = await readTogether(scopeOf(actor), () => Promise.all([getUsage(actor), getSubscription(actor, hotelId)]));
   return (
     <>
       <PageHeader
