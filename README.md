@@ -277,7 +277,7 @@ The server enforces each hotel's plan (its own terms for an Enterprise hotel), i
 
 - **Rooms** and **managers** above the limit are refused with a message that says how many fit, including when adding many rooms at once. Hidden rooms and removed managers do not count; the owner is not counted as staff.
 - **Report history** follows the plan (3 months, 1 year or all): a report, GST summary or expense list that starts earlier is refused.
-- **CSV export** needs the plan's `csv_export` feature (Growth and up by default).
+- **Export to Excel** needs the plan's `csv_export` feature (the code name is unchanged; Growth and up by default).
 - Moving to a smaller plan deletes nothing; it only stops adding more. The owner sees use against the limits at **Plan and use** (`/hotel/plan`).
 - Offline changes (bookings, guests, payments, room status, bills) never add rooms or managers, so no limit can refuse a synced change and nothing is lost. If a future offline change can add rooms or staff, it must call the same checks and park refused changes for review, like other held changes.
 

@@ -65,10 +65,12 @@ The owner records running costs (`/api/expenses`, the **Expenses** tab of the re
 - Categories start with a usual set, and can be added, renamed and hidden. A hidden category is not offered for new expenses; old expenses keep it. Two names that differ only by capitals count as the same.
 - **Profit** is net income less the expenses dated in the period (hidden ones left out). GST is not in net income, so it is not in profit. A period can show a loss.
 
-## CSV export
+## Excel export
 
-`GET /api/reports/export?type=report|gst|expenses&from=…&to=…` (the **Download … as CSV** link on each tab). It calls the same functions as the screen, so the totals are the same; a test compares them. Owner only, and every export is written to the audit log (`report.export`: type, period, size).
+`GET /api/reports/export?type=report|gst|expenses&from=…&to=…` (the **Download … as an Excel file** link on each tab) gives an `.xlsx` file. It is made from the same rows as the screen's figures (`reportRows`, `gstRows`, `expensesRows` in `src/shared/csv.ts`), so the totals are the same; a test compares them. Owner only, the plan must include export, and every export is written to the audit log.
 
-- **For Excel:** UTF-8 with a byte-order mark, rows ended by CRLF, so ₹ and Indian-language names open correctly. Amounts are plain numbers in rupees with two decimals (`2500.50`, `-1200.00`) so they can be added up; headings say `(₹)`.
-- **Formula-safe:** text that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading apostrophe, so a guest called `=HYPERLINK(…)` is shown as text and never run. The apostrophe may be visible in the cell. Amounts are never changed this way.
-- Checked by opening a sample in LibreOffice (names, ₹ and numbers read correctly, no formulas). **Not yet checked in Microsoft Excel itself.**
+- **Real numbers.** Rupee amounts and counts are numbers in their cells, so they can be added up; rupees show two decimals. Headings are bold, columns are wide enough, and ₹ and Indian-language names are kept as they are.
+- **Formula-safe.** Text is always written as text, never as a formula, so a guest called `=HYPERLINK(…)` stays a name. No apostrophe is needed.
+- **Still available as rows.** The same rows can be written as a CSV (`reportCsv`, `gstCsv`, `expensesCsv`), which the Form C export still uses.
+- The files are written with ExcelJS, which is used only to write files (see `scripts/check-audit.mjs`).
+

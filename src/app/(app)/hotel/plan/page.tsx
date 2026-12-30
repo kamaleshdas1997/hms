@@ -47,7 +47,7 @@ export default async function PlanPage() {
           <tr><th scope="row">Rooms</th><td>{of(usage.rooms.used, usage.rooms.limit)}</td></tr>
           <tr><th scope="row">Managers</th><td>{of(usage.staff.used, usage.staff.limit)}</td></tr>
           <tr><th scope="row">Report history</th><td>{usage.reportMonths === null ? "All of it" : `The last ${usage.reportMonths} months${usage.reportsFrom ? `, from ${usage.reportsFrom}` : ""}`}</td></tr>
-          <tr><th scope="row">Export to CSV</th><td>{usage.csvExport ? "Included" : "Not in this plan"}</td></tr>
+          <tr><th scope="row">Export to Excel</th><td>{usage.csvExport ? "Included" : "Not in this plan"}</td></tr>
         </tbody>
       </table>
       <p>Moving to a smaller plan never deletes anything. It only stops you adding more than the new plan allows.</p>

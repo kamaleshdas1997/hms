@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/auth";
-import { exportCsv } from "@/server/export";
+import { exportReport } from "@/server/export";
 import { getGstSummary } from "@/server/gst-summary";
 import { getUsage } from "@/server/limits";
 import { setHotelPlan, updatePlan, listPlans } from "@/server/plans";
@@ -114,19 +114,19 @@ describe("report history and export", () => {
     await move("pro"); // all
     await getReport(owner, { from: "2020-01-01", to: "2020-12-31" });
   });
-  it("allows CSV export from Growth up", async () => {
+  it("allows export to Excel from Growth up", async () => {
     await move("starter");
-    await expect(exportCsv(owner, "report", { from: today, to: today })).rejects.toThrow(/not part of the Starter plan/);
+    await expect(exportReport(owner, "report", { from: today, to: today })).rejects.toThrow(/not part of the Starter plan/);
     await move("growth");
-    expect((await exportCsv(owner, "report", { from: today, to: today })).csv).toContain("Revenue");
+    expect((await exportReport(owner, "report", { from: today, to: today })).filename).toContain("income-");
     expect((await getUsage(owner)).csvExport).toBe(true);
   });
   it("follows an edit of the plan at once", async () => {
     await move("starter");
     const starter = (await listPlans(superUser)).find((p) => p.code === "starter")!;
     await updatePlan(superUser, { ...starter, features: ["csv_export"] });
-    try { expect((await exportCsv(owner, "expenses", { from: today, to: today })).filename).toContain("expenses"); }
+    try { expect((await exportReport(owner, "expenses", { from: today, to: today })).filename).toContain("expenses"); }
     finally { await updatePlan(superUser, starter); }
-    await expect(exportCsv(owner, "expenses", { from: today, to: today })).rejects.toThrow("not part of");
+    await expect(exportReport(owner, "expenses", { from: today, to: today })).rejects.toThrow("not part of");
   });
 });

@@ -125,11 +125,11 @@ export function DeskReports({ go }: { go: (hash: string) => void }) {
       {range.from && !rangeProblem(range) && (csvOn ? (
         <p className="m-0 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
           <a className={buttonClass("secondary")} href={`/api/reports/export?type=${tab === "figures" ? "report" : tab}&from=${range.from}&to=${range.to}`} download>
-            Download {tab === "figures" ? "income report" : tab === "gst" ? "GST summary" : "expenses"} as CSV
+            Download {tab === "figures" ? "income report" : tab === "gst" ? "GST summary" : "expenses"} as an Excel file
           </a>{" "}
-          <span>Opens in Excel. Needs internet.</span>
+          <span>Needs internet.</span>
         </p>
-      ) : <p className="m-0 text-sm text-muted-foreground">Export to CSV is not part of your plan.</p>)}
+      ) : <p className="m-0 text-sm text-muted-foreground">Export to Excel is not part of your plan.</p>)}
       </div>
       </Card>
       {tab === "expenses" ? <ExpensesView range={range} today={today} /> : tab === "gst" ? <GstView range={range} timeZone={tz} /> : (

@@ -188,12 +188,9 @@ test("a GST bill starts with GST on, and unticking GST bill leaves who and when"
   // The same period as a CSV file for Excel: a byte-order mark first, the notice, and ₹ in the headings.
   const gstFile = await page.request.get((await reports.getByRole("link", { name: /Download GST summary as CSV/ }).getAttribute("href"))!);
   expect(gstFile.status()).toBe(200);
-  expect(gstFile.headers()["content-type"]).toContain("text/csv");
-  expect(gstFile.headers()["content-disposition"]).toContain("attachment");
-  const gstText = (await gstFile.body()).toString("utf8");
-  expect(gstText.startsWith("\uFEFF")).toBe(true);
-  expect(gstText).toContain("not a GST return");
-  expect(gstText).toContain("Taxable value (₹)");
+  expect(gstFile.headers()["content-type"]).toContain("spreadsheetml.sheet");
+  expect(gstFile.headers()["content-disposition"]).toMatch(/attachment; filename="gst-.*\.xlsx"/);
+  expect((await gstFile.body()).subarray(0, 2).toString()).toBe("PK");
 
   // Expenses: add, correct, hide, and a new category; the report then shows profit.
   await reports.getByRole("button", { name: "Expenses", exact: true }).click();
@@ -237,7 +234,7 @@ test("a GST bill starts with GST on, and unticking GST bill leaves who and when"
   await page.goto("/hotel/plan");
   const use = page.getByRole("table", { name: "Use against the plan" });
   await expect(use.getByRole("row", { name: /^Rooms/ })).toContainText(/\d+ of 100/);
-  await expect(use.getByRole("row", { name: /^Export to CSV/ })).toContainText("Included");
+  await expect(use.getByRole("row", { name: /^Export to Excel/ })).toContainText("Included");
 
   // The owner's history of changes: plain sentences, with filters, for this hotel only.
   await page.goto("/hotel/history");

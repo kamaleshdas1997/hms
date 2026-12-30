@@ -34,7 +34,7 @@ export async function assertStaffFits(db: Db, hotelId: string, adding = 1): Prom
   if (used + adding > terms.staffLimit) throw new AppError(overLimitMessage("staff", used, terms.staffLimit, adding, terms.planName));
 }
 
-/** What the plan allows of reports for this hotel: the earliest start day and whether CSV export is on. */
+/** What the plan allows of reports for this hotel: the earliest start day and whether export to Excel is on. */
 export async function reportAllowance(actor: Actor): Promise<{ from: string | null; months: number | null; planName: string; csvExport: boolean }> {
   assertReady(actor);
   const hotel = actor.hotel;
@@ -51,7 +51,7 @@ export async function assertHistoryAllowed(actor: Actor, range: Range): Promise<
 
 export async function assertCsvAllowed(actor: Actor): Promise<void> {
   const a = await reportAllowance(actor);
-  if (!a.csvExport) throw new AppError(`Exporting to CSV is not part of the ${a.planName} plan. Move to the Growth plan or a bigger one to export.`);
+  if (!a.csvExport) throw new AppError(`Exporting to Excel is not part of the ${a.planName} plan. Move to the Growth plan or a bigger one to export.`);
 }
 
 /** The owner's view of what is used against what the plan allows. */

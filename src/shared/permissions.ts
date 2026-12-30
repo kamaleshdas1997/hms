@@ -6,7 +6,7 @@ export const PERMISSIONS = [
   { code: "booking.edit", area: "Bookings", can: "create and edit bookings" },
   { code: "booking.cancel", area: "Bookings", can: "cancel a booking or mark a no-show" },
   { code: "guest.edit", area: "Guests", can: "add guests and upload ID photos" },
-  { code: "guest.view_id", area: "Guests", can: "view saved ID photos" },
+  { code: "guest.view_id", area: "Guests", can: "view saved ID photos and ID numbers, and make the police report" },
   { code: "payment.record", area: "Payments", can: "record payments and balances" },
   {
     code: "payment.refund",
