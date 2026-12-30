@@ -112,3 +112,17 @@ The plan is in [ui-redesign.md](ui-redesign.md). Task names U1 to U28 are the pl
 - [x] [#98](https://github.com/kamaleshdas1997/hms/issues/98) Accessibility and phone pass (needs #96)
 - [x] [#99](https://github.com/kamaleshdas1997/hms/issues/99) Add charts to reports (needs #89)
 - [ ] [#100](https://github.com/kamaleshdas1997/hms/issues/100) Add dark mode (needs #96)
+
+## Phase 7: Guest ID, signature and the police report
+
+The plan is in [guest-id-and-police-report.md](guest-id-and-police-report.md). Task names A1 to E1 are the plan's; the numbers are the GitHub issues.
+
+- [ ] [#101](https://github.com/kamaleshdas1997/hms/issues/101) Refresh the device's data only when it is useful
+- [ ] [#102](https://github.com/kamaleshdas1997/hms/issues/102) Skip the extra front desk page request while offline mode is off (needs #101)
+- [ ] [#103](https://github.com/kamaleshdas1997/hms/issues/103) Ask 'has anything changed?' before building the snapshot (needs #101)
+- [ ] [#104](https://github.com/kamaleshdas1997/hms/issues/104) Pick several ID photos in the booking form, with a preview
+- [ ] [#105](https://github.com/kamaleshdas1997/hms/issues/105) ID type and number, required for the main guest (needs #104)
+- [ ] [#106](https://github.com/kamaleshdas1997/hms/issues/106) Optional signature on the booking (needs #105)
+- [ ] [#107](https://github.com/kamaleshdas1997/hms/issues/107) Monthly police report as an Excel file (needs #105, #106)
+- [ ] [#108](https://github.com/kamaleshdas1997/hms/issues/108) Match the police report to the police station's sample (needs #107)
+- [ ] [#109](https://github.com/kamaleshdas1997/hms/issues/109) Decide the ID retention period and keep photos until they are reported (needs #107)

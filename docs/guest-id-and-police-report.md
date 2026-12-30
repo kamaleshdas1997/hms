@@ -1,6 +1,6 @@
 # Guest ID, signature and the monthly police report
 
-Plan only. Nothing here is built yet. It also holds the fix for how often the front desk downloads its data (phase A).
+Task names are GitHub issues: A1 is #101, A2 is #102, A3 is #103, B1 is #104, B2 is #105, C1 is #106, D1 is #107, D2 is #108, E1 is #109 (G1 is B1, G2 is B2, G3 is C1, G4 is D1, G5 is D2, G6 is E1). They are listed as Phase 7 in `docs/task-flow.md`. It also holds the fix for how often the front desk downloads its data (phase A).
 
 ## What we are building
 
