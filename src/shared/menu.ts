@@ -28,6 +28,7 @@ export function menuItems({ isSuperUser, role, permissions }: MenuFor): MenuItem
     ? [
         { href: "/admin/hotels", label: "Hotels", group: "Platform", icon: "hotel", quick: true },
         { href: "/admin/hotels/new", label: "Add a hotel", group: "Platform", icon: "plus" },
+        { href: "/admin/app", label: "App details", group: "Platform", icon: "hotel" },
         { href: "/admin/permissions", label: "Default permissions", group: "Platform", icon: "shield" },
         { href: "/admin/plans", label: "Plans and invoices", group: "Platform", icon: "card", quick: true },
       ]

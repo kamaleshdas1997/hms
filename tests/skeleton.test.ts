@@ -43,7 +43,7 @@ describe("skeleton placeholders", () => {
 
   it("is used by the main sections, so no page falls back to a line of text", () => {
     const folders = [
-      "", "admin", "admin/hotels/new", "admin/plans", "admin/permissions", "hotel", "hotel/rooms", "hotel/rooms/[id]", "hotel/managers",
+      "", "admin", "admin/hotels/new", "admin/plans", "admin/app", "admin/permissions", "hotel", "hotel/rooms", "hotel/rooms/[id]", "hotel/managers",
       "hotel/plan", "hotel/history", "hotel/settings", "hotel/permissions", "account", "desk", "login", "forgot-password", "reset-password",
       "change-password",
     ];

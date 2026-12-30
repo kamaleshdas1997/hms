@@ -827,6 +827,22 @@ model RetentionSetting {
   @@schema("hms")
 }
 
+/// The app's own details, kept by the super user: the name at the top of the menu, mail, GST number, address, phone and an optional logo. One row.
+model AppSetting {
+  id        Boolean  @id @default(true)
+  name      String   @default("Hotel management")
+  email     String?
+  gstin     String?
+  address   String?
+  phone     String?
+  logo      String?
+  updatedBy String?  @map("updated_by") @db.Uuid
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("app_settings")
+  @@schema("hms")
+}
+
 /// A number that goes up whenever something in the hotel changes that a device keeps a copy of. A device asks for it before
 /// it downloads its snapshot, and downloads only when it is not the one it has. Kept by triggers, never by the app.
 model HotelDataVersion {

@@ -29,7 +29,8 @@ alter table hms.hotel_storage add constraint hotel_storage_connection check (
 alter table hms.hotel_storage enable row level security;
 -- Everyone who works in the hotel may read it: saving and opening a photo needs to know where the hotel's files are. The token is
 -- encrypted with a key that is not in the database, and the app never sends it to a browser.
-create policy hotel_storage_read on hms.hotel_storage for select using (hms.app_can_access(hotel_id));
+-- The super user reads every hotel's row for the list of hotels.
+create policy hotel_storage_read on hms.hotel_storage for select using (hms.app_is_super() or hms.app_can_access(hotel_id));
 -- Only the owner (or the super user) writes. Who may change which column is the app's rule (src/server/hotel-storage.ts): the super
 -- user chooses the store, the owner connects it.
 create policy hotel_storage_add on hms.hotel_storage for insert

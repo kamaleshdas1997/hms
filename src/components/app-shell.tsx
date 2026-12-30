@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { getAppSettings } from "@/server/app-settings";
 import { requireActor } from "@/server/request";
 import { Shell } from "./shell";
 
@@ -7,5 +8,6 @@ import { Shell } from "./shell";
  * menu is not drawn again and only the page beside it shows its loading shapes.
  */
 export async function AppShell({ children }: { children: ReactNode }) {
-  return <Shell actor={await requireActor()}>{children}</Shell>;
+  const actor = await requireActor();
+  return <Shell actor={actor} app={await getAppSettings(actor)}>{children}</Shell>;
 }

@@ -13,6 +13,8 @@ import {
 import { newId } from "@/local/ids";
 import { queueIdPhoto, queueSignature } from "@/local/id-photo";
 import { SignaturePad } from "./signature-pad";
+import { Pager } from "@/components/pager";
+import { DEFAULT_PAGE_SIZE, paginate } from "@/shared/paging";
 import { idNumberProblem, mainGuestIdProblem, type IdTypeOrNone } from "@/shared/guest-id";
 import { GuestIdSection } from "./guest-id";
 import { repairBlocks, type RoomStatusRecord } from "@/shared/room-status";
@@ -96,6 +98,8 @@ const STATUS_TONE: Record<string, ChipTone> = { booked: "neutral", checked_in: "
 function BookingList({ data, canEdit, go }: { data: Data; canEdit: boolean; go: (hash: string) => void }) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState<number>(DEFAULT_PAGE_SIZE);
   const numbers = useMemo(() => new Map(data.rooms.map((r) => [r.id, r.number])), [data.rooms]);
   // A booking whose main guest has no ID type, number or photo yet. Older bookings are marked, never blocked.
   const idMissing = (b: BookingRecord) => {
@@ -108,6 +112,7 @@ function BookingList({ data, canEdit, go }: { data: Data; canEdit: boolean; go: 
   const found = searchBookings(
     [...data.bookings].sort((a, b) => b.checkIn.localeCompare(a.checkIn)), numbers, query,
   ).filter((b) => status === "all" || b.status === status);
+  const paged = paginate(found, page, size);
   return (
     <section aria-label="Bookings">
       <PageHeader
@@ -118,13 +123,13 @@ function BookingList({ data, canEdit, go }: { data: Data; canEdit: boolean; go: 
         <Labeled as="div" className="mb-0 min-w-56 flex-1">
           <label>
             <span>Find by guest name, phone or room number</span>
-            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <input type="search" value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} />
           </label>
         </Labeled>
         <Labeled as="div" className="mb-0 w-44">
           <label>
             <span>Status</span>
-            <select value={status} onChange={(e) => setStatus(e.target.value)}>
+            <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
               <option value="all">All</option>
               {Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
@@ -140,7 +145,7 @@ function BookingList({ data, canEdit, go }: { data: Data; canEdit: boolean; go: 
               <tr><th>Guest</th><th className="max-md:hidden">Room</th><th className="max-md:hidden">Stay</th><th>Status</th><th className="max-md:hidden">Total</th><th>Payment</th><th /></tr>
             </thead>
             <tbody>
-              {found.map((b) => {
+              {paged.rows.map((b) => {
                 const roomNumbers = [...new Set(b.nights.map((n) => numbers.get(n.roomId) ?? "?"))].join(", ");
                 const total = totalsOf(b).totalPaise;
                 const paid = balance(total, data.payments.filter((p) => p.bookingId === b.id)).status;
@@ -165,6 +170,7 @@ function BookingList({ data, canEdit, go }: { data: Data; canEdit: boolean; go: 
           </table>
         </TableScroll>
       )}
+      <Pager paged={paged} size={size} onPage={setPage} onSize={(n) => { setSize(n); setPage(1); }} what="bookings" />
       {data.permissions.includes("guest.view_id") && <FormCExport today={dayOf(new Date(), data.hotel?.timeZone ?? "Asia/Kolkata")} />}
     </section>
   );

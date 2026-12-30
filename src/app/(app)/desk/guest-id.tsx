@@ -5,6 +5,7 @@ import { Eye, EyeOff, ImagePlus, X } from "lucide-react";
 import { shrinkPhoto } from "@/local/id-photo";
 import { ID_TYPES, maskedId, type IdTypeOrNone } from "@/shared/guest-id";
 import { CONSENT_NOTICE, MAX_PHOTOS_PER_GUEST, choosePhotos, photoPickMessage, sizeText } from "@/shared/id-photos";
+import { Input } from "@/components/shadcn/input";
 import { Button, Labeled, Notice, Switch } from "@/components/ui";
 
 /** What the booking form keeps of one guest's ID while it is being filled in. */
@@ -17,6 +18,9 @@ export interface IdFields {
   photos: Uint8Array[];
   consent?: boolean;
 }
+
+/** Pictures only: by type, and by extension for the pickers that ignore the type. A file picker always lets a person open folders to find them. */
+const PHOTO_ACCEPT = "image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp";
 
 /** WebP files start with RIFF and JPEG files with FF D8: enough to show a preview of what the shrinking made. */
 const mimeOf = (bytes: Uint8Array) => (bytes[0] === 0xff && bytes[1] === 0xd8 ? "image/jpeg" : "image/webp");
@@ -148,8 +152,8 @@ export function GuestIdSection({
             </Switch>
             <label>
               <span className="mb-1 flex items-center gap-2 text-sm font-semibold"><ImagePlus className="size-4" aria-hidden="true" />{index === 0 ? "ID photos" : `Guest ${index + 1} ID photos`} (take them with the camera or choose files, up to {room})</span>
-              <input
-                type="file" multiple accept="image/jpeg,image/png,image/webp" required={false} disabled={busy}
+              <Input
+                type="file" multiple accept={PHOTO_ACCEPT} required={false} disabled={busy} className="cursor-pointer file:mr-3 file:cursor-pointer"
                 onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ""; if (files.length) void pick(files); }}
               />
             </label>

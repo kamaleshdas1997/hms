@@ -1,4 +1,5 @@
 import { AppError, ForbiddenError } from "@/server/errors";
+import { DriveDisconnectedError, DriveUnavailableError } from "@/server/google-drive";
 import { openPhoto } from "@/server/id-photos";
 import { getActor } from "@/server/request";
 
@@ -12,6 +13,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ tok
     const { mime, bytes } = await openPhoto(actor, (await params).token);
     return new Response(Buffer.from(bytes), { headers: { "Content-Type": mime, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Content-Disposition": "inline" } });
   } catch (error) {
+    // The hotel keeps its photos in a Google Drive that does not answer, or that the owner must connect again: try again later.
+    if (error instanceof DriveDisconnectedError || error instanceof DriveUnavailableError) return new Response(error.message, { status: 503, headers: { "Cache-Control": "no-store" } });
     if (error instanceof ForbiddenError) return new Response(error.message, { status: 403, headers: { "Cache-Control": "no-store" } });
     if (error instanceof AppError) return new Response(error.message, { status: 410, headers: { "Cache-Control": "no-store" } });
     throw error;

@@ -94,7 +94,7 @@ const linkCurrent = "bg-primary text-primary-foreground shadow-sm hover:bg-prima
  * The left column. On a phone it shrinks to a bar with the hotel name, the links that are used most move to a bar at the
  * bottom, and its Menu button opens the whole menu over the page. The menu closes when a link is followed.
  */
-export function Sidebar({ title, account, items, children }: { title: string; account?: ReactNode; items: MenuItem[]; children: ReactNode }) {
+export function Sidebar({ title, logo, subtitle, account, items, children }: { title: string; logo?: string | null; subtitle?: string; account?: ReactNode; items: MenuItem[]; children: ReactNode }) {
   const pathname = usePathname();
   const hash = useHash();
   // Remembers the page the menu was opened on, so that moving to another page closes it without an effect.
@@ -114,7 +114,13 @@ export function Sidebar({ title, account, items, children }: { title: string; ac
         )}
       >
         <div className="flex items-center gap-3 px-4 py-3 md:px-5 md:py-5">
-          <strong className="min-w-0 flex-1 break-words text-base font-semibold leading-6 text-foreground">{title}</strong>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {logo && <img src={logo} alt="" className="size-8 flex-none rounded-md object-contain" />}
+          <div className="min-w-0 flex-1">
+            <strong className="block break-words text-base font-semibold leading-6 text-foreground">{title}</strong>
+            {/* On a phone the top bar is not shown, so the hotel's name is here. */}
+            {subtitle && <span className="block truncate text-xs text-muted-foreground md:hidden">{subtitle}</span>}
+          </div>
           {SHOW_OFFLINE && <ConnectionChip />}
           {/* On a phone the account menu sits here, beside the menu button; on a wider screen it is in the top bar of the page. */}
           {account && <div className="flex-none md:hidden">{account}</div>}

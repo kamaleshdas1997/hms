@@ -5,6 +5,9 @@ import { scopeOf } from "@/server/auth";
 import { readTogether } from "@/server/db";
 import { getRetentionDays } from "@/server/retention";
 import { RetentionSetting } from "./retention-setting";
+import { StorageSetting } from "./storage-setting";
+import { googleConfig } from "@/server/google-drive";
+import { listStorage } from "@/server/hotel-storage";
 import { HotelManager } from "./hotel-manager";
 import { listHotelDetails, listHotels } from "@/server/hotels";
 import { listPlanOverview, listPlans } from "@/server/plans";
@@ -25,6 +28,7 @@ export default async function HotelsPage() {
     const [retentionDays, plans, overview, details] = await Promise.all([getRetentionDays(actor), listPlans(actor), listPlanOverview(actor, ids), listHotelDetails(actor, ids)]);
     return { hotels, retentionDays, plans, overview, details };
   });
+  const storage = await listStorage(actor, hotels.map((h) => h.id));
   return (
     <>
       <PageHeader
@@ -73,6 +77,7 @@ export default async function HotelsPage() {
         </TableScroll>
       )}
       <RetentionSetting days={retentionDays} />
+      {hotels.length > 0 && <StorageSetting googleReady={googleConfig() !== null} rows={hotels.map((h) => ({ hotelId: h.id, name: h.name, storage: storage.get(h.id)! }))} />}
     </>
   );
 }

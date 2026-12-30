@@ -8,6 +8,8 @@ import { updateProfile } from "@/server/hotel-profile";
 import { parsePercentBp, parseRupees } from "@/shared/money";
 import { addDeduction, copyDeductions, createRooms, createRoomType, refreshRooms, removeDeduction, updateRoom, updateRoomType } from "@/server/rooms";
 import { setRetentionDays } from "@/server/retention";
+import { updateAppSettings } from "@/server/app-settings";
+import { disconnect as disconnectDrive, setStorageProvider } from "@/server/hotel-storage";
 import { removeDevice } from "@/server/devices";
 import { confirmSetup, disableMfa, resetMfaFor, startSetup, useRecoveryCode, verifyLoginCode } from "@/server/mfa";
 import { createInvoice, markInvoicePaid, setHotelPlan, updatePlan, voidInvoice } from "@/server/plans";
@@ -86,6 +88,41 @@ export async function setRetentionAction(_: FormState<number>, form: FormData): 
     return Date.now();
   });
   revalidatePath("/admin/hotels");
+  return result;
+}
+
+/** The app owner changes the name, mail, GST number, address, phone and logo of the app. */
+export async function saveAppSettingsAction(_: FormState<number>, form: FormData): Promise<FormState<number>> {
+  const actor = await requireActor();
+  const result = await formResult(async () => {
+    const file = form.get("logo");
+    const logo = form.get("removeLogo") ? "remove" : file instanceof File && file.size > 0 ? { bytes: new Uint8Array(await file.arrayBuffer()) } : undefined;
+    await updateAppSettings(actor, { name: text(form, "name"), email: text(form, "email"), gstin: text(form, "gstin"), phone: text(form, "phone"), address: text(form, "address") }, logo);
+    return Date.now();
+  });
+  revalidatePath("/", "layout");
+  return result;
+}
+
+/** The app owner chooses where one hotel keeps its ID photos and signatures. */
+export async function setStorageAction(_: FormState<number>, form: FormData): Promise<FormState<number>> {
+  const actor = await requireActor();
+  const result = await formResult(async () => {
+    await setStorageProvider(actor, text(form, "hotelId"), text(form, "provider"));
+    return Date.now();
+  });
+  revalidatePath("/admin/hotels");
+  return result;
+}
+
+/** The hotel's owner forgets the Google Drive connection. */
+export async function disconnectDriveAction(): Promise<FormState<number>> {
+  const actor = await requireActor();
+  const result = await formResult(async () => {
+    await disconnectDrive(actor);
+    return Date.now();
+  });
+  revalidatePath("/hotel/settings");
   return result;
 }
 

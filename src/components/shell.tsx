@@ -3,6 +3,7 @@ import { endSupportAction, logOutAction } from "@/app/actions";
 import { planNotice } from "@/shared/access";
 import { menuItems } from "@/shared/menu";
 import { SUSPENDED_MESSAGE, type Actor } from "@/server/auth";
+import type { AppSettings } from "@/shared/app-settings";
 import { OfflineAccess } from "@/local/offline-access";
 import { HotelSwitcher } from "./hotel-switcher";
 import { SideNav, Sidebar } from "./sidebar";
@@ -10,7 +11,7 @@ import { UserMenu } from "./user-menu";
 import { SubmitButton } from "./form";
 import { Notice } from "./ui";
 
-export function Shell({ actor, children }: { actor: Actor; children: ReactNode }) {
+export function Shell({ actor, app, children }: { actor: Actor; app: Pick<AppSettings, "name" | "logo">; children: ReactNode }) {
   const items = menuItems({
     isSuperUser: actor.isSuperUser,
     role: actor.hotel?.role ?? null,
@@ -21,14 +22,17 @@ export function Shell({ actor, children }: { actor: Actor; children: ReactNode }
     <div className="min-h-dvh max-md:pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:grid md:grid-cols-[16rem_minmax(0,1fr)]">
       <Sidebar
         account={<UserMenu name={actor.name} role={actor.isSuperUser ? "App owner" : actor.hotel?.role === "owner" ? "Owner" : actor.hotel ? "Manager" : undefined} logOut={logOutAction} />}
-        title={actor.isSuperUser && !actor.hotel ? "Hotel management" : (actor.hotel?.name ?? "Hotel management")}
+        title={app.name}
+        logo={app.logo}
+        subtitle={actor.hotel?.name}
         items={items}
       >
         {actor.hotels.length > 1 && <HotelSwitcher hotels={actor.hotels} current={actor.hotel?.id} />}
         <SideNav items={items} />
       </Sidebar>
       <div className="min-w-0">
-        <header className="sticky top-0 z-10 flex h-14 max-md:hidden items-center justify-end gap-3 border-b border-line bg-card/90 px-5 backdrop-blur md:px-8">
+        <header className="sticky top-0 z-10 flex h-14 max-md:hidden items-center justify-between gap-3 border-b border-line bg-card/90 px-5 backdrop-blur md:px-8">
+          <strong className="min-w-0 truncate text-base font-semibold text-foreground">{actor.hotel?.name ?? ""}</strong>
           <UserMenu name={actor.name} role={actor.isSuperUser ? "App owner" : actor.hotel?.role === "owner" ? "Owner" : actor.hotel ? "Manager" : undefined} logOut={logOutAction} />
         </header>
         {actor.hotel && actor.hotel.status === "active" && !actor.support && (

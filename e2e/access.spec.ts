@@ -43,6 +43,7 @@ const PAGES: { path: string; owner: "yes"; manager: "yes" | "no" | "any"; super:
   { path: "/admin/hotels", owner: "yes", manager: "no", super: "yes" },
   { path: "/admin/hotels/new", owner: "yes", manager: "no", super: "yes" },
   { path: "/admin/plans", owner: "yes", manager: "no", super: "yes" },
+  { path: "/admin/app", owner: "yes", manager: "no", super: "yes" },
   { path: "/admin/permissions", owner: "yes", manager: "no", super: "yes" },
 ];
 // Owners are told "no" for the pages that belong to the app owner.
@@ -60,6 +61,8 @@ const APIS: { method: "GET" | "POST"; path: string; manager: number | "any"; own
   { method: "GET", path: "/api/form-c?from=2027-01-01&to=2027-01-31", manager: "any", owner: 200 },
   { method: "POST", path: "/api/credit-notes", manager: "any", owner: "any" },
   { method: "GET", path: "/api/id-photos/not-a-real-token", manager: 403, owner: 403 },
+  { method: "GET", path: "/api/google-drive/connect", manager: 403, owner: "any" },
+  { method: "GET", path: "/api/google-drive/callback", manager: "any", owner: "any" },
   { method: "GET", path: "/api/offline/snapshot", manager: "any", owner: "any" },
   { method: "GET", path: "/api/offline/version", manager: "any", owner: "any" },
   { method: "GET", path: "/api/reports/police?month=2027-01&info=1", manager: 200, owner: 200 },

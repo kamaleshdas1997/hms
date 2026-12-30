@@ -20,12 +20,13 @@ import { closeDb, withDb } from "@/server/db";
 import { changeExpenses, listCategories } from "@/server/expenses";
 import { createInvoice } from "@/server/plans";
 import { storeSignature } from "@/server/signatures";
+import { setStorageProvider } from "@/server/hotel-storage";
 import { admin, createHotel, createSuperUser, newDevice, type TestHotel } from "./helpers";
 
 // These tests write SQL with no hotel filter on purpose. The database alone must
 // keep hotels apart when application code forgets to.
 
-const TENANT_TABLES = ["hotel_members", "role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests", "id_photos", "payments", "room_status", "bills", "credit_notes", "expense_categories", "expenses", "subscription_changes", "invoices", "hotel_data_versions", "booking_signatures"];
+const TENANT_TABLES = ["hotel_members", "role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests", "id_photos", "payments", "room_status", "bills", "credit_notes", "expense_categories", "expenses", "subscription_changes", "invoices", "hotel_data_versions", "booking_signatures", "hotel_storage"];
 /** Only the owner can see these; a manager sees nothing of them. */
 const OWNER_ONLY = ["expense_categories", "expenses", "subscription_changes", "invoices"];
 
@@ -64,6 +65,7 @@ beforeAll(async () => {
       const [signed] = await db.booking.findMany({ where: { checkIn: new Date("2027-01-10T00:00:00Z") }, select: { id: true }, take: 1 });
       await storeSignature(db, owner, { id: randomUUID(), bookingId: signed!.id, consent: true, signedAt: new Date().toISOString(), bytes: await sharp({ create: { width: 8, height: 4, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer() });
     });
+    await setStorageProvider(superUser, hotel.id, "supabase"); // gives the hotel a row of storage settings
     const [category] = await listCategories(owner);
     await changeExpenses(owner, { action: "add_expense", id: randomUUID(), categoryId: category!.id, spentOn: "2027-01-02", amountPaise: 5_000, note: "Isolation expense" });
     await createInvoice(superUser, { id: randomUUID(), hotelId: hotel.id, periodStart: "2027-01-01", periodEnd: "2027-01-31", amountPaise: 1_000 });
@@ -155,7 +157,7 @@ describe("isolation between hotels", () => {
     await expect(write(owner, a.id, "delete from hms.expense_categories")).rejects.toThrow(/permission denied/);
   });
 
-  it.each(["role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests", "id_photos", "payments", "room_status", "bills", "credit_notes", "expense_categories", "expenses", "subscription_changes", "invoices", "hotel_data_versions", "booking_signatures"])(
+  it.each(["role_permissions", "subscriptions", "audit_log", "sync_changes", "devices", "room_types", "rooms", "room_deductions", "bookings", "booking_nights", "guests", "booking_guests", "id_photos", "payments", "room_status", "bills", "credit_notes", "expense_categories", "expenses", "subscription_changes", "invoices", "hotel_data_versions", "booking_signatures", "hotel_storage"])(
     "shows nothing of %s when someone from hotel A claims to be in hotel B",
     async (table) => {
       const rows = await read(await a.owner(), b.id, `select ${columns(table)} from hms.${table}`);
@@ -192,6 +194,21 @@ describe("isolation between hotels", () => {
         write(owner, claimed, "insert into hms.sync_changes (id, hotel_id, user_id, device_id, table_name, record_id, op, device_time, sent_at, status) values ($1::uuid, $2::uuid, $3::uuid, $1::uuid, 'x', 'x', 'put', now(), now(), 'applied')", [randomUUID(), b.id, owner.userId]),
       ).rejects.toThrow(denied);
     }
+  });
+
+  it("keeps a hotel's storage settings to its own people, and lets only its owner (or the app owner) change them", async () => {
+    const owner = await a.owner();
+    const manager = await a.manager();
+    const denied = /row-level security/;
+    for (const claimed of [a.id, b.id]) {
+      await expect(write(owner, claimed, "insert into hms.hotel_storage (hotel_id, provider) values ($1::uuid, 'google_drive')", [b.id])).rejects.toThrow(denied);
+    }
+    expect(await write(owner, a.id, "update hms.hotel_storage set provider = 'google_drive' where hotel_id = $1::uuid", [b.id])).toBe(0);
+    expect(await write(manager, a.id, "update hms.hotel_storage set provider = 'google_drive'")).toBe(0); // a manager changes nothing
+    expect(await read(manager, a.id, "select provider from hms.hotel_storage")).toEqual([{ provider: "supabase" }]); // but may read it: photos are saved and opened by managers
+    await expect(write(owner, a.id, "delete from hms.hotel_storage")).rejects.toThrow(/permission denied/);
+    // A half-made connection (a folder without its token) is refused by the table itself.
+    await expect(write(owner, a.id, "update hms.hotel_storage set folder_id = 'x'")).rejects.toThrow(/hotel_storage_connection/);
   });
 
   it("refuses rooms in hotel B, and a room of hotel A pointing at a type of hotel B", async () => {
