@@ -6,6 +6,8 @@ import { AppError, ForbiddenError } from "./errors";
 import { registerSyncTable } from "./sync";
 import { guestSchema, type GuestData, type GuestRecord } from "@/shared/bookings";
 import { FOREIGN_KEYS, foreignProblem, type ForeignKey } from "@/shared/foreign-guest";
+import { idNumberProblem, lastFour, normaliseIdNumber } from "@/shared/guest-id";
+import { openText, sealText } from "./id-secret";
 import type { FieldConflict } from "@/shared/sync";
 
 function viewer(actor: Actor) {
@@ -14,8 +16,8 @@ function viewer(actor: Actor) {
   return actor.hotel;
 }
 
-const toGuest = (g: { id: string; name: string; phone: string; address: string; nationality: string } & Record<ForeignKey, string>): GuestData => ({
-  id: g.id, name: g.name, phone: g.phone, address: g.address, nationality: g.nationality,
+const toGuest = (g: { id: string; name: string; phone: string; address: string; nationality: string; idType: string; idTypeOther: string } & Record<ForeignKey, string>): GuestData => ({
+  id: g.id, name: g.name, phone: g.phone, address: g.address, nationality: g.nationality, idType: g.idType as GuestData["idType"], idTypeOther: g.idTypeOther,
   ...(Object.fromEntries(FOREIGN_KEYS.map((k) => [k, g[k]])) as Record<ForeignKey, string>),
 });
 const foreignData = (g: GuestData) => Object.fromEntries(FOREIGN_KEYS.map((k) => [k, g[k]])) as Record<ForeignKey, string>;
@@ -34,7 +36,7 @@ export async function listGuests(actor: Actor): Promise<GuestRecord[]> {
   const erased = new Map(gone.map((c) => [c.guestId, c._count._all]));
   return rows.map((g) => ({
     ...toGuest(g), hotelId: hotel.id, updatedAt: g.updatedAt.toISOString(),
-    idPhotos: photos.get(g.id) ?? 0, idPhotosErased: erased.get(g.id) ?? 0, consentAt: g.consentAt?.toISOString() ?? null,
+    idLast4: g.idLast4, idPhotos: photos.get(g.id) ?? 0, idPhotosErased: erased.get(g.id) ?? 0, consentAt: g.consentAt?.toISOString() ?? null,
   }));
 }
 
@@ -46,36 +48,60 @@ export async function saveGuest(
   if (!actor.permissions.has("guest.edit")) throw new ForbiddenError();
   const parsed = guestSchema.safeParse(input);
   if (!parsed.success) throw new AppError(parsed.error.issues[0]?.message ?? "That guest is not valid.");
-  const mine = parsed.data;
+  // The number is handled apart: it is sealed, and neither merged field by field nor written to the audit log.
+  const { idNumber, ...mine } = parsed.data;
   const problem = foreignProblem(mine);
   if (problem) throw new AppError(problem);
+  if (mine.idType === "other" && !mine.idTypeOther) throw new AppError("Type the name of the ID, like Voter ID.");
+  if (idNumber?.trim()) {
+    const bad = idNumberProblem(mine.idType, mine.idTypeOther, idNumber);
+    if (bad) throw new AppError(bad);
+  }
+  const sealed = idNumber?.trim() ? normaliseIdNumber(mine.idType, idNumber) : null;
+  const secret = sealed ? { idNumberEnc: sealText(sealed), idLast4: lastFour(sealed) } : {};
   const existing = await db.guest.findUnique({ where: { id: mine.id } });
   if (existing && existing.hotelId !== hotel.id) throw new ForbiddenError();
   if (!existing) {
     const made = await db.guest.createMany({
       skipDuplicates: true, // an id another hotel already holds is skipped, never shown
-      data: { id: mine.id, hotelId: hotel.id, name: mine.name, phone: mine.phone, address: mine.address, nationality: mine.nationality, ...foreignData(mine) },
+      data: { id: mine.id, hotelId: hotel.id, name: mine.name, phone: mine.phone, address: mine.address, nationality: mine.nationality, idType: mine.idType, idTypeOther: mine.idTypeOther, ...secret, ...foreignData(mine) },
     });
     if (made.count !== 1) throw new ForbiddenError();
     await recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "guest.create", entityType: "guest", entityId: mine.id, after: { name: mine.name } });
     return { conflicts: [] };
   }
   const { apply, conflicts } = mergeFields(base, toGuest(existing), mine);
-  if (Object.keys(apply).length) {
+  if (Object.keys(apply).length || sealed) {
     const final = { ...toGuest(existing), ...apply } as GuestData;
     const incomplete = foreignProblem(final);
     if (incomplete) throw new AppError(incomplete);
     const changed = await db.guest.updateMany({
       where: { id: mine.id, hotelId: hotel.id },
-      data: { name: final.name, phone: final.phone, address: final.address, nationality: final.nationality, ...foreignData(final), updatedAt: new Date() },
+      data: { name: final.name, phone: final.phone, address: final.address, nationality: final.nationality, idType: final.idType, idTypeOther: final.idTypeOther, ...secret, ...foreignData(final), updatedAt: new Date() },
     });
     if (changed.count !== 1) throw new ForbiddenError();
     await recordAudit(db, {
       actorId: actor.userId, hotelId: hotel.id, action: "guest.update", entityType: "guest", entityId: mine.id,
-      before: Object.fromEntries(Object.keys(apply).map((k) => [k, (toGuest(existing) as Record<string, unknown>)[k]])), after: apply,
+      before: Object.fromEntries(Object.keys(apply).map((k) => [k, (toGuest(existing) as Record<string, unknown>)[k]])),
+      after: { ...apply, ...(sealed ? { idNumber: "changed" } : {}) }, // what the number is stays out of the log
     });
   }
   return { conflicts };
+}
+
+/**
+ * The guest's full ID number. Only for people who may view ID photos, and each look is written to the audit log (without the
+ * number). Lists and snapshots never carry it: they show the last 4 characters.
+ */
+export async function revealIdNumber(actor: Actor, guestId: string): Promise<{ type: string; typeOther: string; number: string }> {
+  viewer(actor);
+  if (!actor.permissions.has("guest.view_id")) throw new ForbiddenError();
+  return withDb(scopeOf(actor), async (db) => {
+    const guest = await db.guest.findUnique({ where: { id: guestId }, select: { id: true, hotelId: true, idType: true, idTypeOther: true, idNumberEnc: true } });
+    if (!guest?.idNumberEnc) throw new AppError("There is no saved ID number for this guest.");
+    await recordAudit(db, { actorId: actor.userId, hotelId: guest.hotelId, action: "guest.id_number_viewed", entityType: "guest", entityId: guest.id });
+    return { type: guest.idType, typeOther: guest.idTypeOther, number: openText(guest.idNumberEnc) };
+  });
 }
 
 registerSyncTable("guests", {

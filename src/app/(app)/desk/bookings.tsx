@@ -11,8 +11,9 @@ import {
   reshapeNights, searchBookings, singleRoomId, type BookingRecord,
 } from "@/shared/bookings";
 import { newId } from "@/local/ids";
-import { queueIdPhoto, shrinkPhoto } from "@/local/id-photo";
-import { CONSENT_NOTICE, MAX_PHOTOS_PER_GUEST } from "@/shared/id-photos";
+import { queueIdPhoto } from "@/local/id-photo";
+import { idNumberProblem, mainGuestIdProblem, type IdTypeOrNone } from "@/shared/guest-id";
+import { GuestIdSection } from "./guest-id";
 import { repairBlocks, type RoomStatusRecord } from "@/shared/room-status";
 import { FOREIGN_FIELDS, FOREIGN_KEYS, FORM_C_NOTICE, foreignProblem, isForeign, type ForeignKey } from "@/shared/foreign-guest";
 import { availabilityByType, roomWarning, suggestAlternatives } from "@/shared/availability";
@@ -31,19 +32,22 @@ import type { RoomRecord, RoomTypeRecord } from "@/shared/rooms";
 import { Actions, Button, Card, Chip, Labeled, List, Notice, PageHeader, Segmented, Switch, TableScroll, Tabs, buttonClass, type ChipTone } from "@/components/ui";
 
 const formatDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+/** The last 4 characters of a guest's saved ID number: from the server, or from a number typed on this device and not yet sent. */
+const savedLast4Of = (g: { idLast4?: string; idNumber?: string } | undefined): string => g?.idLast4 || (g?.idNumber ? g.idNumber.replace(/[\s-]/g, "").slice(-4) : "");
+
 const STATUS: Record<string, string> = { booked: "Booked", checked_in: "Checked in", checked_out: "Checked out", cancelled: "Cancelled", no_show: "No-show" };
 
 /** What the booking screens read, all from the device's own copy. */
 export function useDeskData() {
   return useLive(async () => {
     const db = localDb();
-    const [rooms, bookings, settings, permissions, hotel, waiting, guests, payments, roomStatus, bills, creditNotes, roomTypes] = await Promise.all([
+    const [rooms, bookings, settings, permissions, hotel, outbox, guests, payments, roomStatus, bills, creditNotes, roomTypes] = await Promise.all([
       db.rooms.toArray() as unknown as Promise<(RoomRecord & { hotelId: string })[]>,
       db.bookings.toArray() as unknown as Promise<BookingRecord[]>,
       db.meta.get("settings").then((m) => (m?.value ?? []) as Snapshot["settings"]),
       db.meta.get("permissions").then((m) => (m?.value ?? []) as string[]),
       db.meta.get("hotel").then((m) => m?.value as Snapshot["hotel"] | undefined),
-      db.outbox.toArray().then((all) => new Set(all.map((o) => o.recordId))),
+      db.outbox.toArray(),
       db.guests.toArray() as unknown as Promise<GuestRecord[]>,
       db.payments.toArray() as unknown as Promise<PaymentRecord[]>,
       db.roomStatus.toArray() as unknown as Promise<RoomStatusRecord[]>,
@@ -55,7 +59,14 @@ export function useDeskData() {
     // Whether the plan has ended, worked out on the device so that read-only mode also starts offline.
     const plan = settings.find((s) => s.key === "plan")?.value as { endsOn: string | null; graceDays: number } | undefined;
     const access = plan && hotel ? planAccess(plan, dayOf(new Date(), hotel.timeZone)) : null;
-    return { rooms, roomTypes, bookings, profile, permissions, hotel, waiting, guests, payments, roomStatus, bills, creditNotes, access };
+    // What waits to be sent: the records, and how many ID photos wait for each guest (they count as given).
+    const waiting = new Set(outbox.map((o) => o.recordId));
+    const pendingPhotos = new Map<string, number>();
+    for (const o of outbox) {
+      const guestId = o.table === "idPhotos" ? (o.record as { guestId?: string } | undefined)?.guestId : undefined;
+      if (guestId) pendingPhotos.set(guestId, (pendingPhotos.get(guestId) ?? 0) + 1);
+    }
+    return { rooms, roomTypes, bookings, profile, permissions, hotel, waiting, pendingPhotos, guests, payments, roomStatus, bills, creditNotes, access };
   });
 }
 
@@ -85,6 +96,14 @@ function BookingList({ data, canEdit, go }: { data: Data; canEdit: boolean; go: 
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const numbers = useMemo(() => new Map(data.rooms.map((r) => [r.id, r.number])), [data.rooms]);
+  // A booking whose main guest has no ID type, number or photo yet. Older bookings are marked, never blocked.
+  const idMissing = (b: BookingRecord) => {
+    if (b.status !== "booked" && b.status !== "checked_in") return false;
+    if (data.waiting.has(b.id)) return false; // still on its way: its photos are too
+    const link = b.guests?.find((l) => l.main) ?? b.guests?.[0];
+    const g = link ? data.guests.find((x) => x.id === link.guestId) : undefined;
+    return !g || !g.idType || !savedLast4Of(g) || (g.idPhotos ?? 0) + (data.pendingPhotos.get(g.id) ?? 0) < 1;
+  };
   const found = searchBookings(
     [...data.bookings].sort((a, b) => b.checkIn.localeCompare(a.checkIn)), numbers, query,
   ).filter((b) => status === "all" || b.status === status);
@@ -129,6 +148,7 @@ function BookingList({ data, canEdit, go }: { data: Data; canEdit: boolean; go: 
                     <td>
                       <strong>{b.guestName}</strong>
                       {data.waiting.has(b.id) && <small className="block text-muted-foreground">Not confirmed yet</small>}
+                      {idMissing(b) && <Chip tone="warning">ID missing</Chip>}
                       <small className="block text-muted-foreground md:hidden">Room {roomNumbers} · {formatDay(b.checkIn)} to {formatDay(b.checkOut)} · {rupees(total)}</small>
                     </td>
                     <td className="max-md:hidden">{roomNumbers}</td>
@@ -227,15 +247,32 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
   }, [validDates, room, charged, checkIn, checkOut, roomId, existing, moved, profile.gstRegistered, profile.pricesIncludeGst]);
   const totals = nights ? bookingTotals(nights) : null;
 
+  // A foreign guest's passport number is asked with the Form C details and is the ID number, so it is not typed twice.
+  const passportOrTyped = (r: GuestRow) => (isForeign(r.nationality) && r.idType === "passport" ? (r.passportNo ?? "") : r.idNumber);
+
   async function save(event: React.FormEvent) {
     event.preventDefault();
     setError("");
     for (const [i, r] of rows.entries()) {
       const missing = foreignProblem({ ...r, nationality: r.nationality });
       if (missing) return setError(`Guest ${i + 1}: ${missing}`);
-      if (r.photo && !r.consent) return setError(`Tick that guest ${i + 1} agrees to the ID photo being kept, or remove the photo.`);
+      if (r.photos.length && !r.consent) return setError(`Tick that guest ${i + 1} agrees to the ID photo being kept, or remove the photos.`);
+      if (r.idNumber.trim() && r.idType) {
+        const bad = idNumberProblem(r.idType, r.idTypeOther, passportOrTyped(r));
+        if (bad) return setError(`Guest ${i + 1}: ${bad}`);
+      }
       if (!r.name.trim()) return setError(i === 0 ? "Enter the guest's name." : `Enter the name of guest ${i + 1}.`);
       if (!r.phone.trim()) return setError(i === 0 ? "Enter the guest's phone number." : `Enter the phone number of guest ${i + 1}.`);
+    }
+    // The main guest's ID is asked for a new booking, and when an old one has its guests or ID changed. Only those who may save guests can give it.
+    if (canGuests && (!existing || rows.some((r) => r.idTouched) || rows.length !== (existing.guests?.length ?? 1))) {
+      const known = mainRow.guestId ? data.guests.find((g) => g.id === mainRow.guestId) : undefined;
+      const missing = mainGuestIdProblem({
+        idType: mainRow.idType, idTypeOther: mainRow.idTypeOther, idNumber: passportOrTyped(mainRow),
+        savedLast4: known && known.idType === mainRow.idType ? savedLast4Of(known) : "",
+        photos: (known?.idPhotos ?? 0) + (known ? data.pendingPhotos.get(known.id) ?? 0 : 0) + mainRow.photos.length,
+      });
+      if (missing) return setError(`The main guest: ${missing}`);
     }
     if (!validDates) return setError("Checkout must be after check-in.");
     if (!moved && !roomChosen) return setError("Choose a room that is free on those dates.");
@@ -260,12 +297,15 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
         for (const r of rows) {
           const known = r.guestId ? data.guests.find((g) => g.id === r.guestId) : undefined;
           const details = foreignOf(r);
+          const typed = passportOrTyped(r);
           const same = known && known.name === r.name.trim() && known.phone === r.phone.trim() && known.address === r.address.trim()
-            && JSON.stringify(foreignOf(known)) === JSON.stringify(details);
+            && JSON.stringify(foreignOf(known)) === JSON.stringify(details)
+            && (known.idType ?? "") === r.idType && (known.idTypeOther ?? "") === r.idTypeOther.trim() && !typed.trim();
           const id = r.guestId ?? newId();
-          if (!same) await store.save("guests", { ...(known ?? {}), id, name: r.name.trim(), phone: r.phone.trim(), address: r.address.trim(), ...details } as never);
+          // The typed ID number goes to the server with the guest, which keeps it encrypted. It is not kept in a snapshot.
+          if (!same) await store.save("guests", { ...(known ?? {}), id, name: r.name.trim(), phone: r.phone.trim(), address: r.address.trim(), ...details, idType: r.idType, idTypeOther: r.idTypeOther.trim(), ...(typed.trim() ? { idNumber: typed.trim() } : {}) } as never);
           links.push({ guestId: id, main: r.key === mainRow.key });
-          if (r.photo) await queueIdPhoto(localDb(), id, r.photo); // waits sealed on the device until it is sent
+          for (const photo of r.photos) await queueIdPhoto(localDb(), id, photo); // each waits sealed on the device until it is sent
         }
         record.guests = links;
       }
@@ -312,7 +352,7 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
                     {matches.map((g) => (
                       <li key={g.id}>
                         <div><strong>{g.name}</strong><span>{g.phone}</span></div>
-                        <Button variant="secondary" type="button" onClick={() => { change(r.key, { guestId: g.id, name: g.name, phone: g.phone, address: g.address, ...foreignOf(g) }); setAsking(null); }}>
+                        <Button variant="secondary" type="button" onClick={() => { change(r.key, { guestId: g.id, name: g.name, phone: g.phone, address: g.address, ...foreignOf(g), idType: (g.idType ?? "") as IdTypeOrNone, idTypeOther: g.idTypeOther ?? "", idNumber: "", photos: [], idTouched: true }); setAsking(null); }}>
                           Use {g.name}
                         </Button>
                       </li>
@@ -340,34 +380,15 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
               </fieldset>
             )}
             {canGuests && (() => {
-              const saved = (r.guestId ? data.guests.find((g) => g.id === r.guestId)?.idPhotos : 0) ?? 0;
-              const count = saved + (r.photo ? 1 : 0);
+              const known = r.guestId ? data.guests.find((g) => g.id === r.guestId) : undefined;
               return (
-                <Labeled as="div">
-                  <p>ID photos saved: {count} of {MAX_PHOTOS_PER_GUEST}. Photos are never shown in lists.</p>
-                  {(r.guestId ? data.guests.find((g) => g.id === r.guestId)?.idPhotosErased : 0) ? <Notice>ID photos of this guest were deleted after the retention period.</Notice> : null}
-                  {count < MAX_PHOTOS_PER_GUEST && (
-                    <>
-                      <Notice>{CONSENT_NOTICE}</Notice>
-                      <Switch>
-                        <span>{label("The guest agrees")} to the ID photo being kept</span>
-                        <input type="checkbox" checked={r.consent ?? false} onChange={(e) => change(r.key, { consent: e.target.checked })} />
-                      </Switch>
-                      <label>
-                        <span>{i === 0 ? "ID photo" : `Guest ${i + 1} ID photo`} (take with the camera or choose a file)</span>
-                        <input
-                          type="file" accept="image/jpeg,image/png,image/webp" capture="environment" required={false}
-                          onChange={async (e) => {
-                            const file = e.target.files?.[0];
-                            if (!file) return;
-                            try { change(r.key, { photo: await shrinkPhoto(file) }); setError(""); }
-                            catch { setError("That file could not be read as a photo."); }
-                          }}
-                        />
-                      </label>
-                    </>
-                  )}
-                </Labeled>
+                <GuestIdSection
+                  index={i} row={r} label={label} guestId={r.guestId} canReveal={data.permissions.includes("guest.view_id")}
+                  change={(patch) => change(r.key, patch)}
+                  savedPhotos={(known?.idPhotos ?? 0) + (known ? data.pendingPhotos.get(known.id) ?? 0 : 0)} erasedPhotos={known?.idPhotosErased ?? 0}
+                  savedLast4={known && known.idType === r.idType ? savedLast4Of(known) : ""}
+                  passportInForm={isForeign(r.nationality)}
+                />
               );
             })()}
             {canGuests && rows.length > 1 && (
@@ -385,7 +406,7 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
         );
       })}
       {canGuests && rows.length < 20 && (
-        <p><Button variant="secondary" type="button" onClick={() => setRows([...rows, { key: newId(), name: "", phone: "", address: "", nationality: "Indian" }])}>Add another guest</Button></p>
+        <p><Button variant="secondary" type="button" onClick={() => setRows([...rows, { key: newId(), name: "", phone: "", address: "", nationality: "Indian", idType: "", idTypeOther: "", idNumber: "", photos: [] }])}>Add another guest</Button></p>
       )}
       </section>
       <section className="form-section"><h3>Stay</h3>
@@ -491,9 +512,15 @@ interface GuestRow extends ForeignInput {
   phone: string;
   address: string;
   main?: boolean;
-  /** A photo chosen in this form, shrunk, waiting to be saved with the guest. */
-  photo?: Uint8Array;
+  idType: IdTypeOrNone;
+  idTypeOther: string;
+  /** Typed in this form. Empty when the guest's number is already saved. */
+  idNumber: string;
+  /** Photos chosen in this form, shrunk, waiting to be saved with the guest. */
+  photos: Uint8Array[];
   consent?: boolean;
+  /** The ID part was changed here, so the booking must have its ID details complete. */
+  idTouched?: boolean;
 }
 
 const SECTIONS = [["booking-details", "Details"], ["booking-stay", "Stay"], ["booking-bill", "Bill"], ["booking-payments", "Payments"]] as const;
@@ -528,12 +555,12 @@ function BookingHeader({ booking, data }: { booking: BookingRecord; data: Data }
 
 /** The guests to start the form with: the booking's own, or one empty row. */
 function initialRows(existing: BookingRecord | undefined, guests: GuestRecord[]): GuestRow[] {
-  if (!existing) return [{ key: newId(), name: "", phone: "", address: "", nationality: "Indian" }];
+  if (!existing) return [{ key: newId(), name: "", phone: "", address: "", nationality: "Indian", idType: "", idTypeOther: "", idNumber: "", photos: [] }];
   const linked = (existing.guests ?? []).flatMap((link) => {
     const g = guests.find((x) => x.id === link.guestId);
-    return g ? [{ key: g.id, guestId: g.id, name: g.name, phone: g.phone, address: g.address, ...foreignOf(g), main: link.main }] : [];
+    return g ? [{ key: g.id, guestId: g.id, name: g.name, phone: g.phone, address: g.address, ...foreignOf(g), main: link.main, idType: (g.idType ?? "") as IdTypeOrNone, idTypeOther: g.idTypeOther ?? "", idNumber: "", photos: [] }] : [];
   });
   // Made before guests were kept as records (or its guests are not on this device): the booking's own details.
-  if (!linked.length) return [{ key: newId(), name: existing.guestName, phone: existing.guestPhone, address: existing.guestAddress, main: true }];
+  if (!linked.length) return [{ key: newId(), name: existing.guestName, phone: existing.guestPhone, address: existing.guestAddress, main: true, idType: "", idTypeOther: "", idNumber: "", photos: [] }];
   return linked;
 }

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { openMenu } from "./menu";
 import { addRoomType, addRoomsForm } from "./rooms-ui";
+import { fillGuestId } from "./guest-id";
 
 const PASSWORD = "my-own-password-1";
 const PIN = "246810";
@@ -70,6 +71,7 @@ async function fullStay(page: Page, context: BrowserContext, guest: string, room
   await form.getByLabel("Checkout date").fill(dayOf(1));
   await form.getByLabel(/^Room \(only/).selectOption({ label: `Room ${room}` });
   await form.getByLabel("Paid now (₹), leave empty for none").fill("2000");
+  await fillGuestId(form);
   await form.getByRole("button", { name: "Save booking" }).click();
   await expect(page.getByRole("region", { name: "Bookings" }).getByText(guest, { exact: true })).toBeVisible();
 

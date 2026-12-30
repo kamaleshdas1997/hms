@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { openMenu } from "./menu";
 import { addRoomType, addRoomsForm } from "./rooms-ui";
+import { fillGuestId } from "./guest-id";
 
 const PASSWORD = "my-own-password-1";
 const PIN = "246810";
@@ -79,6 +80,7 @@ test("a GST bill starts with GST on, and unticking GST bill leaves who and when"
   await form.getByLabel("Check-in date").fill(inDays(10));
   await form.getByLabel("Checkout date").fill(inDays(12));
   await form.getByLabel(/^Room \(only/).selectOption({ label: "Room 201" });
+  await fillGuestId(form);
   await form.getByRole("button", { name: "Save booking" }).click();
   const list = page.getByRole("region", { name: "Bookings" });
   await list.getByRole("button", { name: "Open Sunita Rao" }).click();

@@ -7,11 +7,11 @@ import { env } from "./env";
 import { AppError, ForbiddenError } from "./errors";
 import { photoStore } from "./photo-store";
 import { registerSyncTable } from "./sync";
-import { MAX_PHOTO_BYTES } from "@/shared/id-photos";
+import { MAX_PHOTO_BYTES, PHOTO_QUALITY, PHOTO_SIDE } from "@/shared/id-photos";
 
 const ALLOWED = { jpeg: "image/jpeg", png: "image/png", webp: "image/webp" } as const;
 /** Long side in pixels: enough to read an ID card, small enough to keep storage and downloads light. */
-const MAX_SIDE = 1800;
+const MAX_SIDE = PHOTO_SIDE;
 export const STORED_MIME = "image/webp";
 
 /** The key that encrypts photos before they leave the server: 32 random bytes, base64. Kept apart from the database. */
@@ -50,7 +50,7 @@ export async function cleanPhoto(bytes: Uint8Array): Promise<{ data: Buffer; mim
     // rotate() applies the camera's orientation, and sharp writes no metadata unless asked to.
     const pipeline = image.rotate().resize({ width: MAX_SIDE, height: MAX_SIDE, fit: "inside", withoutEnlargement: true });
     // Every photo is stored as WebP, which is much smaller than a phone's JPEG or a PNG. Browsers open it directly.
-    const data = await pipeline.webp({ quality: 80 }).toBuffer();
+    const data = await pipeline.webp({ quality: PHOTO_QUALITY }).toBuffer();
     return { data, mime: STORED_MIME };
   } catch {
     throw new AppError("That file is not a photo. Use a JPEG, PNG or WebP picture.");

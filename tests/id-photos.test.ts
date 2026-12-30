@@ -62,14 +62,14 @@ describe("saving an ID photo", () => {
   });
 
   it("compresses a large photo to a much smaller WebP that still opens as a picture", async () => {
-    const raw = Buffer.alloc(2400 * 1600 * 3);
+    const raw = Buffer.alloc(3600 * 2400 * 3);
     for (let i = 0; i < raw.length; i++) raw[i] = 100 + ((i * 7919) % 57);
-    const noisy = await sharp(raw, { raw: { width: 2400, height: 1600, channels: 3 } }).jpeg({ quality: 95 }).toBuffer();
+    const noisy = await sharp(raw, { raw: { width: 3600, height: 2400, channels: 3 } }).jpeg({ quality: 95 }).toBuffer();
     const clean = await cleanPhoto(noisy);
     const meta = await sharp(clean.data).metadata();
     expect(clean.mime).toBe("image/webp");
     expect(meta.format).toBe("webp");
-    expect(Math.max(meta.width!, meta.height!)).toBe(1800);
+    expect(Math.max(meta.width!, meta.height!)).toBe(2400);
     expect(clean.data.length).toBeLessThan(noisy.length);
   });
 
@@ -153,5 +153,34 @@ describe("a photo taken offline", () => {
     // The photo is not kept in the sync log or audit log.
     const logged = await admin.query("select payload from hms.sync_changes where id = $1", [change.id]);
     expect(JSON.stringify(logged.rows[0].payload ?? {})).toContain("guestId");
+  });
+});
+
+describe("picking ID photos", () => {
+  const file = (name: string, type: string) => ({ name, type });
+
+  it("keeps the first pictures that fit and names what was left out", async () => {
+    const { choosePhotos, photoPickMessage } = await import("@/shared/id-photos");
+    const picked = [file("front.jpg", "image/jpeg"), file("notes.pdf", "application/pdf"), file("back.png", "image/png"), file("extra.webp", "image/webp")];
+    const result = choosePhotos(picked, 2);
+    expect(result.keep).toEqual([0, 2]);
+    expect(result.notPictures).toEqual(["notes.pdf"]);
+    expect(result.leftOut).toBe(1);
+    expect(photoPickMessage(result)).toContain("notes.pdf is not a picture");
+    expect(photoPickMessage(result)).toContain("1 file was left out");
+  });
+
+  it("keeps fewer when a photo is already saved, and none when the guest has two", async () => {
+    const { choosePhotos, photoPickMessage } = await import("@/shared/id-photos");
+    const two = [file("a.jpg", "image/jpeg"), file("b.jpg", "image/jpeg")];
+    expect(choosePhotos(two, 1).keep).toEqual([0]);
+    expect(choosePhotos(two, 0).keep).toEqual([]);
+    expect(photoPickMessage(choosePhotos([file("a.jpg", "image/jpeg")], 1))).toBeNull();
+  });
+
+  it("writes a size for people", async () => {
+    const { sizeText } = await import("@/shared/id-photos");
+    expect(sizeText(340 * 1024)).toBe("340 KB");
+    expect(sizeText(1.2 * 1024 * 1024)).toBe("1.2 MB");
   });
 });

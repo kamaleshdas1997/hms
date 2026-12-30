@@ -1,20 +1,23 @@
 import type { LocalDb } from "./db";
+import { PHOTO_QUALITY, PHOTO_SIDE } from "@/shared/id-photos";
 import { newId } from "./ids";
 
-const SIDE = 1600;
-
 /**
- * Shrinks a picture taken with the phone camera to something light enough to send, as a JPEG. Drawing it again
- * also drops the location the camera wrote into it. The server checks and cleans it again.
+ * Shrinks a picture taken with the phone camera to something light enough to send: WebP where the browser can make one
+ * (Safari cannot, and gets JPEG). Drawing it again also drops the location the camera wrote into it. The server checks and
+ * cleans it again, and stores it as WebP.
  */
 export async function shrinkPhoto(file: Blob): Promise<Uint8Array> {
   const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-  const scale = Math.min(1, SIDE / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, PHOTO_SIDE / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
   canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", 0.8));
+  const quality = PHOTO_QUALITY / 100;
+  let blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/webp", quality));
+  // A browser that cannot make WebP answers with a PNG, which is much larger: use JPEG then.
+  if (!blob || blob.type !== "image/webp") blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", quality));
   if (!blob) throw new Error("The photo could not be read.");
   return new Uint8Array(await blob.arrayBuffer());
 }

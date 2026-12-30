@@ -4,6 +4,7 @@ import sharp from "sharp";
 import { expect, test, type Page } from "@playwright/test";
 import { openMenu } from "./menu";
 import { addRoomType, addRoomsForm } from "./rooms-ui";
+import { fillGuestId } from "./guest-id";
 
 const PASSWORD = "my-own-password-1";
 const PIN = "246810";
@@ -81,6 +82,7 @@ test("a booking is made, found and edited on the front desk without the internet
   await expect(form.getByRole("row", { name: /Amount to pay/ })).toContainText("₹3,600");
   await expect(form.getByText("Listed price: ₹2,000 per night")).toBeVisible();
   await form.getByLabel("Paid now (₹), leave empty for none").fill("1000"); // partly paid
+  await fillGuestId(form);
   await form.getByRole("button", { name: "Save booking" }).click();
 
   const list = page.getByRole("region", { name: "Bookings" });
@@ -113,8 +115,8 @@ test("a booking is made, found and edited on the front desk without the internet
   // A second guest, then make them the main guest (who is on the bill).
   // An ID photo taken offline waits on the device, and only with the guest's consent.
   const png = await sharp({ create: { width: 64, height: 40, channels: 3, background: "#336699" } }).png().toBuffer();
-  await edit.getByLabel(/take with the camera/).setInputFiles({ name: "id.png", mimeType: "image/png", buffer: png });
-  await expect(edit.getByText("ID photos saved: 1 of 2")).toBeVisible();
+  await edit.getByLabel(/take them with the camera/).setInputFiles({ name: "id.png", mimeType: "image/png", buffer: png });
+  await expect(edit.getByText(/ID photos: 2 of 2/)).toBeVisible(); // the one given with the booking, and this one
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(edit.getByRole("alert")).toContainText("agrees to the ID photo being kept, or remove the photo"); // refused without consent
   await edit.getByLabel(/The guest agrees to the ID photo/).first().check();
@@ -185,6 +187,7 @@ test("a booking is made, found and edited on the front desk without the internet
   await expect(fromCalendar.getByLabel("Check-in date")).toHaveValue(today);
   await fromCalendar.getByLabel("Guest name").fill("Walk In");
   await fromCalendar.getByLabel("Phone").fill("9");
+  await fillGuestId(fromCalendar);
   await fromCalendar.getByRole("button", { name: "Save booking" }).click();
   await expect(grid).toBeVisible();
 
@@ -213,6 +216,7 @@ test("a booking is made, found and edited on the front desk without the internet
   await doomed.getByLabel("Check-in date").fill("2031-06-01");
   await doomed.getByLabel("Checkout date").fill("2031-06-03");
   await doomed.getByLabel(/Room \(only/).selectOption({ label: "Room 101" });
+  await fillGuestId(doomed);
   await doomed.getByRole("button", { name: "Save booking" }).click();
   await list.getByRole("button", { name: "Open Cancel Me" }).click();
   const cancel = page.getByRole("region", { name: "Cancel booking" });

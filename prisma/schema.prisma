@@ -529,6 +529,13 @@ model Guest {
   purposeOfVisit     String         @default("") @map("purpose_of_visit")
   nextDestination    String         @default("") @map("next_destination")
   addressAbroad      String         @default("") @map("address_abroad")
+  /// The ID the guest showed: aadhaar, driving_licence, passport or other ("" before IDs were asked for), and for "other" its name.
+  idType             String         @default("") @map("id_type")
+  idTypeOther        String         @default("") @map("id_type_other")
+  /// The ID number, encrypted by the app (the same kind of key as the ID photos). Never read by a list.
+  idNumberEnc        String         @default("") @map("id_number_enc")
+  /// The last 4 characters of the number: all that a list, a search or the masked display needs.
+  idLast4            String         @default("") @map("id_last4")
   hotel              Hotel          @relation(fields: [hotelId], references: [id])
   bookings           BookingGuest[]
   idPhotos           IdPhoto[]

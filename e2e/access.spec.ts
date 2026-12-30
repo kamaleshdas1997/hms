@@ -61,6 +61,7 @@ const APIS: { method: "GET" | "POST"; path: string; manager: number | "any"; own
   { method: "GET", path: "/api/id-photos/not-a-real-token", manager: 403, owner: 403 },
   { method: "GET", path: "/api/offline/snapshot", manager: "any", owner: "any" },
   { method: "GET", path: "/api/offline/version", manager: "any", owner: "any" },
+  { method: "GET", path: "/api/guests/id-number/00000000-0000-4000-8000-000000000000", manager: "any", owner: 400 },
   { method: "POST", path: "/api/offline/device", manager: "any", owner: "any" },
   // Without a login, a device's changes are kept only when it proves who it is and its access has ended. A bad body is refused.
   { method: "POST", path: "/api/offline/sync", manager: "any", owner: "any", anon: 400 },

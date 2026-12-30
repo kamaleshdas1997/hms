@@ -81,6 +81,10 @@ export const guestSchema = z.object({
   address: z.string().trim().max(300).default(""),
   /** "Indian" unless said otherwise. A foreign guest also needs the passport and visa details of Form C. */
   nationality: z.string().trim().min(1).max(60).default("Indian"),
+  /** The ID the guest showed: its type (and for "other" its name) and, when typed now, its number. The number is only ever sent to the server, which keeps it encrypted: it is not in a snapshot. */
+  idType: z.enum(["", "aadhaar", "driving_licence", "passport", "other"]).default(""),
+  idTypeOther: z.string().trim().max(40).default(""),
+  idNumber: z.string().trim().max(40).optional(),
   ...Object.fromEntries(FOREIGN_KEYS.map((k) => [k, z.string().trim().max(300).default("")])) as Record<ForeignKey, z.ZodDefault<z.ZodString>>,
 });
 export type GuestData = z.infer<typeof guestSchema>;
@@ -93,6 +97,8 @@ export interface GuestRecord extends GuestData {
   idPhotosErased?: number;
   /** When the guest agreed to their ID photo being kept. */
   consentAt?: string | null;
+  /** The last 4 characters of the saved ID number, for showing it masked. Empty when there is none. */
+  idLast4?: string;
 }
 
 /** Guests of this hotel matching what was typed: part of the name, or digits of the phone. */

@@ -7,6 +7,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { openMenu } from "./menu";
 import { addRoomType, addRoomsForm } from "./rooms-ui";
+import { fillGuestId } from "./guest-id";
 
 const PASSWORD = "my-own-password-1";
 const PIN = "246810";
@@ -127,6 +128,7 @@ test("pictures of the pages", async ({ page, browser }, info) => {
   await form.getByLabel("Room type").selectOption({ index: 1 });
   await form.getByLabel(/^Room \(only/).selectOption({ label: "Room 101" });
   await form.getByLabel("Paid now (₹), leave empty for none").fill("1000");
+  await fillGuestId(form);
   await form.getByRole("button", { name: "Save booking" }).click();
   const list = page.getByRole("region", { name: "Bookings" });
   await expect(list.getByText("Ravi Kumar", { exact: true })).toBeVisible();
