@@ -185,8 +185,8 @@ test("a GST bill starts with GST on, and unticking GST bill leaves who and when"
   await expect(gstSummary.getByRole("table", { name: "Credit notes taken off" })).toBeVisible();
   await expect(gstSummary.getByRole("region", { name: "Bills by device series" })).toContainText(/Series [A-Z]+, year \d{4}/);
 
-  // The same period as a CSV file for Excel: a byte-order mark first, the notice, and ₹ in the headings.
-  const gstFile = await page.request.get((await reports.getByRole("link", { name: /Download GST summary as CSV/ }).getAttribute("href"))!);
+  // The same period as an Excel file: a real .xlsx (a zip), downloaded as an attachment.
+  const gstFile = await page.request.get((await reports.getByRole("link", { name: /Download GST summary as an Excel file/ }).getAttribute("href"))!);
   expect(gstFile.status()).toBe(200);
   expect(gstFile.headers()["content-type"]).toContain("spreadsheetml.sheet");
   expect(gstFile.headers()["content-disposition"]).toMatch(/attachment; filename="gst-.*\.xlsx"/);
