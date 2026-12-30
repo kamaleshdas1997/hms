@@ -7,7 +7,6 @@ import { localDb } from "@/local/vault";
 import { dayOf } from "@/shared/offline";
 import { bookingsAffected, ROOM_STATUS_LABEL, type RoomStatusName, type RoomStatusRecord } from "@/shared/room-status";
 import { useDeskData, type Data } from "./bookings";
-import { Check } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/shadcn/dialog";
 import { Actions, Button, Chip, Labeled, Notice, PageHeader } from "@/components/ui";
@@ -50,10 +49,10 @@ function Body({ data }: { data: Data }) {
               </div>
               {s?.status === "repair" && <p className="m-0 text-sm text-muted-foreground">From {s.repairFrom} until {s.repairTo}{s.note && ` · ${s.note}`}</p>}
               {s && s.status !== "repair" && s.note && <p className="m-0 text-sm text-muted-foreground">{s.note}</p>}
-              {/* Whether the change has reached the server: a change waits on this device until it has. */}
-              {s && (data.waiting.has(r.id)
-                ? <p role="status" className="m-0 text-xs text-muted-foreground">Not on the server yet. It is sent as soon as there is a connection.</p>
-                : <p className="m-0 flex items-center gap-1 text-xs text-muted-foreground"><Check className="size-3" aria-hidden="true" />Saved on the server</p>)}
+              {/* Said only while a change is still waiting on this device. Once it is on the server there is nothing to say. */}
+              {s && data.waiting.has(r.id) && (
+                <p role="status" className="m-0 text-xs text-muted-foreground">Not on the server yet. It is sent as soon as there is a connection.</p>
+              )}
               {canMark && (
                 <Actions className="mt-auto">
                   {name !== "clean" && <Button variant="secondary" type="button" onClick={() => void mark(r.id, "clean")}>Mark room {r.number} clean</Button>}
