@@ -23,7 +23,7 @@ The running app's own login, `hms_web`, can never create or change tables.
 ## Decisions
 
 - **No hotel data exists** (the database was wiped on 1 January 2027; only the super admin is left), so no data is moved. The plan's "move existing hotels" step (S12) becomes "remove the hotel tables from `hms`", and there is no per-hotel switch between old tables and a schema.
-- **Tests run in GitHub Actions** (a Supabase is started in the job). There is no local Supabase, so each task is made on its own branch and merged into `develop` through a pull request once its checks are green.
+- **Tests run in GitHub Actions** (a Supabase is started in the job). There is no local Supabase, and only `develop` and `main` are used (no work branches): each task is pushed to `develop` in small steps, its checks run there, and `main` follows only from a green `develop`.
 - **Drizzle and the schema per hotel go ahead**, not deferred.
 - **Backups are our own.** The nightly copies are the only backups of hotel data and are set up before any real hotel is added.
 - Open: how many hotels to expect in the first year (the load test assumes about 50), and which Supabase plan each project is on.
@@ -81,4 +81,4 @@ S14 comes early because S10 needs the `hms_provisioner` login it creates. S2 (#1
 - **Changes made while the rewrite runs.** New features in `src/server` during S5 and S6 cause conflicts. Pause them, or finish a feature file first.
 - **One database for every hotel.** A bad migration or a very busy hotel can affect all of them. That is why each hotel has its own backup (S15), and why a failed migration stops the deploy (S16).
 - **A migration that stops halfway.** Some hotels would be ahead of others. The record of each schema and the rule that every migration works with the previous release keep both working.
-- **Testing only in CI.** Each change is proven after a push, so tasks are kept small and each is merged only when its checks are green.
+- **Testing only in CI.** Each change is proven after a push to `develop`, so steps are kept small, and `main` is moved forward only from a green `develop`.

@@ -1,6 +1,6 @@
 # Checks on every change
 
-There is no local database for the tests: they run in GitHub Actions, so a change is trusted once its checks are green. Work on a branch, open a pull request into `develop`, and merge it when the checks pass.
+There is no local database for the tests: they run in GitHub Actions, so a change is trusted once its checks are green. Only `develop` and `main` are used, with no work branches: each push to `develop` runs the checks, a failure is fixed in the next commit (or the last green commit is restored), and `main` is updated, as a fast-forward, only from a `develop` whose checks are green.
 
 | Workflow | Runs when | What it does |
 | --- | --- | --- |

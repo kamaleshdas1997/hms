@@ -130,7 +130,7 @@ The plan is in [guest-id-and-police-report.md](guest-id-and-police-report.md). T
 
 ## Phase 8: Platform: Drizzle and a schema for each hotel
 
-The plan is in [platform-plan.md](platform-plan.md). S-numbers are the plan's names; the numbers are the GitHub issues. Backups are #19 in Phase 1 and must be done before any real hotel is added. Tests run in GitHub Actions, so each task is made on its own branch and merged through a pull request when its checks are green.
+The plan is in [platform-plan.md](platform-plan.md). S-numbers are the plan's names; the numbers are the GitHub issues. Backups are #19 in Phase 1 and must be done before any real hotel is added. Tests run in GitHub Actions and only `develop` and `main` are used: each step is pushed to `develop`, and `main` follows from a green `develop`.
 
 - [ ] [#111](https://github.com/kamaleshdas1997/hms/issues/111) S1: Run every check on every pull request
 - [ ] [#126](https://github.com/kamaleshdas1997/hms/issues/126) S14: Prepare the Supabase projects (needs #111)
