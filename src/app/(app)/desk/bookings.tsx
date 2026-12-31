@@ -109,7 +109,6 @@ const HEAD = "px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted
 /** A status with a dot of its colour in front: a word as well as a colour. */
 const PILL = "inline-flex items-center gap-1.5";
 const Dot = () => <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />;
-const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
 
 /** The status buttons above the list: "All" first, then each status the app knows. */
 const STATUS_FILTERS: [string, string][] = [["all", "All"], ...Object.entries(STATUS)];
@@ -212,20 +211,15 @@ function BookingList({ data, canEdit, go }: { data: Data; canEdit: boolean; go: 
                 return (
                   <TableRow key={b.id} className="transition-colors hover:bg-primary/5">
                     <TableCell className="px-4 py-3.5 align-top whitespace-normal">
-                      <div className="flex items-start gap-3">
-                        <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary">{initialsOf(b.guestName)}</span>
-                        <div className="min-w-0">
-                          <strong className="block font-semibold leading-tight">{b.guestName}</strong>
-                          <small className="mt-0.5 flex items-center gap-1 text-muted-foreground"><Phone className="size-3" aria-hidden="true" />{b.guestPhone}</small>
-                          {(data.waiting.has(b.id) || idMissing(b)) && (
-                            <span className="mt-1.5 flex flex-wrap gap-1.5">
-                              {data.waiting.has(b.id) && <Chip tone="neutral">Not confirmed yet</Chip>}
-                              {idMissing(b) && <Chip tone="warning">ID missing</Chip>}
-                            </span>
-                          )}
-                          <small className="mt-1.5 block text-muted-foreground md:hidden">Room {roomNumbers} · {formatDay(b.checkIn)} to {formatDay(b.checkOut)} · {rupees(total)}</small>
-                        </div>
-                      </div>
+                      <strong className="block font-semibold leading-tight">{b.guestName}</strong>
+                      <small className="mt-0.5 flex items-center gap-1 text-muted-foreground"><Phone className="size-3" aria-hidden="true" />{b.guestPhone}</small>
+                      {(data.waiting.has(b.id) || idMissing(b)) && (
+                        <span className="mt-1.5 flex flex-wrap gap-1.5">
+                          {data.waiting.has(b.id) && <Chip tone="neutral">Not confirmed yet</Chip>}
+                          {idMissing(b) && <Chip tone="warning">ID missing</Chip>}
+                        </span>
+                      )}
+                      <small className="mt-1.5 block text-muted-foreground md:hidden">Room {roomNumbers} · {formatDay(b.checkIn)} to {formatDay(b.checkOut)} · {rupees(total)}</small>
                     </TableCell>
                     <TableCell className="px-4 py-3.5 align-top whitespace-normal max-md:hidden">
                       <span className="inline-flex items-center gap-1.5 font-semibold"><BedDouble className="size-4 text-muted-foreground" aria-hidden="true" />Room {roomNumbers}</span>
