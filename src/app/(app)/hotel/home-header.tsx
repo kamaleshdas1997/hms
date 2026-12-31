@@ -26,7 +26,7 @@ export function HomeHeader({ name, canBook }: { name: string; canBook: boolean }
             <Clock className="size-4 text-muted-foreground" aria-hidden="true" />
             <div className="leading-tight">
               <strong className="block text-base font-semibold tabular-nums">
-                {date ? date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "--:--:--"}
+                {date ? date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit", hour12: true }) : "--:--:--"}
               </strong>
               <span className="block text-xs text-muted-foreground">
                 {date ? date.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" }) : " "}
