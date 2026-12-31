@@ -37,10 +37,12 @@ beforeEach(() => {
   google = new FakeGoogle();
   fallback = memoryPhotoStore();
   forgetAccessTokens();
-  // The photo store of a request, with this test's Google and the private bucket in memory.
-  setPhotoStore(routedPhotoStore({
+  // The photo store of a request, with this test's Google and the private bucket in memory. A real request makes a new one each time, so
+  // that what it knows of a hotel's setting is never older than the request: this one does the same.
+  const request = () => routedPhotoStore({
     hotelStorage: { findUnique: (args: never) => withDb({ userId: owner.userId, hotelId: hotel.id }, (db) => db.hotelStorage.findUnique(args)) },
-  } as never, fallback, google.fetch));
+  } as never, fallback, google.fetch);
+  setPhotoStore({ put: (path, bytes) => request().put(path, bytes), get: (ref) => request().get(ref), remove: (ref) => request().remove(ref) });
 });
 
 const stateOf = (url: string) => new URL(url).searchParams.get("state")!;

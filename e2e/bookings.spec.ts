@@ -50,7 +50,8 @@ test("a booking is made, found and edited on the front desk without the internet
   await one.getByRole("button", { name: "Add room" }).click();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("link", { name: "Open room 101" })).toBeVisible();
-  await expect(page.getByText("12.5%", { exact: true })).toBeVisible();
+  // The rate is shown on the room's card only for a GST registered hotel; this one is not, so it says "None".
+  await expect(page.getByText("None", { exact: true }).first()).toBeVisible();
 
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
@@ -124,7 +125,6 @@ test("a booking is made, found and edited on the front desk without the internet
   // The main guest needs an ID: type, number and a photo (the first guest's two photos are already there).
   await edit.getByLabel("Guest 2 id type").selectOption({ label: "Aadhaar" });
   await edit.getByLabel("Guest 2 id number").fill("987654321098");
-  await edit.getByLabel("Guest 2 the guest agrees to the ID photo being kept").check();
   await edit.locator('input[type="file"]').last().setInputFiles({ name: "id2.png", mimeType: "image/png", buffer: png });
   await edit.getByLabel("Checkout date").fill("2031-05-13");
   await expect(edit.getByRole("row", { name: /Amount to pay/ })).toContainText("₹5,400"); // the agreed 1800 carries to the added night

@@ -159,7 +159,7 @@ test("every page and API refuses the wrong role and the wrong hotel", async ({ b
   // The health check is open to everyone and shows no data.
   const health = await anon.context.request.get("/api/health");
   expect(health.status()).toBe(200);
-  expect(Object.keys(await health.json()).sort()).toEqual(["ok", "release"]);
+  expect(Object.keys(await health.json()).sort()).toEqual(["dbMs", "ok", "release"]);
 
   // The security headers reach every kind of response.
   const response = await anon.context.request.get("/login");

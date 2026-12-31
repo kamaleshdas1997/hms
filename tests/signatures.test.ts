@@ -40,15 +40,15 @@ beforeAll(async () => {
 
 describe("a booking's signature, as the list of bookings tells it", () => {
   it("is flagged on the booking that has one and on no other, and costs no extra query per booking", async () => {
-    const signed = stay("2027-05-01", "2027-05-03");
-    const plain = stay("2027-06-01", "2027-06-03");
+    const signed = stay("2028-05-01", "2028-05-03");
+    const plain = stay("2028-06-01", "2028-06-03");
     await run(owner, (db) => saveBooking(db, owner, signed));
     await run(owner, (db) => saveBooking(db, owner, plain));
     await run(owner, async (db) => storeSignature(db, owner, { id: randomUUID(), bookingId: signed.id, bytes: await scribble(), consent: true, signedAt: new Date().toISOString() }));
     const list = await listBookings(owner);
     expect(list.find((b) => b.id === signed.id)?.signed).toBe(true);
     expect(list.find((b) => b.id === plain.id)?.signed).toBeUndefined();
-    const few = await countQueries(() => listBookings(owner, { from: "2027-05-01", to: "2027-05-05" }));
+    const few = await countQueries(() => listBookings(owner, { from: "2028-05-01", to: "2028-05-05" }));
     const many = await countQueries(() => listBookings(owner));
     expect(many.queries).toBe(few.queries);
   });

@@ -89,7 +89,7 @@ describe("the app owner changing a hotel's details", () => {
     await updateHotelDetails(superUser, hotel.id, { ...valid, name: "Profile Hotel (renamed)", address: "From the app owner" });
     expect(await getProfile(await hotel.owner())).toMatchObject({ name: "Profile Hotel (renamed)", address: "From the app owner" });
     await expect(updateHotelDetails(superUser, hotel.id, { ...valid, gstin: "23CKXPDD4377E12" })).rejects.toThrow("not a valid GSTIN");
-    const audit = await admin.query("select after from audit_log where action = 'hotel.updated' and hotel_id = $1 and actor_id = $2 order by created_at desc limit 1", [hotel.id, superUser.userId]);
+    const audit = await admin.query("select after from audit_log where action = 'hotel.updated' and hotel_id = $1 and actor_user_id = $2 order by created_at desc limit 1", [hotel.id, superUser.userId]);
     expect(audit.rows[0]).toMatchObject({ after: { name: "Profile Hotel (renamed)" } });
   });
 

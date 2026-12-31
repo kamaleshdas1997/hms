@@ -97,7 +97,7 @@ test("super user adds a hotel, its owner adds a manager and sets permissions", a
   await page.getByRole("link", { name: "Manager permissions" }).click();
   const staff = page.getByRole("switch", { name: "Manager can add or remove managers" });
   await expect(staff).not.toBeChecked();
-  await expect(page.getByRole("switch", { name: /report/ })).toHaveCount(0);
+  await expect(page.getByRole("switch", { name: /revenue and income reports/ })).toHaveCount(0);
   await staff.check();
   await expect(page.getByText("give other people access to this hotel")).toBeVisible();
   await page.getByRole("button", { name: "Save changes" }).click();

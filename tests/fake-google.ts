@@ -1,4 +1,7 @@
 /** A stand-in for Google: the token service and a Drive that keeps files in memory. */
+/** Real Drive ids are never given twice. One counter for every fake, so that two tests never get the same file id. */
+let issued = 0;
+
 export class FakeGoogle {
   /** The account the owner signs in with. */
   email = "owner@example.com";
@@ -9,7 +12,6 @@ export class FakeGoogle {
   /** What the token service answers to a refresh: ok, or the error Google gives when the owner took the permission back. */
   refresh: "ok" | "revoked" | "down" = "ok";
   failNext: { status: number; reason?: string } | null = null;
-  private n = 0;
 
   fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = String(input);
@@ -35,7 +37,7 @@ export class FakeGoogle {
     }
     if (url.includes("/oauth2/v3/userinfo")) return Response.json({ email: this.email });
     if (method === "POST" && url.includes("/drive/v3/files") && !url.includes("/upload/")) {
-      const made = `folder-${++this.n + 100}`;
+      const made = `folder-${++issued}`;
       this.folders.add(made);
       return Response.json({ id: made });
     }
@@ -47,7 +49,7 @@ export class FakeGoogle {
       const marker = "Content-Type: application/octet-stream\r\n\r\n";
       const start = body.indexOf(marker) + marker.length;
       const end = body.lastIndexOf("\r\n--");
-      const id = `file-${++this.n}`;
+      const id = `file-${++issued}`;
       this.files.set(id, { name: meta.name, parent: meta.parents[0]!, bytes: new Uint8Array(body.subarray(start, end)) });
       return Response.json({ id });
     }

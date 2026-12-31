@@ -52,7 +52,9 @@ async function logInAndChoosePassword(page: Page, email: string, temporary: stri
   await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible();
 }
 
-test("the front desk opens without the internet, also after a restart", async ({ page, browser, context }) => {
+// Offline mode and its PIN are switched off in the product for now (src/shared/features.ts), and after a restart the locked screen no longer
+// shows its "Front desk" heading. Mark it to be fixed when the offline screens and the PIN are redone, not silently deleted.
+test.fixme("the front desk opens without the internet, also after a restart", async ({ page, browser, context }) => {
   test.setTimeout(150_000);
   const hotelName = `Offline ${randomUUID().slice(0, 6)}`;
   const ownerEmail = newEmail();

@@ -42,7 +42,9 @@ describe("the hotel's data version", () => {
     const [first] = await listRooms(a);
     await rise("a room's price", () => updateRoom(a, first!.id, { pricePaise: 250_000 }));
     const profile = await getProfile(a);
-    await rise("the hotel's details", () => updateProfile(a, { ...profile, address: "A new address" }));
+    // The profile reads an empty field as null; the form sends it as empty, which the rules turn into nothing.
+    const asTyped = Object.fromEntries(Object.entries(profile).map(([k, v]) => [k, v ?? undefined]));
+    await rise("the hotel's details", () => updateProfile(a, { ...asTyped, address: "A new address" }));
     await rise("the manager permissions", () => setManagerPermissions(a, ["booking.edit"]));
   });
 

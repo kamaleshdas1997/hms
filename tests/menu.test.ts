@@ -13,6 +13,7 @@ describe("main menu", () => {
     expect(labels({ isSuperUser: true, role: null, permissions: new Set() })).toEqual([
       "Hotels",
       "Add a hotel",
+      "App details",
       "Default permissions",
       "Plans and invoices",
     ]);
@@ -22,6 +23,7 @@ describe("main menu", () => {
     expect(labels({ isSuperUser: true, role: "owner", permissions: all })).toEqual([
       "Hotels",
       "Add a hotel",
+      "App details",
       "Default permissions",
       "Plans and invoices",
       "Home",

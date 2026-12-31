@@ -7,7 +7,6 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 export async function fillGuestId(form: Locator, type = "Aadhaar", number = "123456789012"): Promise<void> {
   await form.getByLabel("ID type").selectOption({ label: type });
   await form.getByLabel("ID number").fill(number);
-  await form.getByLabel("The guest agrees to the ID photo being kept").check();
   await form.locator('input[type="file"]').first().setInputFiles({ name: "id.png", mimeType: "image/png", buffer: PNG });
   await expect(form.getByRole("list", { name: "ID photos chosen" })).toBeVisible();
 }

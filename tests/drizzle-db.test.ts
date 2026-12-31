@@ -57,15 +57,13 @@ describe("withDrizzleDb", () => {
     expect(writes).toBe(1);
   });
 
-  it("keeps no value in the error of a refused statement", async () => {
+  it("keeps no value in the error of a statement that fails", async () => {
     const key = `SECRET-GUEST-${Date.now()}`;
-    const at = new Date("2027-01-01T00:00:00Z");
-    const insert = (db: Parameters<Parameters<typeof withDrizzleDb>[1]>[0]) => db.execute(sql`insert into hms.rate_limits (key, window_start, count) values (${key}, ${at}, 1)`);
-    await withDrizzleDb({}, insert); // the first one is saved
-    // The second breaks the primary key. The driver's detail would say Key (key, window_start)=(SECRET-GUEST-…), and Drizzle's message holds the SQL and the values.
-    const error = await withDrizzleDb({}, insert).catch((e: Error) => e);
+    // Postgres says: invalid input syntax for type integer: "SECRET-GUEST-…". Drizzle's own message holds the SQL and the values as well.
+    const error = await withDrizzleDb({}, (db) => db.execute(sql`select ${key}::int`)).catch((e: Error) => e);
     expect(error).toBeInstanceOf(Error);
-    expect((error as Error).message).not.toMatch(new RegExp(`${key}|Failed query|params`));
+    expect((error as Error).message).not.toMatch(new RegExp(`${key}|Failed query|params|select`));
+    expect((error as Error & { code?: string }).code).toBe("22P02");
   });
 });
 

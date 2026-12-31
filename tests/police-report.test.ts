@@ -99,10 +99,12 @@ describe("the monthly police register file", () => {
     const book = new ExcelJS.Workbook();
     await book.xlsx.load(file.bytes as unknown as ArrayBuffer);
     const sheet = book.getWorksheet("Police register")!;
-    const names = sheet.getColumn("name").values.slice(2);
+    const headers = sheet.getRow(1).values as (string | undefined)[];
+    const column = (header: string) => sheet.getColumn(headers.indexOf(header));
+    const names = column("Guest name").values.slice(2);
     expect(names).toEqual(["Ravi Kumar", "Meena Rao"]);
-    expect(sheet.getColumn("idNumber").values.slice(2)).toEqual(["123456789012", "123456789012"]);
-    expect(sheet.getColumn("rooms").values.slice(2)).toEqual(["101", "101"]);
+    expect(column("ID number").values.slice(2)).toEqual(["123456789012", "123456789012"]);
+    expect(column("Room").values.slice(2)).toEqual(["101", "101"]);
     expect(sheet.getImages()).toHaveLength(2); // Ravi's ID photo and signature
     expect(sheet.getCell("S3").value).toBe("Not signed"); // Meena has none
     expect(book.getWorksheet("About")).toBeTruthy();

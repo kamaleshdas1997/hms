@@ -26,7 +26,7 @@ describe("the Drizzle description of the database", () => {
         if (sql === "date") expect(column.dataType, `${table.name}.${column.name}`).toBe("string"); // converted in one place, never by the driver
         if (sql.startsWith("timestamp")) expect(column.dataType, `${table.name}.${column.name}`).toBe("date");
         if (sql === "bigint") expect(column.dataType, `${table.name}.${column.name}`).toBe("number");
-        kinds.add(sql.replace(/\(\d+\)/, ""));
+        kinds.add(sql.replace(/\s*\(\d+\)/, ""));
       }
     }
     expect([...kinds]).toEqual(expect.arrayContaining(["date", "timestamp with time zone", "bigint", "jsonb", "text[]", "uuid"]));
