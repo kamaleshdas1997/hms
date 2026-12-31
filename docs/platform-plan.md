@@ -27,7 +27,6 @@ The running app's own login, `hms_web`, can never create or change tables.
 - **Drizzle and the schema per hotel go ahead**, not deferred.
 - **Backups are our own.** The nightly copies are the only backups of hotel data and are set up before any real hotel is added.
 - **Fewer than 50 hotels are expected in the first year.** The load test (S17) uses 50 as the upper bound, so it leaves room.
-- Open: which Supabase plan each project is on.
 
 ## Checked against the repository (1 January 2027)
 
