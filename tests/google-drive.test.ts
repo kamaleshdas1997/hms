@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   accessToken, authorizeUrl, deleteFile, downloadFile, DriveDisconnectedError, DriveUnavailableError, exchangeCode, folderIsUsable, forgetAccessTokens,
-  uploadFile, type GoogleConfig,
+  redirectFor, uploadFile, type GoogleConfig,
 } from "@/server/google-drive";
 import { openText, sealText } from "@/server/photo-crypto";
 import { FakeGoogle } from "./fake-google";
@@ -20,6 +20,23 @@ let google: FakeGoogle;
 beforeEach(() => {
   google = new FakeGoogle();
   forgetAccessTokens();
+});
+
+describe("the redirect address", () => {
+  const both = { ...config, redirectUri: "http://localhost:3000/api/google-drive/callback,https://hms.example/api/google-drive/callback" };
+  it("takes the address that matches where the person came from, when the setting lists several", () => {
+    expect(redirectFor(both, "localhost:3000").redirectUri).toBe("http://localhost:3000/api/google-drive/callback");
+    expect(redirectFor(both, "hms.example").redirectUri).toBe("https://hms.example/api/google-drive/callback");
+    expect(redirectFor({ ...both, redirectUri: both.redirectUri.replace(",", " , ") }, "hms.example").redirectUri).toBe("https://hms.example/api/google-drive/callback");
+  });
+  it("falls back to the first address for an unknown host, and leaves a single address as it is", () => {
+    expect(redirectFor(both, "other.example").redirectUri).toBe("http://localhost:3000/api/google-drive/callback");
+    expect(redirectFor(both, null).redirectUri).toBe("http://localhost:3000/api/google-drive/callback");
+    expect(redirectFor(config, "anything").redirectUri).toBe(config.redirectUri);
+  });
+  it("sends Google one address, never the whole list", () => {
+    expect(new URL(authorizeUrl(redirectFor(both, "hms.example"), "s")).searchParams.get("redirect_uri")).toBe("https://hms.example/api/google-drive/callback");
+  });
 });
 
 describe("signing in with Google", () => {

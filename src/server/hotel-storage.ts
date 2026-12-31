@@ -5,7 +5,7 @@ import { withDb } from "./db";
 import { AppError, ForbiddenError } from "./errors";
 import {
   accessToken, accountEmail, authorizeUrl, createFolder, DriveDisconnectedError, DriveUnavailableError, exchangeCode, folderIsUsable,
-  googleConfig, requireGoogleConfig,
+  googleConfig, redirectFor, requireGoogleConfig,
 } from "./google-drive";
 import { openText, photoKey, sealText } from "./photo-crypto";
 
@@ -89,10 +89,10 @@ function owner(actor: Actor) {
 }
 
 /** Where to send the owner to sign in with Google. The `state` ties the answer to this person and this hotel, for ten minutes. */
-export function startConnect(actor: Actor, now = new Date()): string {
+export function startConnect(actor: Actor, now = new Date(), host: string | null = null): string {
   const hotel = owner(actor);
   const body = Buffer.from(`${actor.userId}.${hotel.id}.${now.getTime() + STATE_MINUTES * 60_000}`).toString("base64url");
-  return authorizeUrl(requireGoogleConfig(), `${body}.${sign(body)}`);
+  return authorizeUrl(redirectFor(requireGoogleConfig(), host), `${body}.${sign(body)}`);
 }
 
 function checkState(actor: Actor, hotelId: string, state: string, now: Date) {
@@ -105,10 +105,10 @@ function checkState(actor: Actor, hotelId: string, state: string, now: Date) {
 }
 
 /** Finishes the sign-in: keeps the token (encrypted) and makes the hotel's folder, or finds it again when the same account returns. */
-export async function finishConnect(actor: Actor, code: string, state: string, send: typeof fetch = fetch, now = new Date()): Promise<void> {
+export async function finishConnect(actor: Actor, code: string, state: string, send: typeof fetch = fetch, now = new Date(), host: string | null = null): Promise<void> {
   const hotel = owner(actor);
   checkState(actor, hotel.id, state, now);
-  const config = requireGoogleConfig();
+  const config = redirectFor(requireGoogleConfig(), host); // the same address as at the start: Google checks they match
   const chosen = await withDb(scopeOf(actor), (db) => db.hotelStorage.findUnique({ where: { hotelId: hotel.id }, select: { provider: true, folderId: true, googleEmail: true } }), { retry: true });
   if (chosen?.provider !== "google_drive") throw new AppError("The app owner has not switched this hotel to Google Drive.");
 

@@ -2,11 +2,12 @@ import { AppError, ForbiddenError } from "@/server/errors";
 import { DriveDisconnectedError, DriveUnavailableError } from "@/server/google-drive";
 import { finishConnect } from "@/server/hotel-storage";
 import { getActor } from "@/server/request";
+import { publicHost, publicOrigin } from "@/server/request-origin";
 
 export const dynamic = "force-dynamic";
 
 const back = (request: Request, result: string, message?: string) => {
-  const url = new URL("/hotel/settings", request.url);
+  const url = new URL("/hotel/settings", publicOrigin(request));
   url.searchParams.set("drive", result);
   if (message) url.searchParams.set("why", message.slice(0, 200));
   return Response.redirect(url, 303);
@@ -22,7 +23,7 @@ export async function GET(request: Request) {
   // The owner pressed "Cancel" at Google, or Google refused: nothing was connected.
   if (query.get("error") || !code || !state) return back(request, "cancelled");
   try {
-    await finishConnect(actor, code, state);
+    await finishConnect(actor, code, state, fetch, new Date(), publicHost(request));
     return back(request, "connected");
   } catch (error) {
     if (error instanceof ForbiddenError) return new Response(error.message, { status: 403, headers: { "Cache-Control": "no-store" } });

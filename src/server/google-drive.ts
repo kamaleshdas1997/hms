@@ -26,6 +26,17 @@ export class DriveUnavailableError extends Error {
 
 export interface GoogleConfig { clientId: string; clientSecret: string; redirectUri: string }
 
+/**
+ * GOOGLE_REDIRECT_URI may list several addresses, separated by commas (one for local work, one for the live site). The one used is
+ * the one on the address the person came by, so the same settings work in both places. Each must be added to the OAuth client in
+ * Google Cloud exactly as written.
+ */
+export function redirectFor(config: GoogleConfig, host: string | null): GoogleConfig {
+  const all = config.redirectUri.split(/[,\s]+/).filter(Boolean);
+  const match = host ? all.find((uri) => { try { return new URL(uri).host === host; } catch { return false; } }) : undefined;
+  return { ...config, redirectUri: match ?? all[0] ?? config.redirectUri };
+}
+
 /** Null while the app owner has not set Google up: the Drive option is then shown as not available. */
 export function googleConfig(): GoogleConfig | null {
   const clientId = process.env.GOOGLE_CLIENT_ID;
