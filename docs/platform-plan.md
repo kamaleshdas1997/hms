@@ -26,7 +26,8 @@ The running app's own login, `hms_web`, can never create or change tables.
 - **Tests run in GitHub Actions** (a Supabase is started in the job). There is no local Supabase, and only `develop` and `main` are used (no work branches): each task is pushed to `develop` in small steps, its checks run there, and `main` follows only from a green `develop`.
 - **Drizzle and the schema per hotel go ahead**, not deferred.
 - **Backups are our own.** The nightly copies are the only backups of hotel data and are set up before any real hotel is added.
-- Open: how many hotels to expect in the first year (the load test assumes about 50), and which Supabase plan each project is on.
+- **Fewer than 50 hotels are expected in the first year.** The load test (S17) uses 50 as the upper bound, so it leaves room.
+- Open: which Supabase plan each project is on.
 
 ## Checked against the repository (1 January 2027)
 
