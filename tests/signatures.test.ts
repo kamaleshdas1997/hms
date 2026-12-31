@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/auth";
-import { saveBooking } from "@/server/bookings";
-import { withDb } from "@/server/db";
+import { listBookings, saveBooking } from "@/server/bookings";
+import { countQueries, withDb } from "@/server/db";
 import { memoryPhotoStore, setPhotoStore } from "@/server/photo-store";
 import { createRoomType, createRooms } from "@/server/rooms";
 import { cleanSignature, readSignatures, storeSignature } from "@/server/signatures";
@@ -36,6 +36,22 @@ beforeAll(async () => {
   owner = await hotel.owner();
   const type = await createRoomType(owner, { name: "Double" });
   roomId = (await createRooms(owner, [{ number: "101", roomTypeId: type, pricePaise: 200_000, gstRateBp: 500 }]))[0]!;
+});
+
+describe("a booking's signature, as the list of bookings tells it", () => {
+  it("is flagged on the booking that has one and on no other, and costs no extra query per booking", async () => {
+    const signed = stay("2027-05-01", "2027-05-03");
+    const plain = stay("2027-06-01", "2027-06-03");
+    await run(owner, (db) => saveBooking(db, owner, signed));
+    await run(owner, (db) => saveBooking(db, owner, plain));
+    await run(owner, async (db) => storeSignature(db, owner, { id: randomUUID(), bookingId: signed.id, bytes: await scribble(), consent: true, signedAt: new Date().toISOString() }));
+    const list = await listBookings(owner);
+    expect(list.find((b) => b.id === signed.id)?.signed).toBe(true);
+    expect(list.find((b) => b.id === plain.id)?.signed).toBeUndefined();
+    const few = await countQueries(() => listBookings(owner, { from: "2027-05-01", to: "2027-05-05" }));
+    const many = await countQueries(() => listBookings(owner));
+    expect(many.queries).toBe(few.queries);
+  });
 });
 
 describe("a booking's signature", () => {

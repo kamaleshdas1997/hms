@@ -19,6 +19,7 @@ import { newId } from "@/local/ids";
 import { queueIdPhoto, queueSignature } from "@/local/id-photo";
 import { SignaturePad } from "./signature-pad";
 import { Pager } from "@/components/pager";
+import { BookingView } from "./booking-view";
 import { DEFAULT_PAGE_SIZE, paginate } from "@/shared/paging";
 import type { IdTypeOrNone } from "@/shared/guest-id";
 import { GuestIdSection, PhotosOffNotice } from "./guest-id";
@@ -42,9 +43,9 @@ import type { HotelProfile } from "@/shared/hotel-profile";
 import type { RoomRecord, RoomTypeRecord } from "@/shared/rooms";
 import { Actions, Button, Card, Chip, Labeled, List, Notice, PageHeader, Segmented, Switch, Tabs, type ChipTone } from "@/components/ui";
 
-const formatDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+export const formatDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
 /** The last 4 characters of a guest's saved ID number: from the server, or from a number typed on this device and not yet sent. */
-const savedLast4Of = (g: { idLast4?: string; idNumber?: string } | undefined): string => g?.idLast4 || (g?.idNumber ? g.idNumber.replace(/[\s-]/g, "").slice(-4) : "");
+export const savedLast4Of = (g: { idLast4?: string; idNumber?: string } | undefined): string => g?.idLast4 || (g?.idNumber ? g.idNumber.replace(/[\s-]/g, "").slice(-4) : "");
 
 const STATUS: Record<string, string> = { booked: "Booked", checked_in: "Checked in", checked_out: "Checked out", cancelled: "Cancelled", no_show: "No-show" };
 
@@ -79,7 +80,9 @@ export function useDeskData() {
     }
     // A hotel on Google Drive whose owner has not connected it yet cannot save ID photos or signatures.
     const noPhotos = photosOff(settings.find((s) => s.key === "photoStorage")?.value as { provider: string; connected: boolean } | undefined);
-    return { rooms, roomTypes, bookings, profile, permissions, hotel, waiting, pendingPhotos, guests, payments, roomStatus, bills, creditNotes, access, noPhotos };
+    // Signatures waiting on this device to be sent count as taken.
+    const pendingSignatures = new Set(outbox.flatMap((o) => (o.table === "signatures" ? [(o.record as { bookingId?: string } | undefined)?.bookingId ?? ""] : [])));
+    return { rooms, roomTypes, bookings, profile, permissions, hotel, waiting, pendingPhotos, pendingSignatures, guests, payments, roomStatus, bills, creditNotes, access, noPhotos };
   });
 }
 
@@ -91,6 +94,8 @@ export function DeskBookings({ view, go }: { view: string; go: (hash: string) =>
   if (view === "new" || view.startsWith("new/") || view.startsWith("edit/")) {
     const existing = view.startsWith("edit/") ? data.bookings.find((b) => b.id === view.slice(5)) : undefined;
     if (!canEdit) return <Notice role="alert">You do not have permission to create or change bookings.</Notice>;
+    // A guest who has checked out is looked at, not changed: the same screen, read only (even when the plan is read only).
+    if (existing?.status === "checked_out") return <BookingView key={existing.id} booking={existing} data={data} today={today} back={() => go("bookings")} />;
     // Read-only: a guest already checked in can still be checked out and billed, nothing else can be added or changed.
     if (data.access?.state === "readonly" && existing?.status !== "checked_in") return <Notice role="alert">{READ_ONLY_MESSAGE}</Notice>;
     if (view.startsWith("edit/") && !existing) return <p>That booking is not on this device.</p>;
@@ -635,7 +640,7 @@ interface GuestRow extends ForeignInput {
 const SECTIONS = [["booking-details", "Details"], ["booking-stay", "Stay"], ["booking-bill", "Bill"], ["booking-payments", "Payments"]] as const;
 
 /** The top of an open booking: who, where, when, what it comes to and what is still due, and a bar that jumps to each part. */
-function BookingHeader({ booking, data }: { booking: BookingRecord; data: Data }) {
+export function BookingHeader({ booking, data }: { booking: BookingRecord; data: Data }) {
   const [here, setHere] = useState<string>(SECTIONS[0][0]);
   const numbers = new Map(data.rooms.map((r) => [r.id, r.number]));
   const roomNumbers = [...new Set(booking.nights.map((n) => numbers.get(n.roomId) ?? "?"))].join(", ");

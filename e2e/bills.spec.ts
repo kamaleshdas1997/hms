@@ -132,39 +132,12 @@ test("a GST bill starts with GST on, and unticking GST bill leaves who and when"
   await expect(bill.getByRole("alert")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Needs attention" })).toHaveCount(0);
 
-  // A credit note needs the internet, because credit notes share one number series.
-  const credit = bill.getByRole("region", { name: "Credit notes" });
-  const noteForm = credit.getByRole("form", { name: "Issue a credit note" });
-  await context.setOffline(true);
-  await expect(noteForm.getByRole("alert")).toContainText("need the internet");
-  await expect(noteForm.getByRole("button", { name: "Cancel the whole bill" })).toBeDisabled();
-  await context.setOffline(false);
-  await expect(noteForm.getByRole("alert")).toHaveCount(0);
-
-  // Part of the bill first: the reason is needed, and the bill stays issued.
-  await noteForm.getByLabel("Only part of the bill").check();
-  await noteForm.getByLabel(/Amount to credit/).fill("1000");
-  await noteForm.getByRole("button", { name: "Issue credit note" }).click();
-  await expect(noteForm.getByRole("status")).toContainText("Give a reason");
-  await noteForm.getByLabel("Reason for the credit note").fill("Guest left a day early");
-  await noteForm.getByRole("button", { name: "Issue credit note" }).click();
-  await expect(noteForm.getByRole("status")).toContainText(/Credit note CN-\d{4}-000001 issued/);
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(credit.getByText(/^CN-\d{4}-000001: ₹1,000/)).toBeVisible({ timeout: 30_000 });
-  await expect(credit.getByRole("link", { name: /^Open CN-\d{4}-000001 to print$/ })).toBeVisible({ timeout: 20_000 });
+  // An issued bill is final: there is no way to cancel it or to credit part of it from the bill.
   await expect(bill.getByRole("heading", { name: /^Bill A-\d{4}-000001 \(issued\)$/ })).toBeVisible();
-  await expect(noteForm).toContainText("Still to credit: ₹17,880");
-
-  // The rest of the bill: it is now cancelled, and a corrected bill can be prepared.
-  await noteForm.getByLabel("Reason for the credit note").fill("Booking entered with the wrong rate");
-  await noteForm.getByRole("button", { name: "Credit the rest of the bill" }).click();
-  await expect(credit.getByRole("status")).toContainText(/Credit note CN-\d{4}-000002 issued/);
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  const cancelled = bill.getByRole("region", { name: /^Cancelled bill A-/ });
-  await expect(cancelled).toContainText("Cancelled by credit note", { timeout: 30_000 });
-  await expect(cancelled.getByText(/^CN-\d{4}-000002: ₹17,880/)).toBeVisible();
-  await bill.getByRole("button", { name: "Prepare corrected bill" }).click();
-  await expect(bill.getByRole("heading", { name: "Bill (draft)" })).toBeVisible();
+  await expect(bill.getByText(/cannot be changed or cancelled/)).toBeVisible();
+  await expect(bill.getByRole("form", { name: "Issue a credit note" })).toHaveCount(0);
+  await expect(bill.getByRole("button", { name: /Cancel the whole bill|Credit the rest of the bill|Issue credit note/ })).toHaveCount(0);
+  await expect(bill.getByRole("button", { name: "Prepare corrected bill" })).toHaveCount(0);
 
   // The owner's reports: made by the server, with the booked stay shown apart from revenue.
   await page.getByRole("button", { name: "Reports", exact: true }).click();
@@ -240,9 +213,8 @@ test("a GST bill starts with GST on, and unticking GST bill leaves who and when"
   await page.goto("/hotel/history");
   const log = page.getByRole("list", { name: "Changes" });
   await expect(log).toContainText("issued a bill");
-  await expect(log).toContainText("issued a credit note");
-  await page.getByLabel("What was done").selectOption({ label: "issued a credit note" });
+  await expect(log).not.toContainText("issued a credit note"); // none can be made any more
+  await page.getByLabel("What was done").selectOption({ label: "issued a bill" });
   await page.getByRole("button", { name: "Show" }).click();
-  await expect(page.getByRole("list", { name: "Changes" })).not.toContainText("issued a bill");
-  await expect(page.getByRole("list", { name: "Changes" })).toContainText("issued a credit note");
+  await expect(page.getByRole("list", { name: "Changes" })).toContainText("issued a bill");
 });

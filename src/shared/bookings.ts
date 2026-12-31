@@ -112,6 +112,8 @@ export function findGuests<G extends Pick<GuestData, "name" | "phone">>(guests: 
 export interface BookingRecord extends BookingData {
   hotelId: string;
   updatedAt: string;
+  /** The guest's signature is saved for this booking. Set by the server when the list is read; the picture never travels with it. */
+  signed?: boolean;
 }
 
 export function addDays(value: Day, days: number): Day {

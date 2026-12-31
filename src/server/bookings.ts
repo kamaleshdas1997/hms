@@ -59,11 +59,12 @@ export async function listBookings(actor: Actor, window?: { from: Day; to: Day }
   const rows = await withDb(scopeOf(actor), (db) =>
     db.booking.findMany({
       where: window ? { checkOut: { gte: dateOf(window.from) }, checkIn: { lte: dateOf(window.to) } } : {},
-      include: { nights: true, guests: true },
+      // The signatures come in the same query: one row at most each, to tell that there is one.
+      include: { nights: true, guests: true, signatures: { where: { deletedAt: null }, select: { id: true }, take: 1 } },
       orderBy: [{ checkIn: "asc" }, { id: "asc" }],
     }),
   );
-  return rows.map((r) => ({ ...toBooking(r), hotelId: hotel.id, updatedAt: r.updatedAt.toISOString() }));
+  return rows.map((r) => ({ ...toBooking(r), hotelId: hotel.id, updatedAt: r.updatedAt.toISOString(), ...(r.signatures.length ? { signed: true } : {}) }));
 }
 
 const isClash = (error: unknown) =>

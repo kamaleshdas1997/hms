@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Lock } from "lucide-react";
 import { issueBillOnDevice } from "@/local/bill-issue";
 import { newId } from "@/local/ids";
 import { Store } from "@/local/store";
@@ -8,11 +9,11 @@ import { localDb } from "@/local/vault";
 import { billPdf, creditNotePdf } from "@/shared/bill-pdf";
 import { billLines, billTotals, chargesGst, GST_DUTY_REMINDER, rateWarnings, type BillRecord, type BillSnapshot } from "@/shared/bills";
 import { totalsOf, type BookingRecord } from "@/shared/bookings";
-import { creditLeft, type CreditNoteSnapshot } from "@/shared/credit-notes";
-import { parseRupees, rupees, USUAL_GST } from "@/shared/money";
+import type { CreditNoteSnapshot } from "@/shared/credit-notes";
+import { rupees, USUAL_GST } from "@/shared/money";
 import { balance, STATUS_LABEL } from "@/shared/payments";
 import type { Data } from "./bookings";
-import { Button, Card, Labeled, List, Notice, Switch, TableScroll, buttonClass } from "@/components/ui";
+import { Button, Card, List, Notice, Switch, TableScroll, buttonClass } from "@/components/ui";
 
 const percent = (bp: number) => `${bp / 100}%`;
 
@@ -55,87 +56,27 @@ function PdfLinks({ snapshot }: { snapshot: BillSnapshot | CreditNoteSnapshot })
   );
 }
 
-/** Whether the device has the internet: credit notes need it. */
-function useOnline(): boolean {
-  const [online, setOnline] = useState(true);
-  useEffect(() => {
-    const update = () => setOnline(navigator.onLine);
-    update();
-    window.addEventListener("online", update);
-    window.addEventListener("offline", update);
-    return () => { window.removeEventListener("online", update); window.removeEventListener("offline", update); };
-  }, []);
-  return online;
-}
-
-/** Cancels an issued bill, wholly or in part, with a credit note. Needs the internet, because credit notes share one number series. */
+/**
+ * The credit notes already made for an issued bill, to look at and print. A bill that has been issued can no longer be cancelled
+ * or credited from this screen, so there is no form here: only older credit notes are listed, and nothing at all when there are none.
+ */
 function CreditNotePanel({ bill, data }: { bill: BillRecord; data: Data }) {
-  const online = useOnline();
   const notes = data.creditNotes.filter((n) => n.billId === bill.id).sort((a, b) => a.issuedAt.localeCompare(b.issuedAt));
-  const total = bill.snapshot?.totals.totalPaise ?? 0;
-  const left = creditLeft(total, notes);
-  const [part, setPart] = useState(false);
-  const [amount, setAmount] = useState("");
-  const [reason, setReason] = useState("");
-  const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [id, setId] = useState(() => newId()); // the same id on a retry, so a credit note is never made twice; a new one after it was made
-  const canIssue = data.permissions.includes("bill.credit_note");
-
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    const paise = part ? parseRupees(amount) : undefined;
-    if (part && !paise) return setMessage("Enter the amount to credit as rupees, like 500 or 500.50.");
-    if (part && paise! > left) return setMessage(`A credit note cannot be more than what is left of the bill, ${rupees(left)}.`);
-    if (reason.trim().length < 3) return setMessage("Give a reason for the credit note.");
-    setBusy(true);
-    setMessage("");
-    try {
-      const reply = await fetch("/api/credit-notes", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, billId: bill.id, ...(paise ? { amountPaise: paise } : {}), reason: reason.trim() }),
-      });
-      const body = (await reply.json().catch(() => ({}))) as { error?: string; note?: { number: string } };
-      if (!reply.ok) return setMessage(body.error ?? "The credit note could not be made.");
-      setMessage(`Credit note ${body.note?.number} issued.`);
-      setReason(""); setAmount(""); setPart(false); setId(newId());
-      window.dispatchEvent(new Event("focus")); // brings the device up to date now
-    } catch {
-      setMessage("The credit note could not be made. Check the internet and try again.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
+  if (notes.length === 0) return null;
   return (
     <section aria-label="Credit notes">
       <h4>Credit notes</h4>
-      {notes.length > 0 && (
-        <List>
-          {notes.map((n) => (
-            <li key={n.id}>
-              <div>
-                <strong>{n.number}: {rupees(n.totalPaise)}</strong>
-                <span>{n.reason} · {n.issuedByName}, {new Date(n.issuedAt).toLocaleDateString("en-IN")}</span>
-              </div>
-              {n.snapshot && <PdfLinks snapshot={n.snapshot} />}
-            </li>
-          ))}
-        </List>
-      )}
-      {left > 0 && canIssue && (
-        <form onSubmit={submit} aria-label="Issue a credit note">
-          {!online && <Notice tone="warning" role="alert">Credit notes need the internet, because they are numbered in one series for the hotel. Connect and try again.</Notice>}
-          {message && <Notice role="status">{message}</Notice>}
-          <p>Still to credit: {rupees(left)}.</p>
-          <Switch><span>Only part of the bill</span><input type="checkbox" checked={part} onChange={(e) => setPart(e.target.checked)} /></Switch>
-          {part && <Labeled as="div"><label><span>Amount to credit (₹, with GST)</span><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></label></Labeled>}
-          <Labeled as="div"><label><span>Reason for the credit note</span><input value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} /></label></Labeled>
-          <Button type="submit" disabled={busy || !online}>{part ? "Issue credit note" : notes.length ? "Credit the rest of the bill" : "Cancel the whole bill"}</Button>
-        </form>
-      )}
-      {left > 0 && !canIssue && <Notice>You do not have permission to cancel an issued bill.</Notice>}
-      {message && !(left > 0 && canIssue) && <Notice role="status">{message}</Notice>}
+      <List>
+        {notes.map((n) => (
+          <li key={n.id}>
+            <div>
+              <strong>{n.number}: {rupees(n.totalPaise)}</strong>
+              <span>{n.reason} · {n.issuedByName}, {new Date(n.issuedAt).toLocaleDateString("en-IN")}</span>
+            </div>
+            {n.snapshot && <PdfLinks snapshot={n.snapshot} />}
+          </li>
+        ))}
+      </List>
     </section>
   );
 }
@@ -211,7 +152,18 @@ export function BillPanel({ booking, data }: { booking: BookingRecord; data: Dat
       {earlier}
       <h3>{bill.status === "issued" ? `Bill ${bill.number} (issued)` : "Bill (draft)"}</h3>
       {bill.status === "issued" && (
-        <p>Issued {bill.issuedAt ? new Date(bill.issuedAt).toLocaleString("en-IN") : ""}{bill.issuedByName && ` by ${bill.issuedByName}`}. An issued bill is final and cannot be changed; to correct it, cancel it with a credit note.</p>
+        <div className="mb-3">
+          {bill.issuedAt && (
+            <p className="m-0">
+              Issued on <strong>{new Intl.DateTimeFormat("en-IN", { timeZone: data.hotel?.timeZone, day: "numeric", month: "short", year: "numeric" }).format(new Date(bill.issuedAt))}</strong>
+              {" "}at <strong>{new Intl.DateTimeFormat("en-IN", { timeZone: data.hotel?.timeZone, hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(bill.issuedAt))}</strong>
+              {bill.issuedByName && <> by <strong>{bill.issuedByName}</strong></>}.
+            </p>
+          )}
+          <p className="m-0 mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
+            <Lock className="size-3.5" aria-hidden="true" />This bill is final. It cannot be changed or cancelled.
+          </p>
+        </div>
       )}
       {bill.status === "issued" && bill.snapshot && <PdfLinks snapshot={bill.snapshot} />}
       {bill.gstCheck === "differs" && (
@@ -275,7 +227,7 @@ export function BillPanel({ booking, data }: { booking: BookingRecord; data: Dat
       )}
       {editable && confirming && (
         <div role="group" aria-label="Issue this bill">
-          <Notice tone="warning">An issued bill is final. It gets the next number of this device and cannot be changed. To correct it later you will need a credit note.</Notice>
+          <Notice tone="warning">An issued bill is final. It gets the next number of this device and cannot be changed or cancelled. Check it before you issue it.</Notice>
           {clockWarning && <Notice tone="error" role="alert">{clockWarning}</Notice>}
           <Button type="button" onClick={() => void issue(false)}>Yes, issue this bill</Button>{" "}
           {clockWarning && <Button variant="secondary" type="button" onClick={() => void issue(true)}>Issue anyway, the clock is right</Button>}{" "}
