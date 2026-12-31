@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { availabilityByType, roomWarning, suggestAlternatives } from "@/shared/availability";
+import { buildCalendar, freeRooms } from "@/shared/bookings";
 
 const rooms = [
   { id: "d1", hidden: false, roomTypeId: "dbl" }, { id: "d2", hidden: false, roomTypeId: "dbl" },
@@ -44,5 +45,24 @@ describe("warnings", () => {
     expect(roomWarning("repair", "2027-03-10", "2027-03-10")).toContain("repair");
     expect(roomWarning("dirty", "2027-03-11", "2027-03-10")).toBeNull();
     expect(roomWarning("clean", "2027-03-10", "2027-03-10")).toBeNull();
+  });
+});
+
+describe("a guest who arrives and leaves on the same day", () => {
+  const night = (date: string) => ({ date, roomId: "r1", pricePaise: 100_000, listedPricePaise: 100_000, deductions: [], gstRateBp: 0, gstRegistered: false, pricesIncludeGst: false });
+  const left = { id: "b1", guestName: "G", status: "checked_out" as const, checkedOutAt: "2026-12-31T06:00:00Z", nights: [night("2026-12-31")] };
+  const rooms = [{ id: "r1", hidden: false }];
+  it("frees the room for tonight, in the hotel's time zone", () => {
+    expect(freeRooms(rooms, [left], "2026-12-31", "2027-01-01", undefined, [], "Asia/Kolkata")).toHaveLength(1);
+  });
+  it("still holds a night that came before the day of checkout", () => {
+    const earlier = { ...left, nights: [night("2026-12-30"), night("2026-12-31")] };
+    expect(freeRooms(rooms, [earlier], "2026-12-30", "2026-12-31", undefined, [], "Asia/Kolkata")).toHaveLength(0);
+  });
+  it("stays on the calendar as history, marked so that the night can be booked again", () => {
+    const [first, second] = buildCalendar(rooms, [left], [], "2026-12-31", 2, "Asia/Kolkata")[0]!.segments;
+    expect(first).toMatchObject({ state: "checked_out", bookingId: "b1", released: true });
+    expect(second).toMatchObject({ state: "free" });
+    expect(buildCalendar(rooms, [{ ...left, nights: [night("2026-12-30")] }], [], "2026-12-30", 2, "Asia/Kolkata")[0]!.segments[0]!.released).toBeUndefined();
   });
 });

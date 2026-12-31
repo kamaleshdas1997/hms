@@ -40,14 +40,14 @@ export function DeskCalendar({ go }: { go: (hash: string) => void }) {
     const rooms = data.rooms
       .filter((r) => !r.hidden && (!typeId || r.roomTypeId === typeId))
       .sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
-    return buildCalendar(rooms, data.bookings, data.blocks, from, days);
+    return buildCalendar(rooms, data.bookings, data.blocks, from, days, data.hotel?.timeZone);
   }, [data, from, days, typeId]);
 
   if (!data || !data.hotel) return <SkeletonPanel kind="calendar" label="Opening the calendar…" />;
   const dates = Array.from({ length: days }, (_, i) => addDays(from, i));
   return (
     <section aria-label="Calendar">
-      <PageHeader title="Calendar" description={`${SHOW_OFFLINE ? `${data.syncedAt ? `Last synced ${new Date(data.syncedAt).toLocaleString()}.` : "Not synced yet."} ` : ""}Tap any free night (+) to book.`} />
+      <PageHeader title="Calendar" description={`${SHOW_OFFLINE ? `${data.syncedAt ? `Last synced ${new Date(data.syncedAt).toLocaleString()}.` : "Not synced yet."} ` : ""}Tap any free night (+) to book. A guest who already left keeps their place on the day, and the room can still be booked.`} />
       <div className="cal-controls">
         <Button variant="secondary" type="button" onClick={() => setOffset(offset - days)}>Earlier</Button>
         <Button variant="secondary" type="button" onClick={() => setOffset(0)}>Today</Button>
@@ -108,6 +108,9 @@ export function DeskCalendar({ go }: { go: (hash: string) => void }) {
                           </button>
                         ) : (
                           <span>{STATE_LABEL[s.state]}</span>
+                        )}
+                        {s.released && (
+                          <button type="button" className="cal-add" aria-label={`Book room ${room.number} on ${SHORT(dates[s.start]!)} again`} onClick={() => go(`booking/new/${room.id}/${dates[s.start]}`)}>+</button>
                         )}
                       </td>
                     ),

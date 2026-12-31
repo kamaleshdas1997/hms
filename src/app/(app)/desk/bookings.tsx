@@ -290,15 +290,15 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
 
   const moved = existing !== undefined && startRoom === null; // the stay already moves between rooms
   const free = useMemo(
-    () => freeRooms(data.rooms, data.bookings, checkIn, checkOut, existing?.id, repairBlocks(data.roomStatus))
+    () => freeRooms(data.rooms, data.bookings, checkIn, checkOut, existing?.id, repairBlocks(data.roomStatus), data.hotel?.timeZone)
       .sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true })),
-    [data.rooms, data.bookings, data.roomStatus, checkIn, checkOut, existing?.id],
+    [data.rooms, data.bookings, data.roomStatus, data.hotel?.timeZone, checkIn, checkOut, existing?.id],
   );
   const [typeId, setTypeId] = useState("");
   const blocks = useMemo(() => repairBlocks(data.roomStatus), [data.roomStatus]);
   const perType = useMemo(
-    () => availabilityByType(data.rooms, data.roomTypes, data.bookings, checkIn, checkOut, blocks, existing?.id),
-    [data.rooms, data.roomTypes, data.bookings, checkIn, checkOut, blocks, existing?.id],
+    () => availabilityByType(data.rooms, data.roomTypes, data.bookings, checkIn, checkOut, blocks, existing?.id, data.hotel?.timeZone),
+    [data.rooms, data.roomTypes, data.bookings, data.hotel?.timeZone, checkIn, checkOut, blocks, existing?.id],
   );
   const shown = typeId ? free.filter((r) => r.roomTypeId === typeId) : free;
   const suggestions = useMemo(
@@ -412,7 +412,7 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
   }
   // A stay that moves rooms keeps each night's room, so every night must still be free.
   function freeRoomsForMoved(list: NonNullable<typeof nights>) {
-    return list.every((n) => freeRooms(data.rooms.filter((r) => r.id === n.roomId), data.bookings, n.date, addDays(n.date, 1), existing?.id).length === 1);
+    return list.every((n) => freeRooms(data.rooms.filter((r) => r.id === n.roomId), data.bookings, n.date, addDays(n.date, 1), existing?.id, [], data.hotel?.timeZone).length === 1);
   }
 
   return (

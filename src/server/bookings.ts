@@ -257,6 +257,9 @@ export async function saveBooking(
     await insertNights(db, final, hotel.id);
   }
   if ("status" in apply && final.status === "checked_out" && server.status !== "checked_out") {
+    // A guest who arrived and left on the same day is still billed that night, but it no longer holds the room.
+    const left = final.checkedOutAt ? hotelDay(new Date(final.checkedOutAt), hotel.timeZone) : null;
+    if (left) await db.bookingNight.updateMany({ where: { bookingId: mine.id, night: { gte: dateOf(left) } }, data: { active: false } });
     const last = [...server.nights].sort((a, b) => a.date.localeCompare(b.date)).pop();
     if (last) await markDirtyAfterCheckout(db, actor, last.roomId);
   }

@@ -10,6 +10,21 @@ export type BookingStatus = (typeof BOOKING_STATUSES)[number];
 /** Cancelled and no-show bookings free the room. The others hold it. */
 export const holdsRoom = (status: BookingStatus): boolean => status !== "cancelled" && status !== "no_show";
 
+/**
+ * Whether the booking holds the room on the night `date`. Cancelled and no-show bookings hold nothing. A guest who checked out
+ * keeps the nights they stayed, but a night that is the day of checkout or later (a guest who arrived and left on the same day)
+ * is still paid for and no longer holds the room, so the room can be booked again that night. The day of checkout is read in
+ * the hotel's own time zone; without one, the night stays held.
+ */
+export function nightHolds(b: { status: BookingStatus; checkedOutAt?: string | null }, date: string, timeZone?: string): boolean {
+  if (!holdsRoom(b.status)) return false;
+  if (b.status === "checked_out" && b.checkedOutAt && timeZone) {
+    const left = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(b.checkedOutAt));
+    if (date >= left) return false;
+  }
+  return true;
+}
+
 export const MAX_STAY_NIGHTS = 366;
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const paise = z.number().int().min(0).max(1_000_000_000);
@@ -224,14 +239,14 @@ export const firstRoomId = (b: Pick<BookingData, "nights">): string =>
  * works offline. The booking being edited does not block itself.
  */
 export function freeRooms<R extends Pick<RoomRecord, "id" | "hidden">>(
-  rooms: R[], bookings: Pick<BookingData, "id" | "status" | "nights">[], checkIn: Day, checkOut: Day, ignoreBookingId?: string, blocks: RoomBlock[] = [],
+  rooms: R[], bookings: Pick<BookingData, "id" | "status" | "nights" | "checkedOutAt">[], checkIn: Day, checkOut: Day, ignoreBookingId?: string, blocks: RoomBlock[] = [], timeZone?: string,
 ): R[] {
   const wanted = new Set(nightsBetween(checkIn, checkOut));
   const taken = new Set<string>();
   for (const block of blocks) if (nightsBetween(block.from, block.to).some((d) => wanted.has(d))) taken.add(block.roomId);
   for (const b of bookings) {
     if (b.id === ignoreBookingId || !holdsRoom(b.status)) continue;
-    for (const n of b.nights) if (wanted.has(n.date)) taken.add(n.roomId);
+    for (const n of b.nights) if (wanted.has(n.date) && nightHolds(b, n.date, timeZone)) taken.add(n.roomId);
   }
   return rooms.filter((r) => !r.hidden && !taken.has(r.id));
 }
@@ -294,6 +309,8 @@ export interface CalendarSegment {
   length: number;
   bookingId?: string;
   label: string;
+  /** A night that is shown as history but no longer holds the room: it can be booked again. Always one night long. */
+  released?: boolean;
 }
 export interface CalendarRow<R> {
   room: R;
@@ -314,14 +331,15 @@ export const STATE_LABEL: Record<CalendarState, string> = {
  */
 export function buildCalendar<R extends Pick<RoomRecord, "id">>(
   rooms: R[],
-  bookings: Pick<BookingData, "id" | "status" | "guestName" | "nights">[],
+  bookings: Pick<BookingData, "id" | "status" | "guestName" | "nights" | "checkedOutAt">[],
   blocks: RoomBlock[],
   from: Day,
   days: number,
+  timeZone?: string,
 ): CalendarRow<R>[] {
   const dates = Array.from({ length: days }, (_, i) => addDays(from, i));
   const index = new Map(dates.map((d, i) => [d, i]));
-  const byRoom = new Map<string, ({ state: CalendarState; bookingId?: string; label: string } | undefined)[]>();
+  const byRoom = new Map<string, ({ state: CalendarState; bookingId?: string; label: string; released?: boolean } | undefined)[]>();
   const cellsOf = (roomId: string) => {
     let cells = byRoom.get(roomId);
     if (!cells) byRoom.set(roomId, (cells = new Array(days).fill(undefined)));
@@ -332,7 +350,8 @@ export function buildCalendar<R extends Pick<RoomRecord, "id">>(
     if (!state) continue;
     for (const n of b.nights) {
       const i = index.get(n.date);
-      if (i !== undefined) cellsOf(n.roomId)[i] = { state, bookingId: b.id, label: b.guestName };
+      // The history stays on the calendar, like a past meeting; a night that no longer holds the room is marked, so it can be booked again.
+      if (i !== undefined) cellsOf(n.roomId)[i] = { state, bookingId: b.id, label: b.guestName, released: !nightHolds(b, n.date, timeZone) || undefined };
     }
   }
   for (const block of blocks) {
@@ -347,9 +366,9 @@ export function buildCalendar<R extends Pick<RoomRecord, "id">>(
     for (let i = 0; i < days; i++) {
       const cell = cells[i];
       const last = segments[segments.length - 1];
-      const same = last && last.start + last.length === i && last.state === (cell?.state ?? "free") && last.bookingId === cell?.bookingId;
+      const same = last && last.start + last.length === i && last.state === (cell?.state ?? "free") && last.bookingId === cell?.bookingId && !last.released && !cell?.released;
       if (same) last.length++;
-      else segments.push({ state: cell?.state ?? "free", start: i, length: 1, bookingId: cell?.bookingId, label: cell?.label ?? STATE_LABEL.free });
+      else segments.push({ state: cell?.state ?? "free", start: i, length: 1, bookingId: cell?.bookingId, label: cell?.label ?? STATE_LABEL.free, released: cell?.released });
     }
     return { room, segments };
   });

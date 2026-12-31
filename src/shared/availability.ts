@@ -2,7 +2,7 @@ import { addDays, freeRooms, nightsBetween, type BookingData, type RoomBlock } f
 import type { Day } from "./offline";
 import type { RoomRecord, RoomTypeRecord } from "./rooms";
 
-type Held = Pick<BookingData, "id" | "status" | "nights">;
+type Held = Pick<BookingData, "id" | "status" | "nights" | "checkedOutAt">;
 type RoomLike = Pick<RoomRecord, "id" | "hidden" | "roomTypeId">;
 type TypeLike = Pick<RoomTypeRecord, "id" | "name" | "hidden">;
 
@@ -10,9 +10,9 @@ export interface TypeAvailability<R> { typeId: string; name: string; free: R[]; 
 
 /** For the dates asked: how many rooms of each type are free, and which. Types with no rooms are left out. */
 export function availabilityByType<R extends RoomLike>(
-  rooms: R[], types: TypeLike[], bookings: Held[], checkIn: Day, checkOut: Day, blocks: RoomBlock[] = [], ignoreBookingId?: string,
+  rooms: R[], types: TypeLike[], bookings: Held[], checkIn: Day, checkOut: Day, blocks: RoomBlock[] = [], ignoreBookingId?: string, timeZone?: string,
 ): TypeAvailability<R>[] {
-  const free = freeRooms(rooms, bookings, checkIn, checkOut, ignoreBookingId, blocks);
+  const free = freeRooms(rooms, bookings, checkIn, checkOut, ignoreBookingId, blocks, timeZone);
   return types
     .filter((t) => !t.hidden)
     .map((t) => ({ typeId: t.id, name: t.name, free: free.filter((r) => r.roomTypeId === t.id), total: rooms.filter((r) => !r.hidden && r.roomTypeId === t.id).length }))
@@ -26,19 +26,19 @@ export interface Suggestion { kind: "other-type" | "shorter-stay"; typeId: strin
  * wanted type for the longest run of nights from the check-in date (at most 3 offers, best first).
  */
 export function suggestAlternatives<R extends RoomLike>(
-  rooms: R[], types: TypeLike[], bookings: Held[], wantedTypeId: string, checkIn: Day, checkOut: Day, blocks: RoomBlock[] = [], ignoreBookingId?: string,
+  rooms: R[], types: TypeLike[], bookings: Held[], wantedTypeId: string, checkIn: Day, checkOut: Day, blocks: RoomBlock[] = [], ignoreBookingId?: string, timeZone?: string,
 ): Suggestion[] {
   const all = nightsBetween(checkIn, checkOut).length;
   if (all === 0) return [];
   const out: Suggestion[] = [];
-  for (const t of availabilityByType(rooms, types, bookings, checkIn, checkOut, blocks, ignoreBookingId)) {
+  for (const t of availabilityByType(rooms, types, bookings, checkIn, checkOut, blocks, ignoreBookingId, timeZone)) {
     if (t.typeId !== wantedTypeId && t.free.length > 0) out.push({ kind: "other-type", typeId: t.typeId, typeName: t.name, checkIn, checkOut, nights: all });
   }
   const wanted = types.find((t) => t.id === wantedTypeId);
   if (wanted) {
     for (let n = all - 1; n >= 1; n--) {
       const until = addDays(checkIn, n);
-      if (availabilityByType(rooms, [wanted], bookings, checkIn, until, blocks, ignoreBookingId)[0]?.free.length) {
+      if (availabilityByType(rooms, [wanted], bookings, checkIn, until, blocks, ignoreBookingId, timeZone)[0]?.free.length) {
         out.push({ kind: "shorter-stay", typeId: wanted.id, typeName: wanted.name, checkIn, checkOut: until, nights: n });
         break;
       }

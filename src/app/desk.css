@@ -93,6 +93,8 @@ legend { padding: 0 .35rem 0 0; font-weight: 600; }
 .cal-cell.free > button:hover { background: var(--color-accent-50); color: var(--color-accent-700); }
 .cal-cell button:focus-visible { outline: 3px solid var(--color-accent-900); outline-offset: -3px; }
 .cal td.cal-cell:not(.free) > button, .cal td.cal-cell:not(.free) > span { display: block; min-height: 2.25rem; padding: 0 .5rem; border-radius: .4rem; line-height: 2.25rem; text-align: center; font-weight: 600; color: inherit; }
+/* A night that a guest already left: the history stays, and a small + under it books the room again. */
+.cal td.cal-cell:not(.free) > button.cal-add { min-height: 1.25rem; line-height: 1.25rem; margin-top: .15rem; padding: 0; font-weight: 500; background: var(--color-accent-50); color: var(--color-accent-700); }
 .cal td.booked > button, .cal td.booked > span, .swatch.booked { background: #dcebfa; color: #123a63; }
 .cal td.checked_in > button, .cal td.checked_in > span, .swatch.checked_in { background: #d5efe5; color: #063a2c; }
 .cal td.checked_out > button, .cal td.checked_out > span, .swatch.checked_out { background: #e6e9e8; color: #3d4945; }

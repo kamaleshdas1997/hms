@@ -32,7 +32,7 @@ export function StayChanges({ booking, data }: { booking: BookingRecord; data: D
 
   // Extending: the room of the last night, or another room that is free for the added nights.
   const added = until > booking.checkOut ? nightsBetween(booking.checkOut, until) : [];
-  const stillFree = added.length ? freeRooms(data.rooms, data.bookings, booking.checkOut, until, booking.id, repairBlocks(data.roomStatus)) : [];
+  const stillFree = added.length ? freeRooms(data.rooms, data.bookings, booking.checkOut, until, booking.id, repairBlocks(data.roomStatus), data.hotel?.timeZone) : [];
   const sameRoomFree = stillFree.some((r) => r.id === lastRoom);
 
   // What the extension would add, shown before anything is saved.
@@ -50,7 +50,7 @@ export function StayChanges({ booking, data }: { booking: BookingRecord; data: D
 
   // Changing the room: free on every night from the chosen one.
   const remaining = booking.nights.filter((n) => n.date >= from);
-  const freeToMove = remaining.length ? freeRooms(data.rooms, data.bookings, from, booking.checkOut, booking.id, repairBlocks(data.roomStatus)).filter((r) => r.id !== booking.nights.find((n) => n.date === from)?.roomId) : [];
+  const freeToMove = remaining.length ? freeRooms(data.rooms, data.bookings, from, booking.checkOut, booking.id, repairBlocks(data.roomStatus), data.hotel?.timeZone).filter((r) => r.id !== booking.nights.find((n) => n.date === from)?.roomId) : [];
 
   const moveCtx = toRoom ? pricing(toRoom, movePrice) : null;
   const movePreview = moveCtx ? bookingTotals(moveRoom(booking, from, moveCtx).nights, booking.charges).totalPaise : null;
