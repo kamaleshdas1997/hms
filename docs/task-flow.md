@@ -127,3 +127,24 @@ The plan is in [guest-id-and-police-report.md](guest-id-and-police-report.md). T
 - [ ] [#108](https://github.com/kamaleshdas1997/hms/issues/108) Match the police report to the police station's sample (needs #107)
 - [ ] [#109](https://github.com/kamaleshdas1997/hms/issues/109) Decide the ID retention period and keep photos until they are reported (needs #107)
 - [ ] [#110](https://github.com/kamaleshdas1997/hms/issues/110) Store a hotel's ID photos and signatures in the owner's Google Drive (needs #31, #33)
+
+## Phase 8: Platform: Drizzle and a schema for each hotel
+
+The plan is in [platform-plan.md](platform-plan.md). S-numbers are the plan's names; the numbers are the GitHub issues. Backups are #19 in Phase 1 and must be done before any real hotel is added. Tests run in GitHub Actions, so each task is made on its own branch and merged through a pull request when its checks are green.
+
+- [ ] [#111](https://github.com/kamaleshdas1997/hms/issues/111) S1: Run every check on every pull request
+- [ ] [#126](https://github.com/kamaleshdas1997/hms/issues/126) S14: Prepare the Supabase projects (needs #111)
+- [ ] [#113](https://github.com/kamaleshdas1997/hms/issues/113) S3: Describe the database in Drizzle (needs #111)
+- [ ] [#114](https://github.com/kamaleshdas1997/hms/issues/114) S4: Run Drizzle through withDb, with the audit log for both clients (needs #113)
+- [ ] [#115](https://github.com/kamaleshdas1997/hms/issues/115) S5: Convert the platform files and the audit log to Drizzle (needs #114)
+- [ ] [#116](https://github.com/kamaleshdas1997/hms/issues/116) S6: Convert the hotel files to Drizzle (needs #114, #115)
+- [ ] [#117](https://github.com/kamaleshdas1997/hms/issues/117) S7: Build the migration runner and remove Prisma (needs #115, #116)
+- [ ] [#124](https://github.com/kamaleshdas1997/hms/issues/124) S8: Write the hotel schema (needs #117)
+- [ ] [#125](https://github.com/kamaleshdas1997/hms/issues/125) S9: Choose the schema for each request (needs #124)
+- [ ] [#127](https://github.com/kamaleshdas1997/hms/issues/127) S10: Create a schema when a hotel is onboarded (needs #125, #126)
+- [ ] [#128](https://github.com/kamaleshdas1997/hms/issues/128) S11: Test isolation between schemas (needs #125)
+- [ ] [#129](https://github.com/kamaleshdas1997/hms/issues/129) S12: Remove the hotel tables from hms (no data to move) (needs #127, #128)
+- [ ] [#130](https://github.com/kamaleshdas1997/hms/issues/130) S13: Run daily jobs and show totals across hotels (needs #125, #33)
+- [ ] [#131](https://github.com/kamaleshdas1997/hms/issues/131) S15: Back up and restore one hotel (needs #19, #124, #126)
+- [ ] [#132](https://github.com/kamaleshdas1997/hms/issues/132) S16: Deploy and roll back from GitHub (replaces #57, #64, #65) (needs #117, #126)
+- [ ] [#133](https://github.com/kamaleshdas1997/hms/issues/133) S17: Go live (needs #129, #131, #132, #55)

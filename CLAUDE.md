@@ -1,6 +1,6 @@
 # Working rules
 
-- Branches: work goes to `develop`, then `main`, then `release` (where the version is set). The only CI/CD is `.github/workflows/deploy-dev.yml`: lint and `prisma migrate deploy` on the dev database when `prisma/` changes on `develop`. See the README.
+- Branches: work goes to `develop`, then `main`, then `release` (where the version is set). There is no local database: every test runs in GitHub Actions, so work on a branch and merge it into `develop` through a pull request once `checks.yml` (lint, types, build, the tests and the browser tests, each only when its files changed) is green. `deploy-dev.yml` runs `prisma migrate deploy` on the dev database when `prisma/` changes on `develop`. See [docs/ci.md](docs/ci.md) and the README.
 - Follow the order in [docs/task-flow.md](docs/task-flow.md). Before starting a task, read its GitHub issue.
 - When a task is complete, tick its box in `docs/task-flow.md` in the same pull request, and write `Closes #<issue>` in the pull request. Tick it only when every acceptance criterion is met and tests pass.
 - Stack: Next.js (React, TypeScript), PostgreSQL and Auth on Supabase, Prisma for data access and migrations, GitHub Actions for deployment and rollback. See [README.md](README.md).
