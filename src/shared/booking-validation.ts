@@ -34,6 +34,8 @@ export interface BookingInput {
   photosOff: boolean;
   checkIn: string;
   checkOut: string;
+  /** The earliest check-in that may be chosen: today, for a new booking or one whose check-in date is being moved. Not asked of an old booking left as it is. */
+  earliestCheckIn?: string;
   /** A room must be chosen (not a stay that moves between rooms), and the one chosen is free. */
   needsRoom: boolean;
   roomFree: boolean;
@@ -116,6 +118,7 @@ export function validateBooking(input: BookingInput): FieldErrors {
 
   if (!input.checkIn) errors.checkIn = "Choose the check-in date.";
   else if (!validDay(input.checkIn)) errors.checkIn = "The check-in date is not a date.";
+  else if (input.earliestCheckIn && input.checkIn < input.earliestCheckIn) errors.checkIn = "Check-in cannot be before today.";
   if (!input.checkOut) errors.checkOut = "Choose the checkout date.";
   else if (!validDay(input.checkOut)) errors.checkOut = "The checkout date is not a date.";
   else if (!errors.checkIn && input.checkOut <= input.checkIn) errors.checkOut = "Checkout must be after check-in.";

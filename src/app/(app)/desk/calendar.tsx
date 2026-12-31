@@ -94,9 +94,10 @@ export function DeskCalendar({ go }: { go: (hash: string) => void }) {
                       // An empty run is one cell per night, so the person chooses a night.
                       Array.from({ length: s.length }, (_, k) => {
                         const date = dates[s.start + k]!;
+                        // A day that has passed is history: it cannot be booked.
                         return (
-                          <td key={date} className="cal-cell free">
-                            <button type="button" aria-label={`Book room ${room.number} on ${SHORT(date)}`} onClick={() => go(`booking/new/${room.id}/${date}`)}>+</button>
+                          <td key={date} className={`cal-cell free${date < today ? " past" : ""}`}>
+                            {date >= today && <button type="button" aria-label={`Book room ${room.number} on ${SHORT(date)}`} onClick={() => go(`booking/new/${room.id}/${date}`)}>+</button>}
                           </td>
                         );
                       })
@@ -109,7 +110,7 @@ export function DeskCalendar({ go }: { go: (hash: string) => void }) {
                         ) : (
                           <span>{STATE_LABEL[s.state]}</span>
                         )}
-                        {s.released && (
+                        {s.released && dates[s.start]! >= today && (
                           <button type="button" className="cal-add" aria-label={`Book room ${room.number} on ${SHORT(dates[s.start]!)} again`} onClick={() => go(`booking/new/${room.id}/${dates[s.start]}`)}>+</button>
                         )}
                       </td>

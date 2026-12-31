@@ -272,8 +272,8 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
   const [asking, setAsking] = useState<{ key: string; text: string } | null>(null);
   const change = (key: string, patch: Partial<GuestRow>) => setRows((all) => all.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const mainRow = rows.find((r) => r.key === mainKey) ?? rows[0]!;
-  const [checkIn, setCheckIn] = useState(existing?.checkIn ?? start?.day ?? today);
-  const [checkOut, setCheckOut] = useState(existing?.checkOut ?? addDays(start?.day ?? today, 1));
+  const [checkIn, setCheckIn] = useState(existing?.checkIn ?? (start?.day && start.day >= today ? start.day : today));
+  const [checkOut, setCheckOut] = useState(existing?.checkOut ?? addDays(start?.day && start.day >= today ? start.day : today, 1));
   const [roomId, setRoomId] = useState(startRoom ?? start?.roomId ?? "");
   const [price, setPrice] = useState(existing ? String(existing.nights[0]!.pricePaise / 100) : "");
   const [error, setError] = useState("");
@@ -346,7 +346,7 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
       mainSavedLast4: known && known.idType === mainRow.idType ? savedLast4Of(known) : "",
       mainSavedPhotos: (known?.idPhotos ?? 0) + (known ? data.pendingPhotos.get(known.id) ?? 0 : 0),
       photosOff: data.noPhotos,
-      checkIn, checkOut, needsRoom: !moved, roomFree: Boolean(roomChosen),
+      checkIn, checkOut, earliestCheckIn: !existing || checkIn !== existing.checkIn ? today : undefined, needsRoom: !moved, roomFree: Boolean(roomChosen),
       priceTyped: price, priceAsked: Boolean(room && !moved),
       paidNow, paidAsked: !existing && data.permissions.includes("payment.record"), totalPaise: totals?.totalPaise ?? null, advanceOk,
       signature: Boolean(signature) && !data.noPhotos, signatureConsent,
@@ -520,7 +520,7 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
         )}
       </section>
       <section className="form-section"><h3>Stay</h3>
-      <Labeled as="div"><label><span>Check-in date</span><input type="date" value={checkIn} {...invalid("checkIn", errors)} onChange={(e) => setCheckIn(e.target.value)} /></label><FieldError name="checkIn" errors={errors} /></Labeled>
+      <Labeled as="div"><label><span>Check-in date</span><input type="date" value={checkIn} min={!existing || checkIn !== existing.checkIn ? today : undefined} {...invalid("checkIn", errors)} onChange={(e) => setCheckIn(e.target.value)} /></label><FieldError name="checkIn" errors={errors} /></Labeled>
       <Labeled as="div"><label><span>Checkout date</span><input type="date" value={checkOut} min={checkIn ? addDays(checkIn, 1) : undefined} {...invalid("checkOut", errors)} onChange={(e) => setCheckOut(e.target.value)} /></label><FieldError name="checkOut" errors={errors} /></Labeled>
       {moved ? (
         <p>This stay moves between rooms. Its rooms stay as they are; the dates and details can change.</p>

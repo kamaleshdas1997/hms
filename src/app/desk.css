@@ -90,6 +90,7 @@ legend { padding: 0 .35rem 0 0; font-weight: 600; }
 .cal thead th.cal-today { background: var(--color-accent-600); color: #fff; }
 .cal td.cal-cell { padding: .2rem; background: var(--color-surface); }
 .cal-cell button { all: unset; box-sizing: border-box; display: block; width: 100%; min-height: 2.25rem; border-radius: .4rem; cursor: pointer; line-height: 2.25rem; color: var(--color-muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal td.cal-cell.past { background: var(--color-muted); }
 .cal-cell.free > button:hover { background: var(--color-accent-50); color: var(--color-accent-700); }
 .cal-cell button:focus-visible { outline: 3px solid var(--color-accent-900); outline-offset: -3px; }
 .cal td.cal-cell:not(.free) > button, .cal td.cal-cell:not(.free) > span { display: block; min-height: 2.25rem; padding: 0 .5rem; border-radius: .4rem; line-height: 2.25rem; text-align: center; font-weight: 600; color: inherit; }
