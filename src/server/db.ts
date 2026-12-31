@@ -32,7 +32,7 @@ export async function countQueries<T>(work: () => Promise<T>): Promise<{ result:
  * How many database connections one running copy of the app may hold. Vercel can run many copies at once and the pooler allows only a
  * limited number in all, so a copy takes few. DB_POOL_MAX changes it. The tests send many requests at once and take more.
  */
-const poolMax = (): number => Number(process.env.DB_POOL_MAX) || (process.env.NODE_ENV === "test" ? 10 : 3);
+export const poolMax = (): number => Number(process.env.DB_POOL_MAX) || (process.env.NODE_ENV === "test" ? 10 : 3);
 
 async function connect(): Promise<PrismaClient> {
   const prisma = new PrismaClient({

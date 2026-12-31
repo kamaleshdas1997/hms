@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import type { Db } from "./db";
+import type { DrizzleDb } from "./db-drizzle";
+import { auditLog } from "./schema";
 
 export interface AuditEntry {
   /** Null only for a failed login. */
@@ -29,23 +31,29 @@ function withoutSecrets(value: unknown): unknown {
 const json = (value?: Record<string, unknown>) => value && (withoutSecrets(value) as Prisma.InputJsonObject);
 
 /** Every change goes through here, in the same transaction as the change itself. */
-export async function recordAudit(db: Db, entry: AuditEntry): Promise<void> {
+export async function recordAudit(db: Db | DrizzleDb, entry: AuditEntry): Promise<void> {
   await recordAudits(db, [entry]);
 }
 
+/** A Drizzle transaction, as opposed to a Prisma one. While both exist (until Prisma is removed) a feature can move over with its audit write. */
+const isDrizzle = (db: Db | DrizzleDb): db is DrizzleDb => typeof (db as DrizzleDb).insert === "function";
+
 /** Many entries in one query, for a change that touches many rows. */
-export async function recordAudits(db: Db, entries: AuditEntry[]): Promise<void> {
+export async function recordAudits(db: Db | DrizzleDb, entries: AuditEntry[]): Promise<void> {
   if (!entries.length) return;
-  await db.auditEntry.createMany({
-    data: entries.map((entry) => ({
-      id: randomUUID(),
-      hotelId: entry.hotelId,
-      actorUserId: entry.actorId,
-      action: entry.action,
-      entityType: entry.entityType,
-      entityId: entry.entityId,
-      before: json(entry.before),
-      after: json(entry.after),
-    })),
-  });
+  const rows = entries.map((entry) => ({
+    id: randomUUID(),
+    hotelId: entry.hotelId,
+    actorUserId: entry.actorId,
+    action: entry.action,
+    entityType: entry.entityType,
+    entityId: entry.entityId,
+    before: json(entry.before),
+    after: json(entry.after),
+  }));
+  if (isDrizzle(db)) {
+    await db.insert(auditLog).values(rows);
+    return;
+  }
+  await db.auditEntry.createMany({ data: rows });
 }
