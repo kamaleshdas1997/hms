@@ -36,7 +36,7 @@ export async function listGuests(actor: Actor): Promise<GuestRecord[]> {
   const erased = new Map(gone.map((c) => [c.guestId, c._count._all]));
   return rows.map((g) => ({
     ...toGuest(g), hotelId: hotel.id, updatedAt: g.updatedAt.toISOString(),
-    idLast4: g.idLast4, idPhotos: photos.get(g.id) ?? 0, idPhotosErased: erased.get(g.id) ?? 0, consentAt: g.consentAt?.toISOString() ?? null,
+    idLast4: g.idLast4, idPhotos: photos.get(g.id) ?? 0, idPhotosErased: erased.get(g.id) ?? 0,
   }));
 }
 

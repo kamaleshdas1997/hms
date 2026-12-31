@@ -35,7 +35,7 @@ const toBase64 = (bytes: Uint8Array) => {
 export async function queueIdPhoto(db: LocalDb, guestId: string, bytes: Uint8Array): Promise<void> {
   await db.outbox.add({
     changeId: newId(), table: "idPhotos", recordId: newId(), op: "put",
-    record: { guestId, data: toBase64(bytes), consent: true }, createdAt: new Date().toISOString(),
+    record: { guestId, data: toBase64(bytes) }, createdAt: new Date().toISOString(),
   });
 }
 

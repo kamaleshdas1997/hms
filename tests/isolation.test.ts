@@ -53,7 +53,7 @@ beforeAll(async () => {
     await withDb({ userId: owner.userId, hotelId: hotel.id }, async (db) => {
       await saveGuest(db, owner, { id: guestId, name: "Isolation Guest", phone: "1" });
       setPhotoStore(memoryPhotoStore());
-      await storeIdPhoto(db, owner, { id: randomUUID(), guestId, consent: true, bytes: await sharp({ create: { width: 4, height: 4, channels: 3, background: "#000" } }).png().toBuffer() });
+      await storeIdPhoto(db, owner, { id: randomUUID(), guestId, bytes: await sharp({ create: { width: 4, height: 4, channels: 3, background: "#000" } }).png().toBuffer() });
       const signedStay = randomUUID();
       await saveBooking(db, owner, {
         id: signedStay, status: "booked", guestName: "G", guestPhone: "1", guestAddress: "", checkIn: "2027-01-10", checkOut: "2027-01-11",

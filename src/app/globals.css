@@ -156,6 +156,10 @@
     outline-offset: 0;
   }
   input:disabled, select:disabled { background: var(--color-wash); }
+  /* A field the form found wrong: the red edge says where, its message says what. */
+  input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--color-danger-600); }
+  input[aria-invalid="true"]:focus, select[aria-invalid="true"]:focus, textarea[aria-invalid="true"]:focus { outline-color: color-mix(in oklab, var(--color-danger-600) 30%, transparent); }
+  input[type="checkbox"][aria-invalid="true"] { outline: 2px solid var(--color-danger-600); outline-offset: 2px; }
   input[type="radio"], input[type="checkbox"] { width: 1.25rem; height: 1.25rem; margin: 0; flex: none; accent-color: var(--color-accent-600); cursor: pointer; }
   /* Plain tables of figures: a hairline between rows, amounts on one line and at the right. */
   table { width: 100%; border-collapse: collapse; }

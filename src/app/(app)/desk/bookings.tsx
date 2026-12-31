@@ -1,6 +1,11 @@
 "use client";
 
+import { BedDouble, CalendarDays, ChevronRight, Phone, Search, X } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { SkeletonPanel } from "@/components/skeleton";
+import { Input } from "@/components/shadcn/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/shadcn/table";
+import { ToggleGroup, ToggleGroupItem } from "@/components/shadcn/toggle-group";
 import { planAccess, READ_ONLY_MESSAGE } from "@/shared/access";
 import { useMemo, useState } from "react";
 import { useLive } from "@/local/use-live";
@@ -15,11 +20,13 @@ import { queueIdPhoto, queueSignature } from "@/local/id-photo";
 import { SignaturePad } from "./signature-pad";
 import { Pager } from "@/components/pager";
 import { DEFAULT_PAGE_SIZE, paginate } from "@/shared/paging";
-import { idNumberProblem, mainGuestIdProblem, type IdTypeOrNone } from "@/shared/guest-id";
+import type { IdTypeOrNone } from "@/shared/guest-id";
 import { GuestIdSection, PhotosOffNotice } from "./guest-id";
+import { FieldError, goToField, invalid } from "./field-error";
+import { firstInvalid, validateBooking, type BookingInput } from "@/shared/booking-validation";
 import { photosOff } from "@/shared/id-photos";
 import { repairBlocks, type RoomStatusRecord } from "@/shared/room-status";
-import { FOREIGN_FIELDS, FOREIGN_KEYS, FORM_C_NOTICE, foreignProblem, isForeign, type ForeignKey } from "@/shared/foreign-guest";
+import { FOREIGN_FIELDS, FOREIGN_KEYS, FORM_C_NOTICE, isForeign, type ForeignKey } from "@/shared/foreign-guest";
 import { availabilityByType, roomWarning, suggestAlternatives } from "@/shared/availability";
 import { PaymentsPanel } from "./payments";
 import { BillPanel } from "./bill-panel";
@@ -33,7 +40,7 @@ import { parseRupees, rupees } from "@/shared/money";
 import { dayOf, type Snapshot } from "@/shared/offline";
 import type { HotelProfile } from "@/shared/hotel-profile";
 import type { RoomRecord, RoomTypeRecord } from "@/shared/rooms";
-import { Actions, Button, Card, Chip, Labeled, List, Notice, PageHeader, Segmented, Switch, TableScroll, Tabs, buttonClass, type ChipTone } from "@/components/ui";
+import { Actions, Button, Card, Chip, Labeled, List, Notice, PageHeader, Segmented, Switch, Tabs, type ChipTone } from "@/components/ui";
 
 const formatDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
 /** The last 4 characters of a guest's saved ID number: from the server, or from a number typed on this device and not yet sent. */
@@ -98,9 +105,21 @@ export type Data = NonNullable<ReturnType<typeof useDeskData>>;
 
 const STATUS_TONE: Record<string, ChipTone> = { booked: "neutral", checked_in: "good", checked_out: "neutral", cancelled: "danger", no_show: "danger" };
 
+const HEAD = "px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground";
+/** A status with a dot of its colour in front: a word as well as a colour. */
+const PILL = "inline-flex items-center gap-1.5";
+const Dot = () => <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />;
+const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
+
+/** The status buttons above the list: "All" first, then each status the app knows. */
+const STATUS_FILTERS: [string, string][] = [["all", "All"], ...Object.entries(STATUS)];
+
+/** A booking's guest, room and dates, status and money, with what is left to search by above and the pages under it. */
 function BookingList({ data, canEdit, go }: { data: Data; canEdit: boolean; go: (hash: string) => void }) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const [page, setPage] = useState(1);
   const [size, setSize] = useState<number>(DEFAULT_PAGE_SIZE);
   const numbers = useMemo(() => new Map(data.rooms.map((r) => [r.id, r.number])), [data.rooms]);
@@ -110,88 +129,137 @@ function BookingList({ data, canEdit, go }: { data: Data; canEdit: boolean; go: 
     if (data.waiting.has(b.id)) return false; // still on its way: its photos are too
     const link = b.guests?.find((l) => l.main) ?? b.guests?.[0];
     const g = link ? data.guests.find((x) => x.id === link.guestId) : undefined;
-    return !g || !g.idType || !savedLast4Of(g) || (g.idPhotos ?? 0) + (data.pendingPhotos.get(g.id) ?? 0) < 1;
+    // Photos that cannot be saved yet (the hotel's Google Drive is not connected) are not missing.
+    return !g || !g.idType || !savedLast4Of(g) || (!data.noPhotos && (g.idPhotos ?? 0) + (data.pendingPhotos.get(g.id) ?? 0) < 1);
   };
-  const found = searchBookings(
-    [...data.bookings].sort((a, b) => b.checkIn.localeCompare(a.checkIn)), numbers, query,
-  ).filter((b) => status === "all" || b.status === status);
+  // The search and the dates narrow the list first; the status buttons then show how many of each are left.
+  const searched = searchBookings([...data.bookings].sort((a, b) => b.checkIn.localeCompare(a.checkIn)), numbers, query)
+    .filter((b) => (!from || b.checkIn >= from) && (!to || b.checkIn <= to));
+  const counts = new Map<string, number>();
+  for (const b of searched) counts.set(b.status, (counts.get(b.status) ?? 0) + 1);
+  const found = searched.filter((b) => status === "all" || b.status === status);
   const paged = paginate(found, page, size);
+  const narrowed = query !== "" || status !== "all" || from !== "" || to !== "";
+  const backwards = from !== "" && to !== "" && to < from;
+  const clear = () => { setQuery(""); setStatus("all"); setFrom(""); setTo(""); setPage(1); };
   return (
     <section aria-label="Bookings">
       <PageHeader
         title="Bookings"
         actions={canEdit && <Button type="button" onClick={() => go("booking/new")}>New booking</Button>}
       />
-      <div className="mb-4 flex flex-wrap items-end gap-3">
-        <Labeled as="div" className="mb-0 min-w-56 flex-1">
-          <label>
-            <span>Find by guest name, phone or room number</span>
-            <input type="search" value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} />
+      <div className="mb-5 grid gap-4" role="search" aria-label="Find bookings">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="relative min-w-56 flex-1">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Input
+              type="search" className="h-11 rounded-full bg-card pl-10 shadow-sm" value={query} placeholder="Guest name, phone or room number"
+              aria-label="Find by guest name, phone or room number" onChange={(e) => { setQuery(e.target.value); setPage(1); }}
+            />
+          </div>
+          <label className="grid gap-1 text-xs font-semibold text-muted-foreground">
+            Check-in from
+            <Input type="date" className="h-11 w-40 rounded-xl bg-card text-foreground shadow-sm" value={from} max={to || undefined} aria-invalid={backwards || undefined} onChange={(e) => { setFrom(e.target.value); setPage(1); }} />
           </label>
-        </Labeled>
-        <Labeled as="div" className="mb-0 w-44">
-          <label>
-            <span>Status</span>
-            <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
-              <option value="all">All</option>
-              {Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
+          <label className="grid gap-1 text-xs font-semibold text-muted-foreground">
+            Check-in to
+            <Input type="date" className="h-11 w-40 rounded-xl bg-card text-foreground shadow-sm" value={to} min={from || undefined} aria-invalid={backwards || undefined} onChange={(e) => { setTo(e.target.value); setPage(1); }} />
           </label>
-        </Labeled>
+          {narrowed && <Button variant="ghost" type="button" onClick={clear}><X className="size-4" aria-hidden="true" />Clear filters</Button>}
+        </div>
+        {backwards && <p role="alert" className="m-0 text-sm font-medium text-danger-700">The end date is before the start date, so no booking can match.</p>}
+        <ToggleGroup
+          type="single" variant="outline" size="sm" spacing={2} aria-label="Status" value={status} className="flex-wrap justify-start"
+          onValueChange={(next) => { setStatus(next || "all"); setPage(1); }}
+        >
+          {STATUS_FILTERS.map(([value, label]) => (
+            <ToggleGroupItem
+              key={value} value={value}
+              className="group min-h-9 gap-2 rounded-full border-border bg-card px-3.5 shadow-sm transition-colors data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+            >
+              {label}
+              <span className="rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground group-data-[state=on]:bg-primary-foreground/20 group-data-[state=on]:text-primary-foreground">
+                {value === "all" ? searched.length : counts.get(value) ?? 0}
+              </span>
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
       </div>
       {found.length === 0 ? (
-        <p>{data.bookings.length ? "No booking matches." : "No bookings on this device yet."}</p>
+        <Card as="div" className="grid place-items-center gap-2 p-10 text-center">
+          <BedDouble className="size-8 text-muted-foreground" aria-hidden="true" />
+          <p className="m-0 font-semibold">{data.bookings.length ? "No booking matches." : "No bookings on this device yet."}</p>
+          {narrowed && data.bookings.length > 0 && <Button variant="secondary" type="button" onClick={clear}>Clear filters</Button>}
+        </Card>
       ) : (
-        <TableScroll tabIndex={0}>
-          <table aria-label="Bookings list">
-            <thead>
-              <tr><th>Guest</th><th className="max-md:hidden">Room</th><th className="max-md:hidden">Stay</th><th>Status</th><th className="max-md:hidden">Total</th><th>Payment</th><th /></tr>
-            </thead>
-            <tbody>
+        <div className="overflow-hidden rounded-2xl border border-line bg-card shadow-sm">
+          <Table aria-label="Bookings list">
+            <TableHeader className="bg-wash/70">
+              <TableRow className="hover:bg-transparent">
+                <TableHead className={HEAD}>Guest</TableHead>
+                <TableHead className={cn(HEAD, "max-md:hidden")}>Room and stay</TableHead>
+                <TableHead className={HEAD}>Status</TableHead>
+                <TableHead className={cn(HEAD, "text-right max-md:hidden")}>Amount</TableHead>
+                <TableHead className={HEAD}><span className="sr-only">Open</span></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {paged.rows.map((b) => {
                 const roomNumbers = [...new Set(b.nights.map((n) => numbers.get(n.roomId) ?? "?"))].join(", ");
                 const total = totalsOf(b).totalPaise;
                 const paid = balance(total, data.payments.filter((p) => p.bookingId === b.id)).status;
+                const paidTone: ChipTone = paid === "paid" || paid === "overpaid" ? "good" : paid === "partly_paid" ? "warning" : "neutral";
                 return (
-                  <tr key={b.id}>
-                    <td>
-                      <strong>{b.guestName}</strong>
-                      {data.waiting.has(b.id) && <small className="block text-muted-foreground">Not confirmed yet</small>}
-                      {idMissing(b) && <Chip tone="warning">ID missing</Chip>}
-                      <small className="block text-muted-foreground md:hidden">Room {roomNumbers} · {formatDay(b.checkIn)} to {formatDay(b.checkOut)} · {rupees(total)}</small>
-                    </td>
-                    <td className="max-md:hidden">{roomNumbers}</td>
-                    <td className="max-md:hidden">{formatDay(b.checkIn)} to {formatDay(b.checkOut)} <small className="block text-muted-foreground">{b.nights.length} {b.nights.length === 1 ? "night" : "nights"}</small></td>
-                    <td><Chip tone={STATUS_TONE[b.status] ?? "neutral"}>{STATUS[b.status]}</Chip></td>
-                    <td className="max-md:hidden">{rupees(total)}</td>
-                    <td><Chip tone={paid === "paid" || paid === "overpaid" ? "good" : paid === "partly_paid" ? "warning" : "neutral"}>{STATUS_LABEL[paid].split(" (")[0]}</Chip></td>
-                    <td>{canEdit && <Button variant="secondary" type="button" onClick={() => go(`booking/edit/${b.id}`)}>Open {b.guestName}</Button>}</td>
-                  </tr>
+                  <TableRow key={b.id} className="transition-colors hover:bg-primary/5">
+                    <TableCell className="px-4 py-3.5 align-top whitespace-normal">
+                      <div className="flex items-start gap-3">
+                        <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary">{initialsOf(b.guestName)}</span>
+                        <div className="min-w-0">
+                          <strong className="block font-semibold leading-tight">{b.guestName}</strong>
+                          <small className="mt-0.5 flex items-center gap-1 text-muted-foreground"><Phone className="size-3" aria-hidden="true" />{b.guestPhone}</small>
+                          {(data.waiting.has(b.id) || idMissing(b)) && (
+                            <span className="mt-1.5 flex flex-wrap gap-1.5">
+                              {data.waiting.has(b.id) && <Chip tone="neutral">Not confirmed yet</Chip>}
+                              {idMissing(b) && <Chip tone="warning">ID missing</Chip>}
+                            </span>
+                          )}
+                          <small className="mt-1.5 block text-muted-foreground md:hidden">Room {roomNumbers} · {formatDay(b.checkIn)} to {formatDay(b.checkOut)} · {rupees(total)}</small>
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell className="px-4 py-3.5 align-top whitespace-normal max-md:hidden">
+                      <span className="inline-flex items-center gap-1.5 font-semibold"><BedDouble className="size-4 text-muted-foreground" aria-hidden="true" />Room {roomNumbers}</span>
+                      <small className="mt-0.5 flex items-center gap-1 text-muted-foreground">
+                        <CalendarDays className="size-3" aria-hidden="true" />
+                        {formatDay(b.checkIn)} to {formatDay(b.checkOut)} · {b.nights.length} {b.nights.length === 1 ? "night" : "nights"}
+                      </small>
+                    </TableCell>
+                    <TableCell className="px-4 py-3.5 align-top">
+                      <span className="flex flex-col items-start gap-1.5">
+                        <Chip tone={STATUS_TONE[b.status] ?? "neutral"} className={PILL}><Dot />{STATUS[b.status]}</Chip>
+                        <Chip tone={paidTone} className={PILL}><Dot />{STATUS_LABEL[paid].split(" (")[0]}</Chip>
+                      </span>
+                    </TableCell>
+                    <TableCell className="px-4 py-3.5 text-right align-top tabular-nums max-md:hidden">
+                      <strong className="text-base">{rupees(total)}</strong>
+                    </TableCell>
+                    <TableCell className="px-4 py-3.5 text-right align-top">
+                      {canEdit && (
+                        <Button variant="ghost" type="button" aria-label={`Open ${b.guestName}`} className="text-primary hover:bg-primary/10" onClick={() => go(`booking/edit/${b.id}`)}>
+                          Open<ChevronRight className="size-4" aria-hidden="true" />
+                        </Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
                 );
               })}
-            </tbody>
-          </table>
-        </TableScroll>
+            </TableBody>
+          </Table>
+          {/* The footer of the table: how many are shown, how many to a page, and the page buttons. */}
+          <Pager className="mt-0 border-t border-line bg-wash px-4 py-3" paged={paged} size={size} onPage={setPage} onSize={(n) => { setSize(n); setPage(1); }} what="bookings" />
+        </div>
       )}
-      <Pager paged={paged} size={size} onPage={setPage} onSize={(n) => { setSize(n); setPage(1); }} what="bookings" />
-      {data.permissions.includes("guest.view_id") && <FormCExport today={dayOf(new Date(), data.hotel?.timeZone ?? "Asia/Kolkata")} />}
     </section>
-  );
-}
-
-/** Foreign guests' details for Form C, for a period. Needs the internet. The app does not file Form C. */
-function FormCExport({ today }: { today: string }) {
-  const [from, setFrom] = useState(addDays(today, -7));
-  const [to, setTo] = useState(today);
-  const href = `/api/form-c?from=${from}&to=${to}`;
-  return (
-    <Card as="section" aria-label="Form C">
-      <h3>Foreign guests: details for Form C</h3>
-      <Notice>{FORM_C_NOTICE}</Notice>
-      <Labeled as="div"><label><span>Stays from</span><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label></Labeled>
-      <Labeled as="div"><label><span>Stays to</span><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label></Labeled>
-      <p><a className={buttonClass()} href={href} download>Download Form C details (needs internet)</a></p>
-    </Card>
   );
 }
 
@@ -210,6 +278,8 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
   const [roomId, setRoomId] = useState(startRoom ?? start?.roomId ?? "");
   const [price, setPrice] = useState(existing ? String(existing.nights[0]!.pricePaise / 100) : "");
   const [error, setError] = useState("");
+  // After the first try to save, every field is checked as it changes, so a message goes away as soon as the field is right.
+  const [attempted, setAttempted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [paidNow, setPaidNow] = useState("");
   const [paidBy, setPaidBy] = useState<Method>("cash");
@@ -263,38 +333,43 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
   // A foreign guest's passport number is asked with the Form C details and is the ID number, so it is not typed twice.
   const passportOrTyped = (r: GuestRow) => (isForeign(r.nationality) && r.idType === "passport" ? (r.passportNo ?? "") : r.idNumber);
 
+  /** What the form holds, as the checks in src/shared/booking-validation.ts want it. */
+  const formInput = (): BookingInput => {
+    const known = mainRow.guestId ? data.guests.find((g) => g.id === mainRow.guestId) : undefined;
+    return {
+      guests: rows.map((r) => ({
+        key: r.key, name: r.name, phone: r.phone, address: r.address, nationality: r.nationality ?? "Indian", foreign: r,
+        idType: r.idType, idTypeOther: r.idTypeOther, idNumber: passportOrTyped(r), photosPicked: r.photos.length,
+      })),
+      mainKey, canGuests,
+      // The main guest's ID is asked for a new booking, and when an old one has its guests or ID changed.
+      askId: !existing || rows.some((r) => r.idTouched) || rows.length !== (existing.guests?.length ?? 1),
+      mainSavedLast4: known && known.idType === mainRow.idType ? savedLast4Of(known) : "",
+      mainSavedPhotos: (known?.idPhotos ?? 0) + (known ? data.pendingPhotos.get(known.id) ?? 0 : 0),
+      photosOff: data.noPhotos,
+      checkIn, checkOut, needsRoom: !moved, roomFree: Boolean(roomChosen),
+      priceTyped: price, priceAsked: Boolean(room && !moved),
+      paidNow, paidAsked: !existing && data.permissions.includes("payment.record"), totalPaise: totals?.totalPaise ?? null, advanceOk,
+      signature: Boolean(signature) && !data.noPhotos, signatureConsent,
+    };
+  };
+  const errors = attempted ? validateBooking(formInput()) : {};
+  const problems = Object.keys(errors).length;
+  /** The fields in the order they are on the screen, so that the person is taken to the topmost wrong one. */
+  const fieldOrder = () => [
+    ...rows.flatMap((r) => [...["name", "phone", "address", "nationality"], ...FOREIGN_FIELDS.map((f) => f.key), "idType", "idTypeOther", "idNumber", "photos"].map((f) => `${r.key}.${f}`)),
+    "checkIn", "checkOut", "room", "price", "paidNow", "advanceOk", "signatureConsent",
+  ];
+
   async function save(event: React.FormEvent) {
     event.preventDefault();
     setError("");
-    for (const [i, r] of rows.entries()) {
-      const missing = foreignProblem({ ...r, nationality: r.nationality });
-      if (missing) return setError(`Guest ${i + 1}: ${missing}`);
-      if (r.photos.length && !r.consent) return setError(`Tick that guest ${i + 1} agrees to the ID photo being kept, or remove the photos.`);
-      if (r.idNumber.trim() && r.idType) {
-        const bad = idNumberProblem(r.idType, r.idTypeOther, passportOrTyped(r));
-        if (bad) return setError(`Guest ${i + 1}: ${bad}`);
-      }
-      if (!r.name.trim()) return setError(i === 0 ? "Enter the guest's name." : `Enter the name of guest ${i + 1}.`);
-      if (!r.phone.trim()) return setError(i === 0 ? "Enter the guest's phone number." : `Enter the phone number of guest ${i + 1}.`);
-    }
-    // The main guest's ID is asked for a new booking, and when an old one has its guests or ID changed. Only those who may save guests can give it.
-    if (canGuests && (!existing || rows.some((r) => r.idTouched) || rows.length !== (existing.guests?.length ?? 1))) {
-      const known = mainRow.guestId ? data.guests.find((g) => g.id === mainRow.guestId) : undefined;
-      const missing = mainGuestIdProblem({
-        idType: mainRow.idType, idTypeOther: mainRow.idTypeOther, idNumber: passportOrTyped(mainRow),
-        savedLast4: known && known.idType === mainRow.idType ? savedLast4Of(known) : "",
-        photos: (known?.idPhotos ?? 0) + (known ? data.pendingPhotos.get(known.id) ?? 0 : 0) + mainRow.photos.length,
-        photosOff: data.noPhotos,
-      });
-      if (missing) return setError(`The main guest: ${missing}`);
-    }
-    if (signature && !signatureConsent) return setError("Tick that the guest agrees to the signature being kept, or clear the signature.");
-    if (!validDates) return setError("Checkout must be after check-in.");
-    if (!moved && !roomChosen) return setError("Choose a room that is free on those dates.");
-    if (charged === null) return setError("Enter the price as rupees, like 1500 or 1500.50.");
+    // Every field is checked, and each wrong one is marked where it is. The person is taken to the first of them.
+    const found = validateBooking(formInput());
+    setAttempted(true);
+    if (Object.keys(found).length) return goToField(firstInvalid(found, fieldOrder())!);
     if (!nights) return setError("Choose a room.");
-    if (paidNowPaise === null) return setError("Enter what was paid as rupees, like 500 or 500.50.");
-    if (totals && paidNowPaise > totals.totalPaise && !advanceOk) return setError("The payment is more than the total. Tick the box to record the extra as an advance.");
+    if (charged === null) return setError("Enter the price as rupees, like 1500 or 1500.50.");
     if (moved && !freeRoomsForMoved(nights)) return setError("A room of this stay is not free on the new dates.");
     const record: Record<string, unknown> = {
       id: existing?.id ?? newId(), status: existing?.status ?? "booked", guestName: mainRow.name.trim(), guestPhone: mainRow.phone.trim(),
@@ -345,9 +420,13 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
     <>
     {existing && <BookingHeader booking={existing} data={data} />}
     <div id="booking-details" className="scroll-mt-44" />
-    <form onSubmit={save} aria-label={existing ? "Edit booking" : "New booking"}>
+    <form onSubmit={save} noValidate aria-label={existing ? "Edit booking" : "New booking"}>
       <h2 className={existing ? "sr-only" : undefined}>{existing ? `Booking of ${existing.guestName}` : "New booking"}</h2>
-      {error && <Notice tone="error" role="alert">{error}</Notice>}
+      {(problems > 0 || error) && (
+        <Notice tone="error" role="alert">
+          {problems > 0 ? `${problems === 1 ? "One field needs" : `${problems} fields need`} fixing before this can be saved. ${problems === 1 ? "It is" : "They are"} marked in red.` : error}
+        </Notice>
+      )}
       <div className="booking-grid">
         <div className="booking-main">
       <section className="form-section"><h3>Guests</h3>
@@ -377,10 +456,10 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
                 )}
               </Labeled>
             )}
-            <Labeled as="div"><label><span>{label("Guest name")}</span><input value={r.name} onChange={(e) => change(r.key, { name: e.target.value })} maxLength={120} /></label></Labeled>
-            <Labeled as="div"><label><span>{label("Phone")}</span><input value={r.phone} onChange={(e) => change(r.key, { phone: e.target.value })} inputMode="tel" maxLength={30} /></label></Labeled>
-            <Labeled as="div"><label><span>{label("Address")}</span><input value={r.address} onChange={(e) => change(r.key, { address: e.target.value })} maxLength={300} /></label></Labeled>
-            <Labeled as="div"><label><span>{label("Nationality")}</span><input value={r.nationality ?? "Indian"} onChange={(e) => change(r.key, { nationality: e.target.value })} maxLength={60} /></label></Labeled>
+            <Labeled as="div"><label><span>{label("Guest name")}</span><input value={r.name} {...invalid(`${r.key}.name`, errors)} onChange={(e) => change(r.key, { name: e.target.value })} maxLength={120} autoComplete="off" /></label><FieldError name={`${r.key}.name`} errors={errors} /></Labeled>
+            <Labeled as="div"><label><span>{label("Phone")}</span><input value={r.phone} {...invalid(`${r.key}.phone`, errors)} onChange={(e) => change(r.key, { phone: e.target.value })} inputMode="tel" type="tel" maxLength={30} /></label><FieldError name={`${r.key}.phone`} errors={errors} /></Labeled>
+            <Labeled as="div"><label><span>{label("Address")}</span><input value={r.address} {...invalid(`${r.key}.address`, errors)} onChange={(e) => change(r.key, { address: e.target.value })} maxLength={300} /></label><FieldError name={`${r.key}.address`} errors={errors} /></Labeled>
+            <Labeled as="div"><label><span>{label("Nationality")}</span><input value={r.nationality ?? "Indian"} {...invalid(`${r.key}.nationality`, errors)} onChange={(e) => change(r.key, { nationality: e.target.value })} maxLength={60} /></label><FieldError name={`${r.key}.nationality`} errors={errors} /></Labeled>
             {isForeign(r.nationality) && (
               <fieldset className="plain" aria-label={`${label("Form C details")}`}>
                 <legend>Passport and visa details, for Form C</legend>
@@ -389,8 +468,9 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
                   <Labeled as="div" key={f.key}>
                     <label>
                       <span>{label(f.label)}{f.required ? " (required)" : ""}</span>
-                      <input type={f.kind === "date" ? "date" : "text"} value={r[f.key] ?? ""} maxLength={f.max} onChange={(e) => change(r.key, { [f.key]: e.target.value })} />
+                      <input type={f.kind === "date" ? "date" : "text"} value={r[f.key] ?? ""} maxLength={f.max} {...invalid(`${r.key}.${f.key}`, errors)} onChange={(e) => change(r.key, { [f.key]: e.target.value })} />
                     </label>
+                    <FieldError name={`${r.key}.${f.key}`} errors={errors} />
                   </Labeled>
                 ))}
               </fieldset>
@@ -405,6 +485,7 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
                   savedLast4={known && known.idType === r.idType ? savedLast4Of(known) : ""}
                   passportInForm={isForeign(r.nationality)}
                   photosOff={data.noPhotos} canOpenSettings={data.permissions.includes("hotel.edit")}
+                  fieldKey={r.key} errors={errors}
                 />
               );
             })()}
@@ -432,13 +513,16 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
         {signature && !data.noPhotos && (
           <Switch>
             <span>The guest agrees to the signature being kept</span>
-            <input type="checkbox" checked={signatureConsent} onChange={(e) => setSignatureConsent(e.target.checked)} />
+            <input type="checkbox" checked={signatureConsent} {...invalid("signatureConsent", errors)} onChange={(e) => setSignatureConsent(e.target.checked)} />
           </Switch>
+        )}
+        {signature && !data.noPhotos && (
+          <FieldError name="signatureConsent" errors={errors} />
         )}
       </section>
       <section className="form-section"><h3>Stay</h3>
-      <Labeled as="div"><label><span>Check-in date</span><input type="date" value={checkIn} onChange={(e) => setCheckIn(e.target.value)} /></label></Labeled>
-      <Labeled as="div"><label><span>Checkout date</span><input type="date" value={checkOut} min={addDays(checkIn || today, 1)} onChange={(e) => setCheckOut(e.target.value)} /></label></Labeled>
+      <Labeled as="div"><label><span>Check-in date</span><input type="date" value={checkIn} {...invalid("checkIn", errors)} onChange={(e) => setCheckIn(e.target.value)} /></label><FieldError name="checkIn" errors={errors} /></Labeled>
+      <Labeled as="div"><label><span>Checkout date</span><input type="date" value={checkOut} min={checkIn ? addDays(checkIn, 1) : undefined} {...invalid("checkOut", errors)} onChange={(e) => setCheckOut(e.target.value)} /></label><FieldError name="checkOut" errors={errors} /></Labeled>
       {moved ? (
         <p>This stay moves between rooms. Its rooms stay as they are; the dates and details can change.</p>
       ) : (
@@ -452,11 +536,12 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
           </label>
           <label>
             <span>Room (only rooms free on these dates)</span>
-            <select value={roomId} onChange={(e) => { setRoomId(e.target.value); setPrice(""); }}>
+            <select value={roomId} {...invalid("room", errors)} onChange={(e) => { setRoomId(e.target.value); setPrice(""); }}>
               <option value="">Choose a room</option>
               {shown.map((r) => { const w = warnOf(r.id); return <option key={r.id} value={r.id}>Room {r.number}{w ? ` (${w})` : ""}</option>; })}
             </select>
           </label>
+          <FieldError name="room" errors={errors} />
           {shown.length === 0 && validDates && <small>{typeId ? "No room of this type is free on these dates." : "No room is free on these dates."}</small>}
           {suggestions.length > 0 && (
             <ul aria-label="Other ways to book">
@@ -478,17 +563,21 @@ function BookingForm({ data, today, existing, start, done }: { data: Data; today
         <Labeled as="div">
           <label>
             <span>Price per night (₹) {profile.pricesIncludeGst ? "including GST" : "before GST"}</span>
-            <input value={price} inputMode="decimal" placeholder={String(room.pricePaise / 100)} onChange={(e) => setPrice(e.target.value)} />
+            <input value={price} inputMode="decimal" placeholder={String(room.pricePaise / 100)} {...invalid("price", errors)} onChange={(e) => setPrice(e.target.value)} />
           </label>
+          <FieldError name="price" errors={errors} />
           <small>Listed price: {rupees(room.pricePaise)} per night. Leave empty to charge the listed price.</small>
         </Labeled>
       )}
       {!existing && (data.permissions.includes("payment.record")) && (
         <>
-          <Labeled as="div"><label><span>Paid now (₹), leave empty for none</span><input value={paidNow} inputMode="decimal" onChange={(e) => setPaidNow(e.target.value)} /></label></Labeled>
+          <Labeled as="div"><label><span>Paid now (₹), leave empty for none</span><input value={paidNow} inputMode="decimal" {...invalid("paidNow", errors)} onChange={(e) => setPaidNow(e.target.value)} /></label><FieldError name="paidNow" errors={errors} /></Labeled>
           <Segmented label="Paid now by" value={paidBy} onChange={setPaidBy} options={METHODS.map((m) => ({ value: m, label: METHOD_LABEL[m] }))} />
           {paidNowPaise !== null && totals && paidNowPaise > totals.totalPaise && (
-            <Switch><span>This is more than the total. Record the extra as an advance</span><input type="checkbox" checked={advanceOk} onChange={(e) => setAdvanceOk(e.target.checked)} /></Switch>
+            <>
+              <Switch><span>This is more than the total. Record the extra as an advance</span><input type="checkbox" checked={advanceOk} {...invalid("advanceOk", errors)} onChange={(e) => setAdvanceOk(e.target.checked)} /></Switch>
+              <FieldError name="advanceOk" errors={errors} />
+            </>
           )}
         </>
       )}
@@ -545,7 +634,6 @@ interface GuestRow extends ForeignInput {
   idNumber: string;
   /** Photos chosen in this form, shrunk, waiting to be saved with the guest. */
   photos: Uint8Array[];
-  consent?: boolean;
   /** The ID part was changed here, so the booking must have its ID details complete. */
   idTouched?: boolean;
 }

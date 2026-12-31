@@ -37,7 +37,7 @@ async function guestWithPhoto(opts: { status?: string; checkedOut?: string; save
   const photo = randomUUID();
   await withDb({ userId: owner.userId, hotelId: hotel.id }, async (db) => {
     await saveGuest(db, owner, { id: guest, name: "Retention Guest", phone: "1" });
-    await storeIdPhoto(db, owner, { id: photo, guestId: guest, bytes: await picture(), consent: true });
+    await storeIdPhoto(db, owner, { id: photo, guestId: guest, bytes: await picture() });
   });
   if (opts.savedOn) await admin.query("update hms.id_photos set created_at = $2 where id = $1", [photo, opts.savedOn]);
   if (opts.status) {

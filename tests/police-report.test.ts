@@ -65,7 +65,7 @@ async function stayed(checkIn: string, checkOut: string, name: string, withExtra
   const bookingId = randomUUID();
   await run(owner, async (db) => {
     await saveGuest(db, owner, { id: guestId, name, phone: "9000000000", address: "12 Beach Road", idType: "aadhaar", idNumber: "1234 5678 9012" });
-    if (withExtras) await storeIdPhoto(db, owner, { id: randomUUID(), guestId, consent: true, bytes: await picture() });
+    if (withExtras) await storeIdPhoto(db, owner, { id: randomUUID(), guestId, bytes: await picture() });
     await saveBooking(db, owner, {
       id: bookingId, status: "checked_out", guestName: name, guestPhone: "9000000000", guestAddress: "", checkIn, checkOut, guests: [{ guestId, main: true }],
       nights: buildNights({ room: { id: roomId, pricePaise: 200_000, gstRateBp: 500, deductions: [] }, settings: { gstRegistered: false, pricesIncludeGst: false }, checkIn, checkOut }),

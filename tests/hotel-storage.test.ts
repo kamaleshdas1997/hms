@@ -51,7 +51,7 @@ async function addPhoto(): Promise<{ id: string; path: string }> {
   const id = randomUUID();
   await withDb({ userId: owner.userId, hotelId: hotel.id }, async (db) => {
     await saveGuest(db, owner, { id: guestId, name: "Drive Guest", phone: "1" });
-    await storeIdPhoto(db, owner, { id, guestId, consent: true, bytes: await picture() });
+    await storeIdPhoto(db, owner, { id, guestId, bytes: await picture() });
   });
   const row = (await admin.query("select storage_path from hms.id_photos where id = $1", [id])).rows[0] as { storage_path: string };
   return { id, path: row.storage_path };
@@ -211,7 +211,7 @@ describe("photos of a hotel on Drive", () => {
     const guestId = randomUUID();
     await expect(withDb({ userId: owner.userId, hotelId: hotel.id }, async (db) => {
       await saveGuest(db, owner, { id: guestId, name: "Retry Guest", phone: "1" });
-      await storeIdPhoto(db, owner, { id: randomUUID(), guestId, consent: true, bytes: await picture() });
+      await storeIdPhoto(db, owner, { id: randomUUID(), guestId, bytes: await picture() });
     })).rejects.toMatchObject({ message: expect.stringContaining("tried again") });
     expect((await admin.query("select count(*)::int as n from hms.id_photos where guest_id = $1", [guestId])).rows[0].n).toBe(0); // no record without its file
   });

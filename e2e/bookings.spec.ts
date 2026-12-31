@@ -113,13 +113,10 @@ test("a booking is made, found and edited on the front desk without the internet
   const edit = page.getByRole("form", { name: "Edit booking" });
   await edit.getByLabel("Address").fill("MG Road");
   // A second guest, then make them the main guest (who is on the bill).
-  // An ID photo taken offline waits on the device, and only with the guest's consent.
+  // An ID photo taken offline waits on the device.
   const png = await sharp({ create: { width: 64, height: 40, channels: 3, background: "#336699" } }).png().toBuffer();
   await edit.getByLabel(/take them with the camera/).setInputFiles({ name: "id.png", mimeType: "image/png", buffer: png });
   await expect(edit.getByText(/ID photos: 2 of 2/)).toBeVisible(); // the one given with the booking, and this one
-  await edit.getByRole("button", { name: "Save changes" }).click();
-  await expect(edit.getByRole("alert")).toContainText("agrees to the ID photo being kept, or remove the photo"); // refused without consent
-  await edit.getByLabel(/The guest agrees to the ID photo/).first().check();
   await edit.getByRole("button", { name: "Add another guest" }).click();
   await edit.getByLabel("Guest 2 guest name").fill("Meena Kumar");
   await edit.getByLabel("Guest 2 phone").fill("90000 11111");
@@ -191,7 +188,7 @@ test("a booking is made, found and edited on the front desk without the internet
   await expect(fromCalendar.getByLabel(/Room \(only/)).not.toHaveValue("");
   await expect(fromCalendar.getByLabel("Check-in date")).toHaveValue(today);
   await fromCalendar.getByLabel("Guest name").fill("Walk In");
-  await fromCalendar.getByLabel("Phone").fill("9");
+  await fromCalendar.getByLabel("Phone").fill("98765 00009");
   await fillGuestId(fromCalendar);
   await fromCalendar.getByRole("button", { name: "Save booking" }).click();
   await expect(grid).toBeVisible();
@@ -217,7 +214,7 @@ test("a booking is made, found and edited on the front desk without the internet
   await list.getByRole("button", { name: "New booking" }).click();
   const doomed = page.getByRole("form", { name: "New booking" });
   await doomed.getByLabel("Guest name").fill("Cancel Me");
-  await doomed.getByLabel("Phone").fill("8");
+  await doomed.getByLabel("Phone").fill("98765 00008");
   await doomed.getByLabel("Check-in date").fill("2031-06-01");
   await doomed.getByLabel("Checkout date").fill("2031-06-03");
   await doomed.getByLabel(/Room \(only/).selectOption({ label: "Room 101" });

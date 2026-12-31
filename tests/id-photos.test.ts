@@ -33,9 +33,9 @@ const jpegWithLocation = () =>
   sharp({ create: { width: 40, height: 20, channels: 3, background: "#c33" } })
     .withExif({ IFD0: { Make: "Phone", Orientation: "6" }, IFD3: { GPSLatitudeRef: "N", GPSLatitude: "12/1 58/1 0/1", GPSLongitudeRef: "E", GPSLongitude: "77/1 35/1 0/1" } })
     .jpeg().toBuffer();
-const add = async (guestId: string, bytes: Uint8Array, consent = true, actor = owner) => {
+const add = async (guestId: string, bytes: Uint8Array, actor = owner) => {
   const id = randomUUID();
-  await run(actor, (db) => storeIdPhoto(db, actor, { id, guestId, bytes, consent }));
+  await run(actor, (db) => storeIdPhoto(db, actor, { id, guestId, bytes }));
   return id;
 };
 const withoutPermission = (actor: Actor, code: string) => ({ ...actor, permissions: new Set([...actor.permissions].filter((p) => p !== code)) }) as Actor;
@@ -58,7 +58,8 @@ describe("saving an ID photo", () => {
     const stored = store.files.get(row.storage_path)!;
     expect(Buffer.from(stored).includes(Buffer.from([0xff, 0xd8, 0xff]))).toBe(false); // ciphertext, not a JPEG
     expect((await listGuests(owner)).find((g) => g.id === guest)).toMatchObject({ idPhotos: 1 });
-    expect((await admin.query("select consent_at from hms.guests where id = $1", [guest])).rows[0].consent_at).not.toBeNull();
+    // The guest's agreement is not asked for and not kept: there is no such column any more.
+    expect((await admin.query("select 1 from information_schema.columns where table_schema = 'hms' and table_name = 'guests' and column_name = 'consent_at'")).rowCount).toBe(0);
   });
 
   it("compresses a large photo to a much smaller WebP that still opens as a picture", async () => {
@@ -82,10 +83,9 @@ describe("saving an ID photo", () => {
     await expect(add(guest, await sharp({ create: { width: 8, height: 8, channels: 3, background: "#000" } }).png().toBuffer())).resolves.toBeTruthy();
   });
 
-  it("holds at most two photos per guest, and needs the guest's consent", async () => {
+  it("holds at most two photos per guest", async () => {
     const guest = await newGuest();
     const photo = await jpegWithLocation();
-    await expect(add(guest, photo, false)).rejects.toThrow("agree");
     await add(guest, photo);
     await add(guest, photo);
     await expect(add(guest, photo)).rejects.toThrow("already has 2");
@@ -95,9 +95,9 @@ describe("saving an ID photo", () => {
   it("needs the guest permission, and refuses guests of another hotel", async () => {
     const guest = await newGuest();
     const clerk = withoutPermission(owner, "guest.edit");
-    await expect(add(guest, await jpegWithLocation(), true, clerk)).rejects.toThrow("permission");
+    await expect(add(guest, await jpegWithLocation(), clerk)).rejects.toThrow("permission");
     const stranger = await other.owner();
-    await expect(add(guest, await jpegWithLocation(), true, stranger)).rejects.toThrow("not in this hotel");
+    await expect(add(guest, await jpegWithLocation(), stranger)).rejects.toThrow("not in this hotel");
   });
 });
 
@@ -145,7 +145,7 @@ describe("a photo taken offline", () => {
     const device = await newDevice(owner);
     const photoId = randomUUID();
     const bytes = await jpegWithLocation();
-    const change = { id: randomUUID(), table: "idPhotos", recordId: photoId, op: "put" as const, record: { guestId: guest, data: bytes.toString("base64"), consent: true }, deviceTime: new Date().toISOString() };
+    const change = { id: randomUUID(), table: "idPhotos", recordId: photoId, op: "put" as const, record: { guestId: guest, data: bytes.toString("base64") }, deviceTime: new Date().toISOString() };
     const batch = { ...device, hotelId: hotel.id, sentAt: new Date().toISOString(), changes: [change] };
     expect((await applyChanges(owner, batch)).results[0]).toMatchObject({ status: "applied" });
     expect((await applyChanges(owner, batch)).results[0]).toMatchObject({ status: "applied" });

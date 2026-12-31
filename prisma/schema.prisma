@@ -513,8 +513,6 @@ model Guest {
   address            String         @default("")
   createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime       @default(now()) @map("updated_at") @db.Timestamptz(6)
-  /// When the guest agreed to their ID photo being kept (DPDP consent).
-  consentAt          DateTime?      @map("consent_at") @db.Timestamptz(6)
   /// Foreign guests also have the passport and visa details of Form C. Empty for an Indian guest.
   nationality        String         @default("Indian")
   dateOfBirth        String         @default("") @map("date_of_birth")

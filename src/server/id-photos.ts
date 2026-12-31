@@ -40,16 +40,15 @@ export async function cleanPhoto(bytes: Uint8Array): Promise<{ data: Buffer; mim
 
 /**
  * Stores a guest's ID photo: checked, cleaned, encrypted, and put in the private bucket under a random path
- * inside the hotel's folder. The guest's consent and its time are saved with the guest.
+ * inside the hotel's folder.
  */
 export async function storeIdPhoto(
-  db: Db, actor: Actor, input: { id: string; guestId: string; bytes: Uint8Array; consent: boolean },
+  db: Db, actor: Actor, input: { id: string; guestId: string; bytes: Uint8Array },
 ): Promise<void> {
   assertReady(actor);
   const hotel = actor.hotel;
   if (!hotel || !actor.permissions.has("guest.edit")) throw new ForbiddenError();
-  if (!input.consent) throw new AppError("The guest must agree to the ID photo being kept before it is saved.");
-  const guest = await db.guest.findUnique({ where: { id: input.guestId }, select: { id: true, hotelId: true, consentAt: true } });
+  const guest = await db.guest.findUnique({ where: { id: input.guestId }, select: { id: true, hotelId: true } });
   if (!guest || guest.hotelId !== hotel.id) throw new AppError("That guest is not in this hotel.");
   const done = await db.idPhoto.findUnique({ where: { id: input.id }, select: { hotelId: true } });
   if (done) {
@@ -71,7 +70,6 @@ export async function storeIdPhoto(
       data: { id: input.id, hotelId: hotel.id, guestId: input.guestId, slot, storagePath: stored, mime: clean.mime, bytes: clean.data.length, createdBy: actor.userId },
     });
     if (made.count !== 1) throw new ForbiddenError();
-    if (!guest.consentAt) await db.guest.updateMany({ where: { id: guest.id, hotelId: hotel.id }, data: { consentAt: new Date() } });
   } catch (error) {
     await photoStore(db).remove(stored).catch(() => {}); // no file is left behind without a record
     throw error;
@@ -85,7 +83,7 @@ registerSyncTable("idPhotos", {
     if (change.op === "delete") throw new AppError("An ID photo can only be erased by the retention rules.");
     const r = change.record ?? {};
     if (typeof r.guestId !== "string" || typeof r.data !== "string") throw new AppError("That is not an ID photo.");
-    await storeIdPhoto(db, actor, { id: change.recordId, guestId: r.guestId, bytes: Buffer.from(r.data, "base64"), consent: r.consent === true });
+    await storeIdPhoto(db, actor, { id: change.recordId, guestId: r.guestId, bytes: Buffer.from(r.data, "base64") });
   },
 });
 
