@@ -17,6 +17,8 @@
     "db:migrate": "node --env-file-if-exists=.env --import tsx scripts/migrate.ts",
     "db:reset": "node --env-file-if-exists=.env --import tsx scripts/reset-database.ts",
     "db:app-login": "node --env-file-if-exists=.env --import tsx scripts/app-login.ts",
+    "db:migrate": "node --env-file-if-exists=.env --import tsx scripts/migrate.ts",
+    "db:reset": "node --env-file-if-exists=.env --import tsx scripts/reset-database.ts",
     "db:backup": "node --env-file-if-exists=.env --import tsx scripts/backup-database.ts",
     "user:create-super": "node --env-file-if-exists=.env --import tsx scripts/create-super-user.ts",
     "photos:retention": "node --env-file-if-exists=.env --import tsx scripts/photo-retention.ts",
