@@ -42,7 +42,7 @@ export function UserMenu({ name, role, logOut }: { name: string; role?: string; 
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon" aria-label="Account menu" className="rounded-full">
             <Avatar className="size-8">
-              <AvatarFallback className="bg-primary text-xs font-semibold text-primary-foreground">{initials(name)}</AvatarFallback>
+              <AvatarFallback aria-hidden="true" className="bg-primary text-xs font-semibold text-primary-foreground">{initials(name)}</AvatarFallback>
             </Avatar>
           </Button>
         </DropdownMenuTrigger>

@@ -29,9 +29,11 @@ export type BookingRow = typeof bookings.$inferSelect & {
 export async function loadBookings(db: Db, where?: SQL): Promise<BookingRow[]> {
   const rows = await db.select().from(bookings).where(where).orderBy(asc(bookings.checkIn), asc(bookings.id));
   if (!rows.length) return [];
-  const ids = rows.map((r) => r.id);
-  const nights = await db.select().from(bookingNights).where(inArray(bookingNights.bookingId, ids));
-  const guests = await db.select().from(bookingGuests).where(inArray(bookingGuests.bookingId, ids));
+  // The nights and guests of the same bookings, found by the same condition in the database: a year of a big hotel is thousands of
+  // bookings, and a list of all their ids in the query would be slow to send and to plan.
+  const same = db.select({ id: bookings.id }).from(bookings).where(where);
+  const nights = await db.select().from(bookingNights).where(inArray(bookingNights.bookingId, same));
+  const guests = await db.select().from(bookingGuests).where(inArray(bookingGuests.bookingId, same));
   return rows.map((r) => ({ ...r, nights: nights.filter((n) => n.bookingId === r.id), guests: guests.filter((g) => g.bookingId === r.id) }));
 }
 

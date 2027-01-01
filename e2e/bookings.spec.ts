@@ -133,7 +133,8 @@ test("a booking is made, found and edited on the front desk without the internet
   await edit.getByLabel("Guest 2 nationality").fill("French");
   await expect(edit.getByText("does not file Form C").first()).toBeVisible();
   await edit.getByRole("button", { name: "Save changes" }).click();
-  await expect(edit.getByRole("alert")).toContainText("date of birth");
+  await expect(edit.getByRole("alert").first()).toContainText("fields need fixing");
+  await expect(edit.getByRole("alert").filter({ hasText: "date of birth" }).first()).toBeVisible();
   const formC: [string, string][] = [
     ["Guest 2 date of birth (required)", "1990-02-03"], ["Guest 2 permanent address abroad (required)", "5 Rue Cler, Paris"],
     ["Guest 2 passport number (required)", "FR998877"], ["Guest 2 passport issue date (required)", "2021-01-02"],

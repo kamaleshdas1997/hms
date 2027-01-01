@@ -109,7 +109,7 @@ test("a GST bill starts with GST on, and unticking GST bill leaves who and when"
   await expect(bill.getByRole("group", { name: "Issue this bill" })).toContainText("An issued bill is final");
   await bill.getByRole("button", { name: "Yes, issue this bill" }).click();
   await expect(bill.getByRole("heading", { name: /^Bill A-\d{4}-000001 \(issued\)$/ })).toBeVisible();
-  await expect(bill).toContainText("An issued bill is final and cannot be changed");
+  await expect(bill).toContainText("This bill is final. It cannot be changed or cancelled.");
   await expect(gst).toBeDisabled();
   await expect(bill.getByRole("button", { name: "Issue bill" })).toHaveCount(0);
   await expect(bill.getByRole("button", { name: "Throw away this draft" })).toHaveCount(0);

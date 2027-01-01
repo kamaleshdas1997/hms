@@ -93,9 +93,10 @@ async function baseReport(actor: Actor, range: Range): Promise<ReportData> {
       // Stays with a night in the period, and stays whose extra charges fall in it.
       const inRange = (column: typeof bookings.checkIn | typeof bookings.checkOut) => and(gte(column, from), lte(column, to));
       const withNight = sql`exists (select 1 from ${bookingNights} where ${bookingNights.bookingId} = ${bookings.id} and ${bookingNights.night} >= ${from} and ${bookingNights.night} <= ${to})`;
-      const found = await loadBookings(db, or(withNight, inRange(bookings.checkIn), inRange(bookings.checkOut)));
-      const ids = found.map((b) => b.id);
-      const first = await db.select().from(payments).where(or(ids.length ? inArray(payments.bookingId, ids) : undefined, and(gte(payments.paidOn, from), lte(payments.paidOn, to))));
+      const touching = or(withNight, inRange(bookings.checkIn), inRange(bookings.checkOut));
+      const found = await loadBookings(db, touching);
+      // The payments of those bookings are found in the database too, not by sending it thousands of ids.
+      const first = await db.select().from(payments).where(or(inArray(payments.bookingId, db.select({ id: bookings.id }).from(bookings).where(touching)), and(gte(payments.paidOn, from), lte(payments.paidOn, to))));
       // A reversal needs the entry it undoes, which may be of another day or booking.
       const have = new Set(first.map((p) => p.id));
       const missing = first.flatMap((p) => (p.reversesId && !have.has(p.reversesId) ? [p.reversesId] : []));
