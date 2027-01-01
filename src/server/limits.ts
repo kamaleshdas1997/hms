@@ -1,7 +1,9 @@
+import { and, count, eq, isNull, sql } from "drizzle-orm";
 import { assertReady, scopeOf, type Actor } from "./auth";
 import { withDb, type Db } from "./db";
 import { AppError } from "./errors";
 import { readSubscription } from "./plans";
+import { hotelMembers, rooms } from "./schema";
 import { historyMessage, overLimitMessage, reportsFrom, todayIn, type Usage } from "@/shared/limits";
 import type { Terms } from "@/shared/plans";
 import type { Range } from "@/shared/reports";
@@ -13,9 +15,9 @@ async function termsOf(db: Db, hotelId: string): Promise<Terms> {
 }
 
 /** Rooms that count: those not hidden. Taking a room out of service does not free a place for ever. */
-const countRooms = (db: Db) => db.room.count({ where: { hiddenAt: null } });
+const countRooms = async (db: Db) => (await db.select({ n: count() }).from(rooms).where(isNull(rooms.hiddenAt)))[0]!.n;
 /** Managers who still work here. The owner is not counted as staff. */
-const countStaff = (db: Db) => db.hotelMember.count({ where: { role: "manager", removedAt: null } });
+const countStaff = async (db: Db) => (await db.select({ n: count() }).from(hotelMembers).where(and(eq(hotelMembers.role, "manager"), isNull(hotelMembers.removedAt))))[0]!.n;
 
 /** Refuses adding rooms past the plan's limit. Call it inside the transaction that adds them, after the rooms lock. */
 export async function assertRoomsFit(db: Db, hotelId: string, adding: number): Promise<void> {
@@ -27,7 +29,7 @@ export async function assertRoomsFit(db: Db, hotelId: string, adding: number): P
 
 /** Refuses adding a manager past the plan's limit. Serialised per hotel so that two at once cannot both fit. */
 export async function assertStaffFits(db: Db, hotelId: string, adding = 1): Promise<void> {
-  await db.$executeRaw`select pg_advisory_xact_lock(hashtext(${`staff:${hotelId}`}))`;
+  await db.execute(sql`select pg_advisory_xact_lock(hashtext(${`staff:${hotelId}`}))`);
   const terms = await termsOf(db, hotelId);
   if (terms.staffLimit === null) return;
   const used = await countStaff(db);

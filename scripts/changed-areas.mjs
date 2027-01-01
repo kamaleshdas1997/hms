@@ -8,11 +8,11 @@ import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const AREAS = {
-  db: [/^prisma\//, /^supabase\//, /^scripts\/(backup-database\.ts|list-migrations\.mjs|app-login\.ts|admin-db\.ts)$/, /^tests\/(migrations-.*|isolat.*|local-stack)\.ts$/],
-  // schema.prisma is also app: it decides the types the app code is written against. A migration alone is not.
+  db: [/^drizzle\//, /^supabase\//, /^scripts\/(backup-database\.ts|list-migrations\.mjs|app-login\.ts|admin-db\.ts|migrate\.ts)$/, /^src\/server\/(migrations|provision)\.ts$/, /^tests\/(migrations-.*|isolat.*|local-stack)\.ts$/],
+  // src/server/schema is also app: it decides the types the app code is written against. A migration alone is not.
   app: [
-    /^src\//, /^public\//, /^e2e\//, /^tests\//, /^prisma\/schema\.prisma$/, /^scripts\/(?!backup-database|list-migrations|changed-areas|next-version|release|smoke-check)/,
-    /^package(-lock)?\.json$/, /^(next\.config|tsconfig|eslint\.config|playwright\.config|vitest\.config|prisma\.config)\./, /^vercel\.json$/, /^\.env\.example$/,
+    /^src\//, /^public\//, /^e2e\//, /^tests\//, /^scripts\/(?!backup-database|list-migrations|changed-areas|next-version|release|smoke-check)/,
+    /^package(-lock)?\.json$/, /^(next\.config|tsconfig|eslint\.config|playwright\.config|vitest\.config|drizzle\.config)\./, /^vercel\.json$/, /^\.env\.example$/,
   ],
   ci: [/^\.github\//, /^scripts\/(changed-areas|release|smoke-check|next-version|list-migrations)\./, /^tests\/(release|ci)\.test\.ts$/],
 };

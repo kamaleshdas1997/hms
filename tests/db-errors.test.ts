@@ -22,7 +22,7 @@ describe("errors of the Postgres driver, under Drizzle's wrapper", () => {
   });
 
   it("keeps no value: not the SQL, not the parameters, not the detail", () => {
-    const clean = withoutValues(wrapped("insert into hms.guests (name, phone) values ($1, $2)", ["Asha Rao", "9845012345"], unique)) as Error & { code?: string };
+    const clean = withoutValues(wrapped("insert into guests (name, phone) values ($1, $2)", ["Asha Rao", "9845012345"], unique)) as Error & { code?: string };
     expect(clean.message).not.toMatch(/Asha|9845012345|insert into|params|Failed query|7d9a|Key \(/);
     expect(clean.message).toContain("23505");
     expect(clean.code).toBe("23505"); // what callers look at for a clash

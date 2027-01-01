@@ -4,7 +4,7 @@ import { getOnboardingChoices, listHotels, onboardHotel } from "@/server/hotels"
 import { getManagerPermissions, resetManagerPermissions, setManagerPermissions } from "@/server/manager-permissions";
 import { addManager, listManagers, removeManager } from "@/server/staff";
 import { PERMISSIONS } from "@/shared/permissions";
-import { admin, createHotel, createSuperUser, newEmail, type TestHotel } from "./helpers";
+import { admin, createHotel, createSuperUser, newEmail, newSchemaName, type TestHotel } from "./helpers";
 
 const NO = "You do not have permission to do this.";
 const OFF_FOR_MANAGERS = ["bill.credit_note", "hotel.edit", "payment.refund", "report.view", "room.edit", "staff.manage"];
@@ -35,6 +35,7 @@ describe("permission catalog", () => {
 describe("super user area", () => {
   const input = () => ({
     hotelName: "Nope",
+    schemaName: newSchemaName(),
     planCode: "trial",
     owner: { kind: "new" as const, name: "Nope", email: newEmail() },
   });
@@ -68,12 +69,12 @@ describe("super user area", () => {
     await expect(onboardHotel(superUser, { ...input(), owner })).rejects.toThrow("already has an account");
     const email = newEmail();
     await expect(
-      onboardHotel(superUser, { hotelName: "X", planCode: "gold", owner: { kind: "new", name: "X", email } }),
+      onboardHotel(superUser, { hotelName: "X", schemaName: newSchemaName(), planCode: "gold", owner: { kind: "new", name: "X", email } }),
     ).rejects.toThrow("Choose a plan");
     expect((await count()).rows).toEqual(before.rows);
     expect((await admin.query("select 1 from users where email = $1", [email])).rowCount).toBe(0);
     // The login in Supabase is gone too, so the same email works the next time.
-    const retry = { ...input(), owner: { kind: "new" as const, name: "X", email } };
+    const retry = { ...input(), schemaName: newSchemaName(), owner: { kind: "new" as const, name: "X", email } };
     await expect(onboardHotel(superUser, retry)).resolves.toMatchObject({ ownerEmail: email });
   });
 
@@ -85,7 +86,7 @@ describe("super user area", () => {
   it("lets one login own several hotels and switch between them", async () => {
     const own = await createHotel(superUser, "A First");
     const { userId } = await own.owner();
-    const second = await onboardHotel(superUser, { ...input(), hotelName: "B Second", owner: { kind: "existing", userId } });
+    const second = await onboardHotel(superUser, { ...input(), schemaName: newSchemaName(), hotelName: "B Second", owner: { kind: "existing", userId } });
     expect(second.temporaryPassword).toBeNull();
     expect((await own.owner()).hotel?.id).toBe(own.id);
     await selectHotel(await own.owner(), second.hotelId);

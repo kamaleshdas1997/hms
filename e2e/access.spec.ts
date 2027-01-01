@@ -75,6 +75,7 @@ const APIS: { method: "GET" | "POST"; path: string; manager: number | "any"; own
 async function createHotel(page: Page, name: string, ownerEmail: string): Promise<string> {
   await page.goto("/admin/hotels/new");
   await page.getByLabel("Hotel name").fill(name);
+  await page.getByLabel("Schema name").fill(`e2e_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`);
   await page.getByLabel("Subscription plan").selectOption({ label: "Pro: ₹4,999 per month" });
   await page.getByLabel("Owner name").fill("Owner");
   await page.getByLabel("Owner email").fill(ownerEmail);

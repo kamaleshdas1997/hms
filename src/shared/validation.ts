@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { schemaNameProblem } from "./schema-name";
 
 export const PASSWORD_RULE = "Use at least 10 characters, with a letter and a number.";
 
@@ -23,6 +24,11 @@ export type NewPerson = z.infer<typeof newPersonSchema>;
 
 export const onboardHotelSchema = z.object({
   hotelName: name("hotel name"),
+  /** The hotel's own schema in the database: lowercase, typed by the app owner, and never changed afterwards. */
+  schemaName: z.string().superRefine((value, ctx) => {
+    const problem = schemaNameProblem(value);
+    if (problem) ctx.addIssue({ code: "custom", message: problem });
+  }).transform((value) => value.trim()),
   planCode: z.string().min(1, "Choose a plan."),
   owner: z.discriminatedUnion("kind", [
     newPersonSchema.extend({ kind: z.literal("new") }),

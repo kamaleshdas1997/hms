@@ -46,10 +46,10 @@ The other values work as they are. Never commit `.env`.
 **4. Set up the database and your login**
 
 ```bash
-npx prisma migrate dev
+npm run db:migrate
 npm run db:app-login
 npm run storage:create-bucket
-npm run user:create-super -- you@example.com "Your Name"
+npm run user:create-super
 ```
 
 The last command prints a temporary password, once. Copy it.
@@ -69,7 +69,7 @@ npm run local:start
 npm run dev
 ```
 
-After pulling new code, also run `npm install` and `npx prisma migrate dev`.
+After pulling new code, also run `npm install` and `npm run db:migrate`.
 
 To stop, press Ctrl+C, then run `npm run local:stop`. Your data is kept.
 

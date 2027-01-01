@@ -18,6 +18,7 @@ import { requestPasswordReset, resetPassword } from "@/server/password-reset";
 import {
   endSupport,
   onboardHotel,
+  provisionHotel,
   reactivateHotel,
   startSupport,
   suspendHotel,
@@ -188,6 +189,7 @@ export async function onboardHotelAction(
     onboardHotel(actor, {
       hotelName: text(form, "hotelName"),
       planCode: text(form, "planCode"),
+      schemaName: text(form, "schemaName"),
       owner:
         text(form, "ownerKind") === "existing"
           ? { kind: "existing", userId: text(form, "ownerId") }
@@ -240,6 +242,13 @@ export async function suspendHotelAction(_: FormState, form: FormData): Promise<
 export async function reactivateHotelAction(_: FormState, form: FormData): Promise<FormState> {
   const actor = await requireActor();
   const { error } = await formResult(() => reactivateHotel(actor, text(form, "hotelId"), text(form, "reason")));
+  revalidatePath("/admin/hotels");
+  return { error };
+}
+
+export async function provisionHotelAction(_: FormState, form: FormData): Promise<FormState> {
+  const actor = await requireActor();
+  const { error } = await formResult(() => provisionHotel(actor, text(form, "hotelId")));
   revalidatePath("/admin/hotels");
   return { error };
 }

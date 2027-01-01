@@ -9,7 +9,7 @@ import { getReport } from "@/server/reports";
 import { createRoomType, createRooms } from "@/server/rooms";
 import { money, safeText, toCsv } from "@/shared/csv";
 import { rowsToXlsx } from "@/server/xlsx";
-import { admin, createHotel, createSuperUser, type TestHotel } from "./helpers";
+import { admin, createHotel, createSuperUser, type TestHotel, inHotel } from "./helpers";
 
 describe("making text safe for a spreadsheet", () => {
   it.each(["=1+1", "+91 98765", "-5", "@SUM(A1)", "\tcmd", "\rcmd", "=HYPERLINK(\"http://x\",\"y\")"])("puts an apostrophe before %j", (text) => {
@@ -65,7 +65,7 @@ beforeAll(async () => {
   const type = await createRoomType(owner, { name: "Double" });
   const [room] = await createRooms(owner, [{ number: "101", roomTypeId: type, pricePaise: 200_000, gstRateBp: 500 }]);
   const stayed = await createBooking(owner, { id: randomUUID(), roomId: room!, checkIn: "2027-03-10", checkOut: "2027-03-12", guestName: '=HYPERLINK("http://evil","click")', guestPhone: "1" });
-  await admin.query("update hms.bookings set status = 'checked_out' where id = $1", [stayed.id]);
+  await inHotel(hotel).query("update bookings set status = 'checked_out' where id = $1", [stayed.id]);
   const cat = (await listCategories(owner))[0]!;
   await changeExpenses(owner, { action: "add_expense", id: randomUUID(), categoryId: cat.id, spentOn: "2027-03-05", amountPaise: 150_050, note: "+cmd, with comma" });
 });

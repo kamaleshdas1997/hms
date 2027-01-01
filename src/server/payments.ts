@@ -1,3 +1,4 @@
+import { asc, eq, inArray } from "drizzle-orm";
 import { recordAudit } from "./audit";
 import { assertReady, scopeOf, type Actor } from "./auth";
 import { assertNewEntry } from "./conflicts";
@@ -7,10 +8,12 @@ import { HeldForOwner, registerSyncTable } from "./sync";
 import { bookingTotals } from "@/shared/bookings";
 import { balance, paymentSchema, type PaymentData, type PaymentRecord } from "@/shared/payments";
 import type { Day } from "@/shared/offline";
-import { toBooking } from "./bookings";
+import { loadBookings, toBooking } from "./bookings";
+import { bookings, payments } from "./schema";
 
-const dayOf = (value: Date): Day => value.toISOString().slice(0, 10);
-const dateOf = (value: Day) => new Date(`${value}T00:00:00Z`);
+// The date columns are plain "YYYY-MM-DD" text.
+const dayOf = (value: string): Day => value;
+const dateOf = (value: Day): string => value;
 
 function viewer(actor: Actor) {
   assertReady(actor);
@@ -18,7 +21,7 @@ function viewer(actor: Actor) {
   return actor.hotel;
 }
 
-type Row = { id: string; bookingId: string; kind: string; amountPaise: number; method: string; paidOn: Date; note: string; reason: string; reversesId: string | null; recordedByName: string; recordedBy: string; createdAt: Date };
+type Row = { id: string; bookingId: string; kind: string; amountPaise: number; method: string; paidOn: string; note: string; reason: string; reversesId: string | null; recordedByName: string; recordedBy: string; createdAt: Date };
 const toPayment = (r: Row, hotelId: string): PaymentRecord => ({
   id: r.id, bookingId: r.bookingId, kind: r.kind as PaymentData["kind"], amountPaise: r.amountPaise, method: r.method as PaymentData["method"],
   paidOn: dayOf(r.paidOn), note: r.note, reason: r.reason, reversesId: r.reversesId, recordedByName: r.recordedByName,
@@ -28,8 +31,9 @@ const toPayment = (r: Row, hotelId: string): PaymentRecord => ({
 /** The entries of the given bookings (all, when none are named), oldest first. */
 export async function listPayments(actor: Actor, bookingIds?: string[]): Promise<PaymentRecord[]> {
   const hotel = viewer(actor);
+  if (bookingIds && !bookingIds.length) return [];
   const rows = await withDb(scopeOf(actor), (db) =>
-    db.payment.findMany({ where: bookingIds ? { bookingId: { in: bookingIds } } : {}, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
+    db.select().from(payments).where(bookingIds ? inArray(payments.bookingId, bookingIds) : undefined).orderBy(asc(payments.createdAt), asc(payments.id)),
   );
   return rows.map((r) => toPayment(r, hotel.id));
 }
@@ -44,11 +48,11 @@ export async function addPaymentEntry(db: Db, actor: Actor, input: unknown, devi
   if (!parsed.success) throw new AppError(parsed.error.issues[0]?.message ?? "That payment is not valid.");
   const e = parsed.data;
   if (e.kind === "refund" ? !actor.permissions.has("payment.refund") : !actor.permissions.has("payment.record")) throw new ForbiddenError();
-  assertNewEntry(await db.payment.findUnique({ where: { id: e.id }, select: { id: true } }), "payment entry");
+  assertNewEntry((await db.select({ id: payments.id }).from(payments).where(eq(payments.id, e.id)).limit(1))[0] ?? null, "payment entry");
 
-  const booking = await db.booking.findUnique({ where: { id: e.bookingId }, include: { nights: true, guests: true } });
+  const [booking] = await loadBookings(db, eq(bookings.id, e.bookingId));
   if (!booking || booking.hotelId !== hotel.id) throw new AppError("That booking does not exist.");
-  const before = await db.payment.findMany({ where: { bookingId: e.bookingId } });
+  const before = await db.select().from(payments).where(eq(payments.bookingId, e.bookingId));
   const entries = before.map((r) => toPayment(r, hotel.id));
 
   if (e.kind === "reversal") {
@@ -65,14 +69,11 @@ export async function addPaymentEntry(db: Db, actor: Actor, input: unknown, devi
     const problem = refundProblem(e, entries);
     if (problem) throw new AppError(problem);
   }
-  const made = await db.payment.createMany({
-    skipDuplicates: true,
-    data: {
+  const made = await db.insert(payments).values({
       id: e.id, hotelId: hotel.id, bookingId: e.bookingId, kind: e.kind, amountPaise: e.amountPaise, method: e.method, paidOn: dateOf(e.paidOn),
       note: e.note, reason: e.reason, reversesId: e.reversesId ?? null, recordedBy: actor.userId, recordedByName: actor.name, deviceTime: deviceTime ?? null,
-    },
-  });
-  if (made.count !== 1) throw new ForbiddenError();
+  }).onConflictDoNothing();
+  if (made.rowCount !== 1) throw new ForbiddenError();
   await recordAudit(db, {
     actorId: actor.userId, hotelId: hotel.id, action: `payment.${e.kind}`, entityType: "booking", entityId: e.bookingId,
     after: { entryId: e.id, amountPaise: e.amountPaise, method: e.method, reverses: e.reversesId ?? undefined, reason: e.reason || undefined },

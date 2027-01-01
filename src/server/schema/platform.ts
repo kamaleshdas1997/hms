@@ -8,7 +8,8 @@ export const hms = pgSchema("hms");
 
 export const hotelRole = hms.enum("hotel_role", ['owner', 'manager'])
 
-export const hotelStatus = hms.enum("hotel_status", ['active', 'suspended'])
+export const hotelStatus = hms.enum("hotel_status", ['active', 'suspended', 'provisioning'])
+export type HotelStatus = (typeof hotelStatus.enumValues)[number]
 
 export const plans = hms.table("plans", {
 	code: text().primaryKey().notNull(),
@@ -229,6 +230,8 @@ export const hotels = hms.table("hotels", {
 	gstRegistered: boolean("gst_registered").default(false).notNull(),
 	pricesIncludeGst: boolean("prices_include_gst").default(false).notNull(),
 	nextBillSeries: integer("next_bill_series").default(1).notNull(),
+	/** The schema that holds this hotel's own tables (rooms, bookings, guests, money). Typed by the app owner when the hotel is made, lowercase, and never changed. */
+	schemaName: text("schema_name").notNull(),
 }, (table) => [
 	pgPolicy("hotels_read", { as: "permissive", for: "select", to: ["public"], using: sql`(hms.app_is_super() OR (EXISTS ( SELECT 1
    FROM hms.hotel_members m
@@ -453,6 +456,17 @@ export const rolePermissions = hms.table("role_permissions", {
 	pgPolicy("role_permissions_add", { as: "permissive", for: "insert", to: ["public"] }),
 	pgPolicy("role_permissions_remove", { as: "permissive", for: "delete", to: ["public"] }),
 	check("reports_are_owner_only", sql`(role = 'owner'::hms.hotel_role) OR (permission <> 'report.view'::text)`),
+]);
+
+/** Which migration has been applied to which schema: "hms" for the platform, a hotel's schema for its own tables. Written by the migration runner alone. */
+export const schemaMigrations = hms.table("schema_migrations", {
+	schemaName: text("schema_name").notNull(),
+	name: text().notNull(),
+	checksum: text().notNull(),
+	appliedAt: timestamp("applied_at", { precision: 6, withTimezone: true, mode: 'date' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+	appVersion: text("app_version"),
+}, (table) => [
+	primaryKey({ columns: [table.schemaName, table.name], name: "schema_migrations_pkey"}),
 ]);
 
 export const rateLimits = hms.table("rate_limits", {

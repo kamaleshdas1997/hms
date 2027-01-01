@@ -1,15 +1,26 @@
 "use client";
 
 import { useActionState } from "react";
-import { reactivateHotelAction, startSupportAction, suspendHotelAction } from "@/app/actions";
+import { provisionHotelAction, reactivateHotelAction, startSupportAction, suspendHotelAction } from "@/app/actions";
 import { Field, FormError, SubmitButton } from "@/components/form";
 
-export function HotelActions({ id, name, suspended }: { id: string; name: string; suspended: boolean }) {
+export function HotelActions({ id, name, suspended, provisioning = false }: { id: string; name: string; suspended: boolean; provisioning?: boolean }) {
   const [statusState, statusAction] = useActionState(
     suspended ? reactivateHotelAction : suspendHotelAction,
     {},
   );
   const [supportState, supportAction] = useActionState(startSupportAction, {});
+  const [setupState, setupAction] = useActionState(provisionHotelAction, {});
+  if (provisioning) {
+    return (
+      <form action={setupAction} aria-label="Finish setting up" className="flex flex-col gap-3">
+        <FormError message={setupState.error} />
+        <input type="hidden" name="hotelId" value={id} />
+        <p>{name} is saved, but its schema was not made yet, so nobody can use it. Try again: it is safe to repeat.</p>
+        <SubmitButton>Finish setting up</SubmitButton>
+      </form>
+    );
+  }
   return (
     <div aria-label={`Manage ${name}`} className="flex flex-col gap-6">
       <form action={statusAction} aria-label={suspended ? "Reactivate" : "Suspend"}>

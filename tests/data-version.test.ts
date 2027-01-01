@@ -1,11 +1,13 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { scopeOf, type Actor } from "@/server/auth";
 import { getDataVersion } from "@/server/data-version";
+import { sql } from "drizzle-orm";
 import { withDb, countQueries } from "@/server/db";
+import { hotelDataVersions } from "@/server/schema";
 import { updateProfile, getProfile } from "@/server/hotel-profile";
 import { setManagerPermissions } from "@/server/manager-permissions";
 import { createRoomType, createRooms, listRooms, updateRoom } from "@/server/rooms";
-import { admin, createHotel, createSuperUser, type TestHotel } from "./helpers";
+import { createHotel, createSuperUser, type TestHotel, inHotel } from "./helpers";
 
 // The data version is what lets a device skip downloading its snapshot when nothing changed. It must go up for every change a
 // device keeps a copy of, and only for the hotel where it happened.
@@ -56,13 +58,13 @@ describe("the hotel's data version", () => {
 
   it("goes up when a row is deleted", async () => {
     const before = await getDataVersion(a);
-    await admin.query("delete from room_deductions where hotel_id = $1", [hotelA.id]);
-    await withDb({ userId: a.userId, hotelId: hotelA.id }, (db) => db.$executeRaw`select 1`);
+    await inHotel(hotelA).query("delete from room_deductions where hotel_id = $1", [hotelA.id]);
+    await withDb({ userId: a.userId, hotelId: hotelA.id }, (db) => db.execute(sql`select 1`));
     // Nothing to delete is a statement that touched no rows, so the number stays; deleting a real row is checked next.
     expect(await getDataVersion(a)).toBeGreaterThanOrEqual(before);
     const [added] = await createRooms(a, [room()]);
     const mid = await getDataVersion(a);
-    await admin.query("delete from rooms where id = $1", [added]);
+    await inHotel(hotelA).query("delete from rooms where id = $1", [added]);
     expect(await getDataVersion(a)).toBeGreaterThan(mid);
   });
 
@@ -71,10 +73,10 @@ describe("the hotel's data version", () => {
     await createRooms(a, [room()]);
     expect(await getDataVersion(b)).toBe(otherBefore);
     await expect(
-      withDb(scopeOf(a), (db) => db.$executeRaw`update hms.hotel_data_versions set version = 0 where hotel_id = ${hotelA.id}::uuid`),
+      withDb(scopeOf(a), (db) => db.execute(sql`update hms.hotel_data_versions set version = 0 where hotel_id = ${hotelA.id}::uuid`)),
     ).rejects.toThrow();
     // Hotel B's owner cannot see hotel A's number at all.
-    const seen = await withDb(scopeOf(b), (db) => db.hotelDataVersion.findMany());
+    const seen = await withDb(scopeOf(b), (db) => db.select().from(hotelDataVersions));
     expect(seen.every((row) => row.hotelId === hotelB.id)).toBe(true);
   });
 

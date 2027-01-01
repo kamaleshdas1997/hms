@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -102,8 +102,8 @@ describe("the smoke check", () => {
 
 describe("listing migrations", () => {
   it("splits new ones from live ones that were touched", () => {
-    expect(readChanges("A\tprisma/migrations/2_b/migration.sql\nA\tprisma/migrations/2_b/down.sql\nM\tprisma/migrations/1_a/migration.sql\nA\tprisma/migrations/1_a/down.sql\n"))
-      .toEqual({ added: ["2_b"], touched: ["1_a"] });
+    expect(readChanges("A\tdrizzle/platform/0002_b.sql\nA\tdrizzle/hotel/0001_c.sql\nM\tdrizzle/platform/0001_a.sql\nM\tsrc/server/db.ts\n"))
+      .toEqual({ added: ["hotel/0001_c", "platform/0002_b"], touched: ["platform/0001_a"] });
   });
   it("warns about SQL that can remove data, not about comments", () => {
     expect(losesData('ALTER TABLE x DROP COLUMN "y"')).toBe(true);
@@ -115,7 +115,7 @@ describe("the backup before migrations", () => {
   const url = process.env.DIRECT_URL!;
   const withOneMore = () => {
     const folder = mkdtempSync(path.join(tmpdir(), "migrations-"));
-    mkdirSync(path.join(folder, "29990101000000_next"));
+    writeFileSync(path.join(folder, "9999_next.sql"), "select 1;");
     return folder;
   };
   const memory = (names: string[] = []): BackupStore & { files: string[] } => {

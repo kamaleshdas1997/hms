@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { withDb } from "@/server/db";
 
 export const dynamic = "force-dynamic";
@@ -6,7 +7,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const started = Date.now();
-    await withDb({}, (db) => db.$queryRaw`select 1`);
+    await withDb({}, (db) => db.execute(sql`select 1`));
     // How long one small transaction took: a database that is far away or busy shows here before people meet error pages.
     return Response.json({ ok: true, release: process.env.BUILD_ID ?? "unknown", dbMs: Date.now() - started }, { headers: { "Cache-Control": "no-store" } });
   } catch {

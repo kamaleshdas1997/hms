@@ -4,7 +4,7 @@ import type { Actor } from "@/server/auth";
 import { withDb } from "@/server/db";
 import { listGuests, revealIdNumber, saveGuest } from "@/server/guests";
 import { idNumberProblem, lastFour, mainGuestIdProblem, maskedId, normaliseIdNumber } from "@/shared/guest-id";
-import { admin, createHotel, createSuperUser, type TestHotel } from "./helpers";
+import { admin, createHotel, createSuperUser, type TestHotel, inHotel } from "./helpers";
 
 describe("ID numbers", () => {
   it("checks the number for its type", () => {
@@ -53,7 +53,7 @@ describe("a guest's ID on the server", () => {
   it("is kept encrypted, with only the last 4 characters readable, and never shown in a list", async () => {
     const id = randomUUID();
     await run(owner, (db) => saveGuest(db, owner, { id, name: "Ravi", phone: "9000000001", idType: "aadhaar", idNumber: "1234 5678 9012" }));
-    const stored = (await admin.query("select id_type, id_number_enc, id_last4 from guests where id = $1", [id])).rows[0];
+    const stored = (await inHotel(hotel).query("select id_type, id_number_enc, id_last4 from guests where id = $1", [id])).rows[0];
     expect(stored.id_type).toBe("aadhaar");
     expect(stored.id_last4).toBe("9012");
     expect(stored.id_number_enc).not.toContain("123456789012");

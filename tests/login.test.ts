@@ -2,16 +2,18 @@ import { describe, expect, it } from "vitest";
 import { visitorClient, withNewAccount } from "@/server/accounts";
 import { changePassword, findActor, logOut } from "@/server/auth";
 import { withDb } from "@/server/db";
+import { rolePermissions } from "@/server/schema";
 import { listHotels, onboardHotel } from "@/server/hotels";
 import { getManagerPermissions } from "@/server/manager-permissions";
 import { addManager, listManagers } from "@/server/staff";
-import { actorOf, admin, createHotel, createSuperUser, firstLogin, logInAs, newEmail, PASSWORD } from "./helpers";
+import { actorOf, admin, createHotel, createSuperUser, firstLogin, logInAs, newEmail, newSchemaName, PASSWORD } from "./helpers";
 
 const WRONG = "The email or password is not correct.";
 
 async function newOwner() {
   const hotel = await onboardHotel(await createSuperUser(), {
     hotelName: "Sea View",
+    schemaName: newSchemaName(),
     planCode: "starter",
     owner: { kind: "new", name: "Asha", email: newEmail() },
   });
@@ -112,7 +114,7 @@ describe("password change at first login", () => {
   it("is enforced by the database even if the app forgets", async () => {
     const { hotelId, email, password } = await newOwner();
     const { userId } = await actorOf(await logInAs(email, password));
-    expect(await withDb({ userId, hotelId }, (db) => db.rolePermission.findMany())).toEqual([]);
+    expect(await withDb({ userId, hotelId }, (db) => db.select().from(rolePermissions))).toEqual([]);
   });
 
   it("refuses the temporary password, a weak password and a wrong current password", async () => {

@@ -8,7 +8,7 @@ import { createRoomType, createRooms } from "@/server/rooms";
 import { applyChanges } from "@/server/sync";
 import { buildNights, findGuests, type BookingData } from "@/shared/bookings";
 import type { SyncBatch } from "@/shared/sync";
-import { admin, createHotel, createSuperUser, newDevice, type TestHotel } from "./helpers";
+import { admin, createHotel, createSuperUser, newDevice, type TestHotel, inHotel } from "./helpers";
 
 let hotel: TestHotel;
 let other: TestHotel;
@@ -61,7 +61,7 @@ describe("guests of a booking", () => {
     const booking = stay([{ guestId: a.id, main: true }], "2027-06-05", "2027-06-06");
     await run(owner, (db) => saveBooking(db, owner, booking));
     await expect(
-      admin.query("insert into hms.booking_guests (booking_id, guest_id, hotel_id, is_main) values ($1, $2, $3, true)", [booking.id, b.id, hotel.id]),
+      inHotel(hotel).query("insert into booking_guests (booking_id, guest_id, hotel_id, is_main) values ($1, $2, $3, true)", [booking.id, b.id, hotel.id]),
     ).rejects.toThrow(/booking_guests_one_main/);
   });
 
@@ -102,7 +102,7 @@ describe("guests of a booking", () => {
     // Using the id of a guest of another hotel is refused, and so is claiming it as a new guest.
     await expect(run(stranger, (db) => saveBooking(db, stranger, { ...stay([{ guestId: a.id, main: true }]), nights: [] } as never))).rejects.toThrow();
     await expect(run(stranger, (db) => saveGuest(db, stranger, { ...guest("Taken"), id: a.id }))).rejects.toThrow("permission");
-    expect((await admin.query("select name from hms.guests where id = $1", [a.id])).rows[0].name).toBe("Private Person");
+    expect((await inHotel(hotel).query("select name from guests where id = $1", [a.id])).rows[0].name).toBe("Private Person");
   });
 
   it("finds a returning guest by name or phone", () => {

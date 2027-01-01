@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { recordAudit } from "@/server/audit";
 import { withDb } from "@/server/db";
+import { auditLog } from "@/server/schema";
 import { setManagerPermissions } from "@/server/manager-permissions";
 import { removeManager } from "@/server/staff";
 import { admin, createHotel, createSuperUser, logInAs } from "./helpers";
@@ -47,5 +48,5 @@ it("hides secrets and cannot be changed by the app", async () => {
   );
   const { rows } = await admin.query("select after from audit_log where actor_user_id = $1 and action = 'test'", [userId]);
   expect(rows[0].after).toEqual({ name: "kept", nested: { newPassword: "[hidden]", resetToken: "[hidden]" } });
-  await expect(withDb({ userId }, (db) => db.auditEntry.updateMany({ data: { action: "x" } }))).rejects.toThrow("permission denied");
+  await expect(withDb({ userId }, (db) => db.update(auditLog).set({ action: "x" }))).rejects.toThrow("permission denied");
 });

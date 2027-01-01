@@ -12,7 +12,7 @@ import "@/server/sync-handlers";
 import { applyChanges } from "@/server/sync";
 import { allowedWhenReadOnly, planAccess, planNotice } from "@/shared/access";
 import { dayOf } from "@/shared/offline";
-import { admin, createHotel, createSuperUser, newDevice, newEmail, type TestHotel } from "./helpers";
+import { createHotel, createSuperUser, newDevice, newEmail, type TestHotel, inHotel } from "./helpers";
 
 describe("the state of a plan", () => {
   const plan = { endsOn: "2027-01-31", graceDays: 7 };
@@ -94,7 +94,7 @@ describe("a hotel whose plan has ended", () => {
     const o = await owner();
     const device = await newDevice(o);
     const staying = (await createBooking(o, { id: randomUUID(), roomId: rooms[0]!, checkIn: "2027-05-01", checkOut: "2027-05-03", guestName: "Staying", guestPhone: "1" }));
-    await admin.query("update hms.bookings set status = 'checked_in' where id = $1", [staying.id]);
+    await inHotel(hotel).query("update bookings set status = 'checked_in' where id = $1", [staying.id]);
     const waiting = await createBooking(o, { id: randomUUID(), roomId: rooms[1]!, checkIn: "2027-06-01", checkOut: "2027-06-03", guestName: "Waiting", guestPhone: "2" });
     await plan(back(-30));
     const ended = await owner();
@@ -106,7 +106,7 @@ describe("a hotel whose plan has ended", () => {
     expect(newGuest.results[0]!.reason).toContain("read-only");
     const editWaiting = await send("bookings", waiting.id, { ...waiting, guestName: "Changed" });
     expect(editWaiting.results[0]!.status).not.toBe("applied");
-    const { rows: held } = await admin.query("select status, reason from hms.sync_changes where record_id = $1", [waiting.id]);
+    const { rows: held } = await inHotel(hotel).query("select status, reason from sync_changes where record_id = $1", [waiting.id]);
     expect(held.length).toBe(1); // kept, not lost
     const checkout = await send("bookings", staying.id, { ...staying, status: "checked_out" });
     expect(checkout.results[0]).toMatchObject({ status: "applied" });

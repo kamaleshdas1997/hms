@@ -1,8 +1,10 @@
+import { and, count, desc, asc, eq, isNotNull, isNull } from "drizzle-orm";
 import { recordAudit } from "./audit";
 import { assertReady, scopeOf, type Actor } from "./auth";
 import { mergeFields } from "./conflicts";
 import { withDb, type Db } from "./db";
 import { AppError, ForbiddenError } from "./errors";
+import { guests, idPhotos } from "./schema";
 import { registerSyncTable } from "./sync";
 import { guestSchema, type GuestData, type GuestRecord } from "@/shared/bookings";
 import { FOREIGN_KEYS, foreignProblem, type ForeignKey } from "@/shared/foreign-guest";
@@ -27,13 +29,13 @@ export async function listGuests(actor: Actor): Promise<GuestRecord[]> {
   const hotel = viewer(actor);
   // One after the other: a transaction has one connection, which can run one query at a time.
   const [rows, counts, gone] = await withDb(scopeOf(actor), async (db) => [
-    await db.guest.findMany({ orderBy: [{ createdAt: "desc" }, { id: "asc" }] }),
+    await db.select().from(guests).orderBy(desc(guests.createdAt), asc(guests.id)),
     // Only how many photos, never the photos: they do not appear in lists.
-    await db.idPhoto.groupBy({ by: ["guestId"], where: { deletedAt: null }, _count: { _all: true } }),
-    await db.idPhoto.groupBy({ by: ["guestId"], where: { deletedAt: { not: null } }, _count: { _all: true } }),
+    await db.select({ guestId: idPhotos.guestId, n: count() }).from(idPhotos).where(isNull(idPhotos.deletedAt)).groupBy(idPhotos.guestId),
+    await db.select({ guestId: idPhotos.guestId, n: count() }).from(idPhotos).where(isNotNull(idPhotos.deletedAt)).groupBy(idPhotos.guestId),
   ] as const, { retry: true });
-  const photos = new Map(counts.map((c) => [c.guestId, c._count._all]));
-  const erased = new Map(gone.map((c) => [c.guestId, c._count._all]));
+  const photos = new Map(counts.map((c) => [c.guestId, c.n]));
+  const erased = new Map(gone.map((c) => [c.guestId, c.n]));
   return rows.map((g) => ({
     ...toGuest(g), hotelId: hotel.id, updatedAt: g.updatedAt.toISOString(),
     idLast4: g.idLast4, idPhotos: photos.get(g.id) ?? 0, idPhotosErased: erased.get(g.id) ?? 0,
@@ -59,14 +61,13 @@ export async function saveGuest(
   }
   const sealed = idNumber?.trim() ? normaliseIdNumber(mine.idType, idNumber) : null;
   const secret = sealed ? { idNumberEnc: sealText(sealed), idLast4: lastFour(sealed) } : {};
-  const existing = await db.guest.findUnique({ where: { id: mine.id } });
+  const [existing] = await db.select().from(guests).where(eq(guests.id, mine.id)).limit(1);
   if (existing && existing.hotelId !== hotel.id) throw new ForbiddenError();
   if (!existing) {
-    const made = await db.guest.createMany({
-      skipDuplicates: true, // an id another hotel already holds is skipped, never shown
-      data: { id: mine.id, hotelId: hotel.id, name: mine.name, phone: mine.phone, address: mine.address, nationality: mine.nationality, idType: mine.idType, idTypeOther: mine.idTypeOther, ...secret, ...foreignData(mine) },
-    });
-    if (made.count !== 1) throw new ForbiddenError();
+    const made = await db.insert(guests)
+      .values({ id: mine.id, hotelId: hotel.id, name: mine.name, phone: mine.phone, address: mine.address, nationality: mine.nationality, idType: mine.idType, idTypeOther: mine.idTypeOther, ...secret, ...foreignData(mine) })
+      .onConflictDoNothing(); // an id that is already taken is skipped, never shown
+    if (made.rowCount !== 1) throw new ForbiddenError();
     await recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "guest.create", entityType: "guest", entityId: mine.id, after: { name: mine.name } });
     return { conflicts: [] };
   }
@@ -75,11 +76,10 @@ export async function saveGuest(
     const final = { ...toGuest(existing), ...apply } as GuestData;
     const incomplete = foreignProblem(final);
     if (incomplete) throw new AppError(incomplete);
-    const changed = await db.guest.updateMany({
-      where: { id: mine.id, hotelId: hotel.id },
-      data: { name: final.name, phone: final.phone, address: final.address, nationality: final.nationality, idType: final.idType, idTypeOther: final.idTypeOther, ...secret, ...foreignData(final), updatedAt: new Date() },
-    });
-    if (changed.count !== 1) throw new ForbiddenError();
+    const changed = await db.update(guests)
+      .set({ name: final.name, phone: final.phone, address: final.address, nationality: final.nationality, idType: final.idType, idTypeOther: final.idTypeOther, ...secret, ...foreignData(final), updatedAt: new Date() })
+      .where(and(eq(guests.id, mine.id), eq(guests.hotelId, hotel.id)));
+    if (changed.rowCount !== 1) throw new ForbiddenError();
     await recordAudit(db, {
       actorId: actor.userId, hotelId: hotel.id, action: "guest.update", entityType: "guest", entityId: mine.id,
       before: Object.fromEntries(Object.keys(apply).map((k) => [k, (toGuest(existing) as Record<string, unknown>)[k]])),
@@ -97,7 +97,7 @@ export async function revealIdNumber(actor: Actor, guestId: string): Promise<{ t
   viewer(actor);
   if (!actor.permissions.has("guest.view_id")) throw new ForbiddenError();
   return withDb(scopeOf(actor), async (db) => {
-    const guest = await db.guest.findUnique({ where: { id: guestId }, select: { id: true, hotelId: true, idType: true, idTypeOther: true, idNumberEnc: true } });
+    const [guest] = await db.select({ id: guests.id, hotelId: guests.hotelId, idType: guests.idType, idTypeOther: guests.idTypeOther, idNumberEnc: guests.idNumberEnc }).from(guests).where(eq(guests.id, guestId)).limit(1);
     if (!guest?.idNumberEnc) throw new AppError("There is no saved ID number for this guest.");
     await recordAudit(db, { actorId: actor.userId, hotelId: guest.hotelId, action: "guest.id_number_viewed", entityType: "guest", entityId: guest.id });
     return { type: guest.idType, typeOther: guest.idTypeOther, number: openText(guest.idNumberEnc) };

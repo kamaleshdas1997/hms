@@ -3,6 +3,7 @@ import type { Actor } from "@/server/auth";
 import { getProfile, updateProfile } from "@/server/hotel-profile";
 import { listHotelDetails, updateHotelDetails } from "@/server/hotels";
 import { setManagerPermissions } from "@/server/manager-permissions";
+import { sql } from "drizzle-orm";
 import { withDb } from "@/server/db";
 import { admin, createHotel, createSuperUser, type TestHotel } from "./helpers";
 
@@ -68,15 +69,15 @@ describe("hotel details", () => {
     await setManagerPermissions(owner, ["booking.edit"]);
     await expect(updateProfile(await hotel.manager(), valid)).rejects.toThrow("permission");
     // Straight to the database as a manager without it: no row changes.
-    const changed = await withDb({ userId: manager.userId, hotelId: hotel.id }, (db) => db.$executeRaw`update hms.hotels set address = 'x'`);
+    const changed = await withDb({ userId: manager.userId, hotelId: hotel.id }, async (db) => (await db.execute(sql`update hms.hotels set address = 'x'`)).rowCount);
     expect(changed).toBe(0);
   });
 
   it("never lets an owner or manager change the status or another hotel", async () => {
     const owner = await hotel.owner();
     const other = await createHotel(superUser, "Other Profile Hotel");
-    await expect(withDb({ userId: owner.userId, hotelId: hotel.id }, (db) => db.$executeRaw`update hms.hotels set status = 'suspended'`)).rejects.toThrow(/Only the super user|permission denied/);
-    const touched = await withDb({ userId: owner.userId, hotelId: hotel.id }, (db) => db.$executeRaw`update hms.hotels set address = 'hack' where id = ${other.id}::uuid`);
+    await expect(withDb({ userId: owner.userId, hotelId: hotel.id }, (db) => db.execute(sql`update hms.hotels set status = 'suspended'`))).rejects.toThrow(/Only the super user|permission denied/);
+    const touched = await withDb({ userId: owner.userId, hotelId: hotel.id }, async (db) => (await db.execute(sql`update hms.hotels set address = 'hack' where id = ${other.id}::uuid`)).rowCount);
     expect(touched).toBe(0);
     expect((await getProfile(await other.owner())).address).toBeNull();
   });

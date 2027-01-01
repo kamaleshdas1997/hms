@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import { sql } from "drizzle-orm";
 import { withDb } from "./db";
 
 /**
@@ -53,9 +54,10 @@ export function hashedKey(parts: string[]): string {
  */
 export async function sharedLimit(parts: string[], max: number, windowSecs = 60, at?: Date): Promise<number | null> {
   try {
-    const [row] = await withDb({}, (db) =>
-      db.$queryRaw<{ wait: number }[]>`select hms.rate_limit_take(${hashedKey(parts)}, ${max}::int, ${windowSecs}::int, ${at ?? new Date()}::timestamptz) as wait`,
+    const { rows } = await withDb({}, (db) =>
+      db.execute<{ wait: number }>(sql`select hms.rate_limit_take(${hashedKey(parts)}, ${max}::int, ${windowSecs}::int, ${(at ?? new Date()).toISOString()}::timestamptz) as wait`),
     );
+    const row = rows[0];
     return row && row.wait > 0 ? row.wait : null;
   } catch {
     return null;

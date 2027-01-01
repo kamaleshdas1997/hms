@@ -1,12 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { and, asc, eq, isNotNull, isNull, lt, ne, sql } from "drizzle-orm";
 import { emailSchema, newPasswordSchema } from "@/shared/validation";
-import type { HotelStatus } from "@/generated/prisma/enums";
 import type { HotelRole, Permission } from "@/shared/permissions";
 import { visitorClient } from "./accounts";
 import { recordAudit } from "./audit";
 import { withDb, type Db } from "./db";
 import { AppError, ForbiddenError, ServerBusyError } from "./errors";
 import { peopleWithMfa } from "./mfa";
+import { hotelMembers, hotels, rolePermissions, sessions, users, type HotelStatus } from "./schema";
 import { planAccessIn } from "./plan-state";
 import { READ_ONLY_MESSAGE, type PlanAccess } from "@/shared/access";
 
@@ -15,6 +16,8 @@ export interface HotelLink {
   name: string;
   timeZone: string;
   status: HotelStatus;
+  /** The schema that holds this hotel's own tables. Every query for the hotel runs with it as the search path. */
+  schema: string;
   /** A super user in a hotel for support counts as its owner. */
   role: HotelRole;
 }
@@ -85,8 +88,7 @@ export async function logIn(
     const locked = error.message.startsWith("Too many wrong passwords.");
     // The typed email is not stored: people sometimes type a password there.
     await withDb({}, async (db) => {
-      const [found] = await db.$queryRaw<{ id: string | null }[]>`
-        select hms.auth_find_user_id(${email}) as id`;
+      const { rows: [found] } = await db.execute<{ id: string | null }>(sql`select hms.auth_find_user_id(${email}) as id`);
       await recordAudit(db, {
         actorId: null,
         action: "login.failed",
@@ -112,14 +114,15 @@ export async function finishLogin(supabase: SupabaseClient): Promise<void> {
   if (!token) throw new Error("Supabase returned a login without a valid token.");
   const { userId, sessionId } = token;
   const known = await withDb({ userId }, async (db) => {
-    if (!(await db.user.findUnique({ where: { id: userId } }))) return false;
+    if (!(await db.select({ id: users.id }).from(users).where(eq(users.id, userId)).limit(1))[0]) return false;
     const idleSince = new Date(Date.now() - idleMinutes() * 60_000);
-    const idle = await db.session.findMany({ where: { userId, lastSeenAt: { lt: idleSince } } });
-    await db.session.deleteMany({ where: { userId, lastSeenAt: { lt: idleSince } } });
+    const stale = and(eq(sessions.userId, userId), lt(sessions.lastSeenAt, idleSince));
+    const idle = await db.select().from(sessions).where(stale);
+    await db.delete(sessions).where(stale);
     for (const old of idle.filter((s) => s.supportReason && s.hotelId)) {
       await recordSupportEnd(db, userId, old.hotelId!, "timed out");
     }
-    await db.session.createMany({ data: { id: sessionId, userId } });
+    await db.insert(sessions).values({ id: sessionId, userId });
     await recordAudit(db, {
       actorId: userId,
       action: "login.succeeded",
@@ -139,7 +142,7 @@ export async function logOut(supabase: SupabaseClient): Promise<void> {
   const actor = await findActor(supabase);
   if (actor) {
     await withDb(scopeOf(actor), async (db) => {
-      await db.session.deleteMany({ where: { id: actor.sessionId } });
+      await db.delete(sessions).where(eq(sessions.id, actor.sessionId));
       if (actor.support && actor.hotel) {
         await recordSupportEnd(db, actor.userId, actor.hotel.id, "logged out");
       }
@@ -154,13 +157,13 @@ export async function logOut(supabase: SupabaseClient): Promise<void> {
   await supabase.auth.signOut({ scope: "local" });
 }
 
-interface SessionRow {
+type SessionRow = {
   hotel_id: string | null;
   name: string;
   email: string;
   is_super_user: boolean;
   must_change_password: boolean;
-}
+};
 
 /**
  * Who is asking, from the token and the app's own session. It all happens in ONE transaction, because the database may be
@@ -172,8 +175,8 @@ export async function findActor(supabase: SupabaseClient): Promise<Actor | null>
   if (!token) return null;
   const { userId, sessionId } = token;
   return withDb({ userId }, async (db) => {
-    const [session] = await db.$queryRaw<SessionRow[]>`
-      select * from hms.auth_use_session(${sessionId}::uuid, ${userId}::uuid, ${idleMinutes()}::int)`;
+    const { rows: [session] } = await db.execute<SessionRow>(sql`
+      select * from hms.auth_use_session(${sessionId}::uuid, ${userId}::uuid, ${idleMinutes()}::int)`);
     if (!session) return null;
 
     const actor: Actor = {
@@ -192,22 +195,19 @@ export async function findActor(supabase: SupabaseClient): Promise<Actor | null>
     if (actor.mustChangePassword) return actor;
     if (actor.isSuperUser) return withSupport(db, actor, session.hotel_id);
 
-    const links = await db.hotelMember.findMany({
-      where: { userId, removedAt: null, hotel: { deletedAt: null } },
-      select: {
-        role: true,
-        hotel: { select: { id: true, name: true, timeZone: true, status: true } },
-      },
-      orderBy: [{ hotel: { name: "asc" } }, { hotelId: "asc" }],
-    });
-    actor.hotels = links.map(({ role, hotel }) => ({ ...hotel, role }));
+    const links = await db
+      .select({ id: hotels.id, name: hotels.name, timeZone: hotels.timeZone, status: hotels.status, schema: hotels.schemaName, role: hotelMembers.role })
+      .from(hotelMembers).innerJoin(hotels, eq(hotels.id, hotelMembers.hotelId))
+      .where(and(eq(hotelMembers.userId, userId), isNull(hotelMembers.removedAt), isNull(hotels.deletedAt)))
+      .orderBy(asc(hotels.name), asc(hotelMembers.hotelId));
+    actor.hotels = links;
     const hotel = actor.hotels.find((h) => h.id === session.hotel_id) ?? actor.hotels[0];
     if (hotel) {
       actor.hotel = hotel;
       // From here the transaction acts in the hotel, as `scopeOf(actor)` would.
-      await db.$executeRaw`select set_config('app.hotel_id', ${hotel.id}, true)`;
-      const granted = await db.rolePermission.findMany({ where: { hotelId: hotel.id, role: hotel.role } });
-      actor.permissions = new Set(granted.map((g) => g.permissionCode as Permission));
+      await db.execute(sql`select set_config('app.hotel_id', ${hotel.id}, true)`);
+      const granted = await db.select({ permission: rolePermissions.permission }).from(rolePermissions).where(and(eq(rolePermissions.hotelId, hotel.id), eq(rolePermissions.role, hotel.role)));
+      actor.permissions = new Set(granted.map((g) => g.permission as Permission));
       actor.plan = await planAccessIn(db, hotel);
     }
     return actor;
@@ -217,30 +217,30 @@ export async function findActor(supabase: SupabaseClient): Promise<Actor | null>
 /** A super user who gave a reason has one hotel open. It is theirs to act in as its owner. */
 async function withSupport(db: Db, actor: Actor, hotelId: string | null): Promise<Actor> {
   if (!hotelId) return actor;
-  const found = await db.session.findFirst({
-    where: { id: actor.sessionId, hotelId, supportReason: { not: null } },
-    include: { hotel: { select: { id: true, name: true, timeZone: true, status: true, deletedAt: true } } },
-  });
-  if (!found?.supportReason || !found.supportStartedAt || !found.hotel || found.hotel.deletedAt) {
+  const [found] = await db
+    .select({ reason: sessions.supportReason, startedAt: sessions.supportStartedAt, id: hotels.id, name: hotels.name, timeZone: hotels.timeZone, status: hotels.status, schema: hotels.schemaName, deletedAt: hotels.deletedAt })
+    .from(sessions).innerJoin(hotels, eq(hotels.id, sessions.hotelId))
+    .where(and(eq(sessions.id, actor.sessionId), eq(sessions.hotelId, hotelId), isNotNull(sessions.supportReason))).limit(1);
+  if (!found?.reason || !found.startedAt || found.deletedAt) {
     return actor;
   }
-  const { id, name, timeZone, status } = found.hotel;
-  actor.hotels = [{ id, name, timeZone, status, role: "owner" }];
+  const { id, name, timeZone, status, schema } = found;
+  actor.hotels = [{ id, name, timeZone, status, schema, role: "owner" }];
   actor.hotel = actor.hotels[0]!;
-  actor.support = { reason: found.supportReason, startedAt: found.supportStartedAt };
+  actor.support = { reason: found.reason, startedAt: found.startedAt };
   // The database treats a super user with a hotel open for support as its owner (see scopeOf).
-  await db.$executeRaw`select set_config('app.hotel_id', ${hotelId}, true)`;
-  await db.$executeRaw`select set_config('app.support', 'on', true)`;
-  const granted = await db.rolePermission.findMany({ where: { hotelId, role: "owner" } });
-  actor.permissions = new Set(granted.map((g) => g.permissionCode as Permission));
+  await db.execute(sql`select set_config('app.hotel_id', ${hotelId}, true)`);
+  await db.execute(sql`select set_config('app.support', 'on', true)`);
+  const granted = await db.select({ permission: rolePermissions.permission }).from(rolePermissions).where(and(eq(rolePermissions.hotelId, hotelId), eq(rolePermissions.role, "owner")));
+  actor.permissions = new Set(granted.map((g) => g.permission as Permission));
   return actor;
 }
 
 /** The end of support access, with how it ended. */
 export async function recordSupportEnd(db: Db, userId: string, hotelId: string, how: string) {
   // The database marks the entry as made during support only when told so.
-  await db.$executeRaw`select set_config('app.support', 'on', true)`;
-  await db.$executeRaw`select set_config('app.hotel_id', ${hotelId}, true)`;
+  await db.execute(sql`select set_config('app.support', 'on', true)`);
+  await db.execute(sql`select set_config('app.hotel_id', ${hotelId}, true)`);
   await recordAudit(db, {
     actorId: userId,
     hotelId,
@@ -283,13 +283,8 @@ export async function changePassword(
   await supabase.auth.signOut({ scope: "others" });
 
   await withDb({ userId: actor.userId }, async (db) => {
-    await db.user.updateMany({
-      where: { id: actor.userId },
-      data: { mustChangePassword: false },
-    });
-    await db.session.deleteMany({
-      where: { userId: actor.userId, id: { not: actor.sessionId } },
-    });
+    await db.update(users).set({ mustChangePassword: false }).where(eq(users.id, actor.userId));
+    await db.delete(sessions).where(and(eq(sessions.userId, actor.userId), ne(sessions.id, actor.sessionId)));
     await recordAudit(db, {
       actorId: actor.userId,
       action: "password.changed",
@@ -303,7 +298,7 @@ export async function selectHotel(actor: Actor, hotelId: string): Promise<void> 
   assertPasswordChanged(actor);
   if (!actor.hotels.some((h) => h.id === hotelId)) throw new ForbiddenError();
   await withDb({ userId: actor.userId }, (db) =>
-    db.session.updateMany({ where: { id: actor.sessionId }, data: { hotelId } }),
+    db.update(sessions).set({ hotelId }).where(eq(sessions.id, actor.sessionId)),
   );
 }
 
@@ -347,6 +342,7 @@ export function scopeOf(actor: Actor): {
   userId: string;
   hotelId: string | null;
   support: boolean;
+  schema?: string;
 } {
-  return { userId: actor.userId, hotelId: actor.hotel?.id ?? null, support: actor.support !== null };
+  return { userId: actor.userId, hotelId: actor.hotel?.id ?? null, support: actor.support !== null, schema: actor.hotel?.schema };
 }

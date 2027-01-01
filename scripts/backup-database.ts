@@ -2,7 +2,7 @@
 // it fails. It does nothing when no migration is waiting. This is a quick way back from a bad migration, not the daily backup
 // (#19): it lives in the same Supabase project. Never save it as a GitHub artifact, because this repository is public.
 import { execFile } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -23,17 +23,27 @@ export interface BackupStore {
   remove(names: string[]): Promise<void>;
 }
 
-/** Migrations in the folder that this database has not finished, and whether the app's schema exists at all. */
-export async function waitingMigrations(connectionString: string, folder = "prisma/migrations"): Promise<{ waiting: string[]; empty: boolean }> {
-  const all = readdirSync(folder, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
+/**
+ * Migrations that this database has not finished: the platform's that `hms.schema_migrations` does not list for `hms`, and the hotel's
+ * that some hotel's schema lacks. Whether the app's schema exists at all is `empty`.
+ */
+export async function waitingMigrations(connectionString: string, folder = "drizzle/platform", hotelFolder = "drizzle/hotel"): Promise<{ waiting: string[]; empty: boolean }> {
+  const names = (dir: string) => readdirSync(dir).filter((f) => f.endsWith(".sql")).map((f) => f.replace(/\.sql$/, "")).sort();
+  const all = names(folder);
   const db = new Client({ connectionString });
   await db.connect();
   try {
-    const { rows: [found] } = await db.query<{ there: boolean }>("select to_regclass('hms._prisma_migrations') is not null as there");
+    const { rows: [found] } = await db.query<{ there: boolean }>("select to_regclass('hms.schema_migrations') is not null as there");
     if (!found!.there) return { waiting: all, empty: true };
-    const { rows } = await db.query<{ migration_name: string }>("select migration_name from hms._prisma_migrations where finished_at is not null and rolled_back_at is null");
-    const done = new Set(rows.map((r) => r.migration_name));
-    return { waiting: all.filter((name) => !done.has(name)), empty: false };
+    const { rows } = await db.query<{ name: string }>("select name from hms.schema_migrations where schema_name = 'hms'");
+    const done = new Set(rows.map((r) => r.name));
+    const waiting = all.filter((name) => !done.has(name));
+    // A hotel migration is waiting while some hotel that is set up has not had it.
+    const { rows: [hotels] } = await db.query<{ n: number }>("select count(*)::int as n from hms.hotels where deleted_at is null and status <> 'provisioning'");
+    const { rows: applied } = await db.query<{ name: string; n: number }>("select name, count(*)::int as n from hms.schema_migrations where schema_name <> 'hms' group by name");
+    const byName = new Map(applied.map((r) => [r.name, r.n]));
+    if (existsSync(hotelFolder)) waiting.push(...names(hotelFolder).filter((name) => (byName.get(name) ?? 0) < (hotels?.n ?? 0)).map((name) => `hotel/${name}`));
+    return { waiting, empty: false };
   } finally {
     await db.end();
   }

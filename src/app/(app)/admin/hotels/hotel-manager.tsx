@@ -126,7 +126,7 @@ function DetailsTab({ details, owners }: { details: HotelDetails; owners: string
  * support, reset an owner's two-step login). Opened from the Hotels list.
  */
 export function HotelManager({ hotel, details, subscription, history, plans, today }: {
-  hotel: { id: string; name: string; suspended: boolean; owners: string; ownerList: { id: string; name: string; hasTwoStep: boolean }[] };
+  hotel: { id: string; name: string; suspended: boolean; provisioning?: boolean; schemaName?: string; owners: string; ownerList: { id: string; name: string; hasTwoStep: boolean }[] };
   details: HotelDetails;
   subscription: SubscriptionView | null;
   history: SubscriptionChangeView[];
@@ -143,7 +143,8 @@ export function HotelManager({ hotel, details, subscription, history, plans, tod
       <TabsContent value="plan"><PlanTab hotelId={hotel.id} subscription={subscription} history={history} plans={plans} today={today} /></TabsContent>
       <TabsContent value="details"><DetailsTab details={details} owners={hotel.owners} /></TabsContent>
       <TabsContent value="access">
-        <HotelActions id={hotel.id} name={hotel.name} suspended={hotel.suspended} />
+        <HotelActions id={hotel.id} name={hotel.name} suspended={hotel.suspended} provisioning={hotel.provisioning} />
+        {hotel.schemaName && <p className="mt-4 text-sm text-muted-foreground">Data schema: <code>{hotel.schemaName}</code> (fixed once the hotel is made)</p>}
         <div className="mt-6"><ResetTwoStep people={hotel.ownerList} /></div>
       </TabsContent>
     </Tabs>

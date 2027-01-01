@@ -1,3 +1,4 @@
+import { eq, sql } from "drizzle-orm";
 import { allowedWhenReadOnly, READ_ONLY_MESSAGE } from "@/shared/access";
 import { assertPasswordChanged, scopeOf, type Actor } from "./auth";
 import { recordAudit } from "./audit";
@@ -5,6 +6,7 @@ import { checkDevice, hashSecret } from "./devices";
 import { withDb, type Db } from "./db";
 import { NeedsAttention } from "./conflicts";
 import { AppError, ForbiddenError } from "./errors";
+import { bookings, syncChanges } from "./schema";
 import type { Permission } from "@/shared/permissions";
 import { CLOCK_WARNING_SECONDS, type Choice, type FieldConflict, type SyncBatch, type SyncChange, type SyncReply, type SyncResult } from "@/shared/sync";
 
@@ -64,12 +66,12 @@ export async function applyChanges(actor: Actor, batch: SyncBatch, now = new Dat
 export async function holdAll(batch: SyncBatch, reason: string, onlyIfEnded: boolean): Promise<SyncResult[]> {
   const results: SyncResult[] = [];
   for (const change of batch.changes) {
-    const [row] = await withDb({}, (db) =>
-      db.$queryRaw<{ kept: boolean }[]>`
+    const [row] = (await withDb({}, (db) =>
+      db.execute<{ kept: boolean }>(sql`
         select hms.device_hold_change(${batch.deviceId}::uuid, ${hashSecret(batch.deviceSecret)}, ${change.id}::uuid,
           ${change.table}, ${change.recordId}, ${change.op}, ${JSON.stringify(change.record ?? null)}::jsonb,
-          ${change.deviceTime}::timestamptz, ${batch.sentAt}::timestamptz, ${reason}, ${onlyIfEnded}) as kept`,
-    );
+          ${change.deviceTime}::timestamptz, ${batch.sentAt}::timestamptz, ${reason}, ${onlyIfEnded}) as kept`),
+    )).rows;
     if (!row?.kept) throw new ForbiddenError();
     results.push({ id: change.id, status: "held", reason });
   }
@@ -102,8 +104,8 @@ async function record(
 ): Promise<SyncResult> {
   const { actor, hotelId, batch } = context;
   // One at a time per change id, so a double send cannot apply twice.
-  await db.$executeRaw`select pg_advisory_xact_lock(hashtextextended(${change.id}, 0))`;
-  const seen = await db.syncChange.findUnique({ where: { id: change.id } });
+  await db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${change.id}, 0))`);
+  const [seen] = await db.select().from(syncChanges).where(eq(syncChanges.id, change.id)).limit(1);
   if (seen) {
     if (seen.hotelId !== hotelId || seen.userId !== actor.userId) throw new ForbiddenError();
     return {
@@ -124,15 +126,13 @@ async function record(
     }
     if (actor.plan?.state === "readonly" && !actor.isSuperUser) {
       // The plan has ended: only finishing a stay and recording money, bills and room status go through. The rest is kept for the owner, not lost.
-      const stay = change.table === "bookings" ? await db.booking.findUnique({ where: { id: change.recordId }, select: { status: true } }) : null;
+      const [stay] = change.table === "bookings" ? await db.select({ status: bookings.status }).from(bookings).where(eq(bookings.id, change.recordId)).limit(1) : [];
       if (!allowedWhenReadOnly(change.table, stay?.status ?? null)) throw new AccessLost(READ_ONLY_MESSAGE);
     }
     conflicts = (await handler.apply(db, actor, change, { deviceId: batch.deviceId, receivedAt: context.receivedAt }))?.conflicts;
   }
   const status = apply ? "applied" : "rejected";
-  const saved = await db.syncChange.createMany({
-    skipDuplicates: true, // an id another hotel already used is skipped, never shown
-    data: {
+  const saved = await db.insert(syncChanges).values({
       id: change.id,
       hotelId,
       userId: actor.userId,
@@ -145,14 +145,13 @@ async function record(
       resolves: change.resolves,
       conflicts: conflicts?.length ? (conflicts as never) : undefined,
       choices: choices?.length ? (choices as never) : undefined,
-      deviceTime: change.deviceTime,
-      sentAt: batch.sentAt,
+      deviceTime: new Date(change.deviceTime),
+      sentAt: new Date(batch.sentAt),
       receivedAt: context.receivedAt,
       status,
       reason,
-    },
-  });
-  if (saved.count !== 1) throw new ForbiddenError();
+  }).onConflictDoNothing(); // an id that is already used is skipped, never shown
+  if (saved.rowCount !== 1) throw new ForbiddenError();
   await recordAudit(db, {
     actorId: actor.userId,
     hotelId,

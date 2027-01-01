@@ -1,10 +1,12 @@
 import { createHash, randomInt, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { and, count, eq, isNull, ne, sql } from "drizzle-orm";
 import { adminAuth, visitorClient } from "./accounts";
 import { recordAudit } from "./audit";
 import { assertReady, finishLogin, type Actor } from "./auth";
 import { withDb } from "./db";
 import { AppError, ForbiddenError } from "./errors";
+import { hotelMembers, mfaRecoveryCodes, sessions } from "./schema";
 
 const LOCKED = "Too many wrong codes. Wait a few minutes, then try again.";
 const CODE = /^\d{6}$/;
@@ -26,8 +28,8 @@ async function who(supabase: SupabaseClient): Promise<string> {
 }
 
 async function assertNotLocked(userId: string): Promise<void> {
-  const [row] = await withDb({}, (db) => db.$queryRaw<{ locked: boolean }[]>`select hms.auth_mfa_locked(${userId}::uuid) as locked`);
-  if (row?.locked) throw new AppError(LOCKED);
+  const { rows } = await withDb({}, (db) => db.execute<{ locked: boolean }>(sql`select hms.auth_mfa_locked(${userId}::uuid) as locked`));
+  if (rows[0]?.locked) throw new AppError(LOCKED);
 }
 
 /** A wrong code counts towards the same lockout as a wrong password. */
@@ -59,7 +61,7 @@ export interface MfaState { enabled: boolean; recoveryLeft: number }
 export async function mfaState(supabase: SupabaseClient, actor: Actor): Promise<MfaState> {
   assertReady(actor);
   const enabled = (await verifiedFactor(supabase)) !== null;
-  const left = enabled ? await withDb({ userId: actor.userId }, (db) => db.mfaRecoveryCode.count({ where: { usedAt: null } })) : 0;
+  const left = enabled ? (await withDb({ userId: actor.userId }, (db) => db.select({ n: count() }).from(mfaRecoveryCodes).where(isNull(mfaRecoveryCodes.usedAt))))[0]!.n : 0;
   return { enabled, recoveryLeft: left };
 }
 
@@ -81,10 +83,10 @@ export async function confirmSetup(supabase: SupabaseClient, actor: Actor, facto
   await verify(supabase, actor.userId, factorId, code);
   const codes = Array.from({ length: RECOVERY_COUNT }, newRecoveryCode);
   await withDb({ userId: actor.userId }, async (db) => {
-    await db.mfaRecoveryCode.deleteMany({});
-    await db.mfaRecoveryCode.createMany({ data: codes.map((c) => ({ id: randomUUID(), userId: actor.userId, codeHash: hash(c) })) });
+    await db.delete(mfaRecoveryCodes);
+    await db.insert(mfaRecoveryCodes).values(codes.map((c) => ({ id: randomUUID(), userId: actor.userId, codeHash: hash(c) })));
     // Other logins began before the code was asked for, so they end here.
-    await db.session.deleteMany({ where: { userId: actor.userId, id: { not: actor.sessionId } } });
+    await db.delete(sessions).where(and(eq(sessions.userId, actor.userId), ne(sessions.id, actor.sessionId)));
     await recordAudit(db, { actorId: actor.userId, action: "mfa.enabled", entityType: "user", entityId: actor.userId });
   });
   await supabase.auth.signOut({ scope: "others" });
@@ -108,8 +110,8 @@ export async function useRecoveryCode(supabase: SupabaseClient, code: string): P
   const userId = await who(supabase);
   await assertNotLocked(userId);
   const used = await withDb({ userId }, async (db) => {
-    const { count } = await db.mfaRecoveryCode.updateMany({ where: { codeHash: hash(code), usedAt: null }, data: { usedAt: new Date() } });
-    return count === 1;
+    const { rowCount } = await db.update(mfaRecoveryCodes).set({ usedAt: new Date() }).where(and(eq(mfaRecoveryCodes.codeHash, hash(code)), isNull(mfaRecoveryCodes.usedAt)));
+    return rowCount === 1;
   });
   if (!used) {
     await countFailure(userId);
@@ -117,7 +119,7 @@ export async function useRecoveryCode(supabase: SupabaseClient, code: string): P
   }
   await removeFactors(userId);
   await withDb({ userId }, async (db) => {
-    await db.mfaRecoveryCode.deleteMany({});
+    await db.delete(mfaRecoveryCodes);
     await recordAudit(db, { actorId: userId, action: "mfa.recovery_used", entityType: "user", entityId: userId });
   });
   await finishLogin(supabase);
@@ -141,7 +143,7 @@ export async function disableMfa(supabase: SupabaseClient, actor: Actor, passwor
   const { error: off } = await supabase.auth.mfa.unenroll({ factorId });
   if (off) throw new AppError("Two-step login could not be switched off. Try again.");
   await withDb({ userId: actor.userId }, async (db) => {
-    await db.mfaRecoveryCode.deleteMany({});
+    await db.delete(mfaRecoveryCodes);
     await recordAudit(db, { actorId: actor.userId, action: "mfa.disabled", entityType: "user", entityId: actor.userId });
   });
 }
@@ -155,9 +157,9 @@ export async function resetMfaFor(actor: Actor, targetUserId: string): Promise<v
   if (targetUserId === actor.userId) throw new AppError("Use your account page to change your own two-step login.");
   const hotelId = actor.hotel?.id ?? null;
   const allowed = await withDb({ userId: actor.userId, hotelId }, async (db) => {
-    if (actor.isSuperUser && !actor.support) return (await db.hotelMember.count({ where: { userId: targetUserId, role: "owner", removedAt: null } })) > 0;
+    if (actor.isSuperUser && !actor.support) return (await db.select({ n: count() }).from(hotelMembers).where(and(eq(hotelMembers.userId, targetUserId), eq(hotelMembers.role, "owner"), isNull(hotelMembers.removedAt))))[0]!.n > 0;
     if (!actor.hotel || actor.hotel.role !== "owner") return false;
-    return (await db.hotelMember.count({ where: { hotelId: actor.hotel.id, userId: targetUserId, role: "manager", removedAt: null } })) > 0;
+    return (await db.select({ n: count() }).from(hotelMembers).where(and(eq(hotelMembers.hotelId, actor.hotel.id), eq(hotelMembers.userId, targetUserId), eq(hotelMembers.role, "manager"), isNull(hotelMembers.removedAt))))[0]!.n > 0;
   });
   if (!allowed) throw new ForbiddenError();
   await removeFactors(targetUserId);

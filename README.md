@@ -26,12 +26,15 @@ An internal app for running hotels: rooms, bookings, guests, payments, GST bills
 | Offline | Data is saved on the device first, then synced when the internet returns |
 | Database | PostgreSQL on Supabase, with row-level security between hotels |
 | Login | Supabase Auth, with roles and permissions in our own tables |
-| Data access and migrations | Prisma ORM 7 |
+| Data access | Drizzle ORM (`src/server/schema`) |
+| Migrations | SQL files in `drizzle/platform` (the `hms` schema) and `drizzle/hotel` (one schema for each hotel), applied by `npm run db:migrate` |
 | ID photos | Private Supabase Storage bucket (assumed) |
 | CI/CD | GitHub Actions |
 | Hosting | Vercel (assumed, not decided yet) |
 
-Prisma is pinned to version 7 because [Supabase's Prisma guide](https://supabase.com/docs/guides/database/prisma) uses that workflow. Version 8 has different migration commands, so upgrade on purpose and not by accident.
+Drizzle ORM is pinned to an exact version, so an upgrade is a choice and not an accident.
+
+**One schema for each hotel.** The `hms` schema holds the platform's tables (hotels, users, plans, permissions, audit log, devices). When the super user adds a hotel they type its schema name in lowercase (for example `grand_palace`: lowercase letters, digits and underscores, 3 to 40 characters, never changed afterwards). The app then creates that schema from `drizzle/hotel` and the hotel's rooms, bookings, guests, payments, bills and expenses are kept there and nowhere else.
 
 ## Local setup
 
@@ -44,9 +47,9 @@ npm install
 cp .env.example .env
 npm run supabase:start        # local Postgres and Auth
 npx supabase status           # shows the publishable and secret keys: put both in .env
-npx prisma migrate dev        # apply migrations
+npm run db:migrate            # apply migrations (the platform's, then every hotel's schema)
 npm run db:app-login          # create the web app's own database login
-npm run user:create-super -- you@example.com "Your Name"   # or, for a hosted project, asking for its settings: bash scripts/create-super-user.sh
+npm run user:create-super     # the login of admin@hms.com (the row came with the migration); or, for a hosted project, asking for its settings: bash scripts/create-super-user.sh
 npm run dev                   # http://localhost:3000
 ```
 
@@ -76,7 +79,8 @@ Only names are listed here. Real values go in `.env` locally, in the hosting set
 | Name | Used for | Secret |
 | --- | --- | --- |
 | `DATABASE_URL` | App queries, through Supabase's transaction pooler (port 6543, with `?pgbouncer=true`) | Yes |
-| `DIRECT_URL` | Prisma migrations and the user commands, through the session pooler (port 5432, with `?schema=hms`) | Yes |
+| `DIRECT_URL` | Migrations, making a hotel's schema, and the user commands, through the session pooler (port 5432) | Yes |
+| `PROVISIONER_URL` | Optional: a login that may only create schemas and tables, for making a hotel's schema. `DIRECT_URL` is used when it is empty. | Yes |
 | `NEXT_SUPABASE_URL` | Supabase project address | No |
 | `NEXT_SUPABASE_PUBLISHABLE_KEY` | Login | No |
 | `SUPABASE_SECRET_KEY` | Creating users from the server. It bypasses row-level security. | Yes |
@@ -84,7 +88,7 @@ Only names are listed here. Real values go in `.env` locally, in the hosting set
 
 New projects should use the publishable and secret keys. Supabase is [retiring the older `anon` and `service_role` keys](https://supabase.com/docs/guides/api/api-keys).
 
-**Two database users are needed.** Supabase's Prisma guide creates a `prisma` user with `bypassrls`, which ignores row-level security. Use a user like that only in `DIRECT_URL`. The user in `DATABASE_URL` must not have `bypassrls`, or one hotel could see another hotel's data. `npm run db:app-login` creates it from `DATABASE_URL`, and the app refuses to start its database connection with an unsafe user.
+**Two database users are needed.** The table owner (`postgres`, or a `prisma`-style user with `bypassrls`) ignores row-level security. Use a user like that only in `DIRECT_URL`. The user in `DATABASE_URL` must not have `bypassrls`, or one hotel could see another hotel's data. `npm run db:app-login` creates it from `DATABASE_URL`, and the app refuses to start its database connection with an unsafe user.
 
 ## Two-step login
 
@@ -210,7 +214,7 @@ What the app does about it: working out who is asking takes one transaction, not
 - Switch **sign-up off**. People are added only by the super user or an owner.
 - Minimum password length 10, with letters and digits.
 - Raise the rate limit for sign-ins. Logins reach Supabase from our server, so all hotels share one address and one limit.
-- **Lock logins after wrong passwords.** After `npx prisma migrate deploy`, open Authentication, then Hooks, add the **Password verification attempt** hook, choose Postgres function and pick `hms.auth_password_attempt`. Without it nothing locks a login that calls Supabase directly. I have not checked which Supabase plans include this hook, so confirm yours does. The numbers are 5 wrong passwords and 15 minutes, and you change them with `update hms.security_settings set max_failed_logins = 5, lockout_minutes = 15;`.
+- **Lock logins after wrong passwords.** After `npm run db:migrate`, open Authentication, then Hooks, add the **Password verification attempt** hook, choose Postgres function and pick `hms.auth_password_attempt`. Without it nothing locks a login that calls Supabase directly. I have not checked which Supabase plans include this hook, so confirm yours does. The numbers are 5 wrong passwords and 15 minutes, and you change them with `update hms.security_settings set max_failed_logins = 5, lockout_minutes = 15;`.
 - **Password reset emails.** Set the Site URL to the app's address. Set the email link lifetime to 3600 seconds. In the Recovery email template, use the link from `supabase/templates/recovery.html`. Before launch, add the project's own email sender under SMTP settings, because Supabase's built-in sender is only for testing and allows very few emails.
 
 - **Two-step login.** Under Authentication, then Multi-Factor, switch on **TOTP** (enroll and verify). Locally this is in `supabase/config.jsonc`.
@@ -221,9 +225,9 @@ Locally, reset emails go to the mail catcher at http://127.0.0.1:54324.
 
 Work flows **develop → main → release**. All new work goes to `develop`; `main` is what is ready to ship; `release` is where the version is set.
 
-Two GitHub Actions workflows are described in [docs/ci.md](docs/ci.md): `checks.yml` runs on every pull request and on pushes to `develop` and `main` (lint, types, build, the tests on a Supabase started in the job, and the browser tests, each only when its files changed), and `.github/workflows/deploy-dev.yml` runs when a change under `prisma/` (migrations or `schema.prisma`) is pushed to `develop`, and by hand from the Actions tab: `npm run lint`, `prisma validate`, `prisma migrate deploy` on the dev database, then `prisma migrate status`, then `npm run db:app-login`: it creates or updates the web app's own database login from the secret `DATABASE_URL` (the `hms_web.<project-ref>` URL, port 6543, `?pgbouncer=true`), and is skipped with a warning when that secret is missing. A push that changes nothing under `prisma/` runs nothing.
+Two GitHub Actions workflows are described in [docs/ci.md](docs/ci.md): `checks.yml` runs on every pull request and on pushes to `develop` and `main` (lint, types, build, the tests on a Supabase started in the job, and the browser tests, each only when its files changed), and `.github/workflows/deploy-dev.yml` runs when a change under `drizzle/` (migrations) is pushed to `develop`, and by hand from the Actions tab: `npm run lint`, `npm run db:migrate -- --dry-run`, `npm run db:migrate` on the dev database (the platform, then every hotel schema), then `npm run db:app-login`: it creates or updates the web app's own database login from the secret `DATABASE_URL` (the `hms_web.<project-ref>` URL, port 6543, `?pgbouncer=true`), and is skipped with a warning when that secret is missing. A push that changes nothing under `prisma/` runs nothing.
 
-Setup once: in GitHub, Settings, Environments, create `development` with the secret `DIRECT_URL`, the session pooler of a dev Supabase project of its own (port 5432, ending `?schema=hms`). A repository secret of the same name also works. Without it the run fails and says why.
+Setup once: in GitHub, Settings, Environments, create `development` with the secret `DIRECT_URL`, the session pooler of a dev Supabase project of its own (port 5432). A repository secret of the same name also works. Without it the run fails and says why.
 
 There is no automatic app deploy, staging, production deploy, release tagging or photo-erase job now. The migration rules are in [docs/migrations.md](docs/migrations.md). `npm run photos:retention` still exists and can be run by hand with the same variables as the other database commands.
 
@@ -233,26 +237,12 @@ Roll the app back in your hosting settings. Change the database only if that is 
 
 ### Database
 
-Prisma has no single "undo" command, so the way back is prepared with each change.
+Every migration is a SQL file that is applied once and recorded, with its checksum, in `hms.schema_migrations` (for each schema: `hms` for the platform, and a hotel's own schema). There is no "down" command: the way back is a **new** migration.
 
 - **Keep changes compatible.** Add new columns first, move the app over, and remove old columns in a later release. The previous release then still works with the new database.
-- **Prepare the undo script before creating the migration.** After editing the schema, run the command below against your local database, which still has the old tables, and keep the reviewed `down.sql` in the new migration's folder. Row-level security policies and other hand-written SQL are not included, so add their undo by hand.
-
-  ```bash
-  npx prisma migrate diff --from-schema prisma/schema.prisma --to-config-datasource --script > down.sql
-  ```
-
-- **To undo a migration that succeeded:** restore the old schema and create a new migration from the undo script. Never delete or edit an applied migration.
-- **To recover from a migration that failed:** run the undo script, then mark it as rolled back.
-
-  ```bash
-  npx prisma db execute --file prisma/migrations/<migration>/down.sql
-  npx prisma migrate resolve --rolled-back <migration>
-  ```
-
-- **An undo script does not bring back deleted data.** Restore that from a backup. Take one before any migration that removes data.
-
-The database steps follow [Prisma's guide to down migrations](https://www.prisma.io/docs/orm/v7/prisma-migrate/workflows/generating-down-migrations).
+- **To undo a migration that succeeded:** write a new migration that reverses it, in the same folder (`drizzle/platform` or `drizzle/hotel`). Never delete or edit an applied migration: `npm run db:migrate` stops when an applied file has changed.
+- **To see what would run:** `npm run db:migrate -- --dry-run`. Each file and its record are saved together, so a file is applied wholly or not at all, and a hotel whose migration fails is left as it was.
+- **An undo does not bring back deleted data.** Restore that from a backup. Take one before any migration that removes data.
 
 ## Security
 

@@ -1,3 +1,4 @@
+import { and, asc, eq, notInArray, sql } from "drizzle-orm";
 import {
   canEditManagerPermissions,
   isManagerPermission,
@@ -7,6 +8,7 @@ import { recordAudit } from "./audit";
 import { assertReady, assertWritable, scopeOf, type Actor, type HotelLink } from "./auth";
 import { withDb, type Db } from "./db";
 import { AppError, ForbiddenError } from "./errors";
+import { defaultRolePermissions, rolePermissions } from "./schema";
 
 function requireEditor(actor: Actor): HotelLink {
   assertReady(actor);
@@ -15,11 +17,10 @@ function requireEditor(actor: Actor): HotelLink {
 }
 
 async function readManagerPermissions(db: Db, hotelId: string): Promise<Permission[]> {
-  const rows = await db.rolePermission.findMany({
-    where: { hotelId, role: "manager" },
-    orderBy: { permissionCode: "asc" },
-  });
-  return rows.map((r) => r.permissionCode as Permission);
+  const rows = await db.select({ permission: rolePermissions.permission }).from(rolePermissions)
+    .where(and(eq(rolePermissions.hotelId, hotelId), eq(rolePermissions.role, "manager")))
+    .orderBy(asc(rolePermissions.permission));
+  return rows.map((r) => r.permission as Permission);
 }
 
 export async function getManagerPermissions(actor: Actor): Promise<Permission[]> {
@@ -43,8 +44,8 @@ export async function resetManagerPermissions(actor: Actor): Promise<void> {
   assertWritable(actor);
   const hotel = requireEditor(actor);
   await withDb(scopeOf(actor), async (db) => {
-    const rows = await db.defaultRolePermission.findMany({ where: { role: "manager" } });
-    const defaults = rows.map((r) => r.permissionCode);
+    const rows = await db.select().from(defaultRolePermissions).where(eq(defaultRolePermissions.role, "manager"));
+    const defaults = rows.map((r) => r.permission);
     await replaceManagerPermissions(db, actor, hotel.id, defaults, "manager_permissions.reset");
   });
 }
@@ -57,15 +58,11 @@ async function replaceManagerPermissions(
   action: string,
 ): Promise<void> {
   // One change at a time per hotel, so the log's before and after values are right.
-  await db.$executeRaw`select pg_advisory_xact_lock(hashtextextended(${hotelId}, 0))`;
+  await db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${hotelId}, 0))`);
   const before = await readManagerPermissions(db, hotelId);
-  await db.rolePermission.deleteMany({
-    where: { hotelId, role: "manager", permissionCode: { notIn: wanted } },
-  });
-  await db.rolePermission.createMany({
-    data: wanted.map((permissionCode) => ({ hotelId, role: "manager" as const, permissionCode })),
-    skipDuplicates: true,
-  });
+  const mine = and(eq(rolePermissions.hotelId, hotelId), eq(rolePermissions.role, "manager"));
+  await db.delete(rolePermissions).where(wanted.length ? and(mine, notInArray(rolePermissions.permission, wanted)) : mine);
+  if (wanted.length) await db.insert(rolePermissions).values(wanted.map((permission) => ({ hotelId, role: "manager" as const, permission }))).onConflictDoNothing();
   const after = await readManagerPermissions(db, hotelId);
   if (before.join() === after.join()) return;
   await recordAudit(db, {

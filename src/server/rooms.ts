@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
-import type { Prisma } from "@/generated/prisma/client";
+import { and, asc, count, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { recordAudit, recordAudits } from "./audit";
 import { assertReady, assertWritable, scopeOf, type Actor } from "./auth";
 import { withDb, type Db } from "./db";
 import { AppError, ForbiddenError } from "./errors";
 import { assertRoomsFit } from "./limits";
+import { hotels, roomDeductions, roomTypes, rooms as roomsTable } from "./schema";
 import { USUAL_GST, usualGstRateBp } from "@/shared/money";
 import { roomEconomics, deductionPaise, type DeductionRecord, type RoomRecord, type RoomTypeRecord } from "@/shared/rooms";
 
@@ -44,7 +45,7 @@ const toType = (t: { id: string; name: string; defaultPricePaise: number | null;
   id: t.id, name: t.name, defaultPricePaise: t.defaultPricePaise, hidden: t.hiddenAt !== null,
 });
 
-type RoomRow = Prisma.RoomGetPayload<{ include: { deductions: true } }>;
+type RoomRow = typeof roomsTable.$inferSelect & { deductions: (typeof roomDeductions.$inferSelect)[] };
 const toRoom = (r: RoomRow): RoomRecord => ({
   id: r.id, number: r.number, roomTypeId: r.roomTypeId, pricePaise: r.pricePaise, gstRateBp: r.gstRateBp,
   checkInTime: r.checkInTime, checkOutTime: r.checkOutTime, hidden: r.hiddenAt !== null,
@@ -54,13 +55,25 @@ const toRoom = (r: RoomRow): RoomRecord => ({
 /** The rooms of the hotel, in room number order (numbers like 2 before 10). */
 export async function listRooms(actor: Actor): Promise<RoomRecord[]> {
   viewer(actor);
-  const rows = await withDb(scopeOf(actor), (db) => db.room.findMany({ include: { deductions: true } }), { retry: true });
+  const rows = await withDb(scopeOf(actor), (db) => roomsWithDeductions(db), { retry: true });
   return rows.map(toRoom).sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
+}
+
+/** The rooms with their deductions: two queries, however many rooms there are. */
+async function roomsWithDeductions(db: Db, ids?: string[]): Promise<RoomRow[]> {
+  if (ids && !ids.length) return [];
+  const rooms = await db.select().from(roomsTable).where(ids ? inArray(roomsTable.id, ids) : undefined);
+  if (!rooms.length) return [];
+  const deductions = await db.select().from(roomDeductions).where(inArray(roomDeductions.roomId, rooms.map((r) => r.id)));
+  return rooms.map((r) => ({ ...r, deductions: deductions.filter((d) => d.roomId === r.id) }));
+}
+async function roomWithDeductions(db: Db, id: string): Promise<RoomRow | undefined> {
+  return (await roomsWithDeductions(db, [id]))[0];
 }
 
 export async function listRoomTypes(actor: Actor): Promise<RoomTypeRecord[]> {
   viewer(actor);
-  const rows = await withDb(scopeOf(actor), (db) => db.roomType.findMany({ orderBy: { createdAt: "asc" } }), { retry: true });
+  const rows = await withDb(scopeOf(actor), (db) => db.select().from(roomTypes).orderBy(asc(roomTypes.createdAt)), { retry: true });
   return rows.map(toType);
 }
 
@@ -73,8 +86,8 @@ export async function createRoomType(actor: Actor, input: { name: string; defaul
   return withDb(scopeOf(actor), async (db) => {
     const id = randomUUID();
     await lockHotelRooms(db, hotel.id);
-    if (await db.roomType.findFirst({ where: { nameKey: name.toLowerCase() } })) throw new AppError("There is already a room type with that name.");
-    await db.roomType.createMany({ data: { id, hotelId: hotel.id, name, nameKey: name.toLowerCase(), defaultPricePaise: price } });
+    if ((await db.select({ id: roomTypes.id }).from(roomTypes).where(eq(roomTypes.nameKey, name.toLowerCase())).limit(1))[0]) throw new AppError("There is already a room type with that name.");
+    await db.insert(roomTypes).values({ id, hotelId: hotel.id, name, nameKey: name.toLowerCase(), defaultPricePaise: price });
     await recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "room_type.added", entityType: "room_type", entityId: id, after: { name, defaultPricePaise: price } });
     return id;
   });
@@ -88,14 +101,14 @@ export async function updateRoomType(
   const hotel = editor(actor);
   await withDb(scopeOf(actor), async (db) => {
     await lockHotelRooms(db, hotel.id);
-    const type = await db.roomType.findUnique({ where: { id } });
+    const [type] = await db.select().from(roomTypes).where(eq(roomTypes.id, id)).limit(1);
     if (!type) throw new AppError("That room type was not found.");
-    const data: Prisma.RoomTypeUpdateManyMutationInput = { updatedAt: new Date() };
+    const data: Partial<typeof roomTypes.$inferInsert> = { updatedAt: new Date() };
     const before: Record<string, unknown> = {};
     const after: Record<string, unknown> = {};
     if (input.name !== undefined) {
       const name = cleanName(input.name, "name of the room type");
-      const clash = await db.roomType.findFirst({ where: { nameKey: name.toLowerCase(), NOT: { id } } });
+      const [clash] = await db.select({ id: roomTypes.id }).from(roomTypes).where(and(eq(roomTypes.nameKey, name.toLowerCase()), ne(roomTypes.id, id))).limit(1);
       if (clash) throw new AppError("There is already a room type with that name.");
       Object.assign(data, { name, nameKey: name.toLowerCase() });
       before.name = type.name;
@@ -107,14 +120,14 @@ export async function updateRoomType(
       after.defaultPricePaise = data.defaultPricePaise;
     }
     if (input.hidden !== undefined && input.hidden !== (type.hiddenAt !== null)) {
-      if (input.hidden && (await db.room.count({ where: { roomTypeId: id, hiddenAt: null } })) > 0) {
+      if (input.hidden && ((await db.select({ n: count() }).from(roomsTable).where(and(eq(roomsTable.roomTypeId, id), isNull(roomsTable.hiddenAt)))).at(0)?.n ?? 0) > 0) {
         throw new AppError("This type still has rooms. Move them to another type or hide them first.");
       }
       data.hiddenAt = input.hidden ? new Date() : null;
       before.hidden = type.hiddenAt !== null;
       after.hidden = input.hidden;
     }
-    await db.roomType.updateMany({ where: { id }, data });
+    await db.update(roomTypes).set(data).where(eq(roomTypes.id, id));
     if (Object.keys(after).length) {
       await recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "room_type.updated", entityType: "room_type", entityId: id, before, after });
     }
@@ -135,7 +148,7 @@ export interface NewRoom {
 
 /** One writer at a time per hotel, so two people cannot take the same number. */
 async function lockHotelRooms(db: Db, hotelId: string) {
-  await db.$executeRaw`select pg_advisory_xact_lock(hashtextextended(${"rooms:" + hotelId}, 0))`;
+  await db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${"rooms:" + hotelId}, 0))`);
 }
 
 const gstRate = (bp: number) => {
@@ -146,7 +159,8 @@ const gstRate = (bp: number) => {
 /** The room types that a batch of rooms uses, read once for the whole batch. */
 type TypeLookup = Map<string, { name: string; hiddenAt: Date | null }>;
 async function typesFor(db: Db, rooms: NewRoom[]): Promise<TypeLookup> {
-  const types = await db.roomType.findMany({ where: { id: { in: [...new Set(rooms.map((r) => r.roomTypeId))] } }, select: { id: true, name: true, hiddenAt: true } });
+  const ids = [...new Set(rooms.map((r) => r.roomTypeId))];
+  const types = ids.length ? await db.select({ id: roomTypes.id, name: roomTypes.name, hiddenAt: roomTypes.hiddenAt }).from(roomTypes).where(inArray(roomTypes.id, ids)) : [];
   return new Map(types.map((t) => [t.id, t]));
 }
 
@@ -172,7 +186,7 @@ export async function createRooms(actor: Actor, rooms: NewRoom[]): Promise<strin
   return withDb(scopeOf(actor), async (db) => {
     await lockHotelRooms(db, hotel.id);
     await assertRoomsFit(db, hotel.id, rooms.length);
-    const existing = new Set((await db.room.findMany({ select: { numberKey: true } })).map((r) => r.numberKey));
+    const existing = new Set((await db.select({ numberKey: roomsTable.numberKey }).from(roomsTable)).map((r) => r.numberKey));
     const types = await typesFor(db, rooms);
     const seen = new Set<string>();
     const ids: string[] = [];
@@ -185,7 +199,7 @@ export async function createRooms(actor: Actor, rooms: NewRoom[]): Promise<strin
       ids.push(id);
       data.push({ id, hotelId: hotel.id, ...prepared });
     }
-    await db.room.createMany({ data });
+    await db.insert(roomsTable).values(data);
     await recordAudit(db, {
       actorId: actor.userId, hotelId: hotel.id, action: rooms.length === 1 ? "room.added" : "rooms.added", entityType: "room",
       entityId: ids.length === 1 ? ids[0] : undefined,
@@ -203,9 +217,9 @@ export async function updateRoom(
   const hotel = editor(actor);
   await withDb(scopeOf(actor), async (db) => {
     await lockHotelRooms(db, hotel.id);
-    const room = await db.room.findUnique({ where: { id }, include: { deductions: true } });
+    const room = await roomWithDeductions(db, id);
     if (!room) throw new AppError("That room was not found.");
-    const data: Prisma.RoomUpdateManyMutationInput & { roomTypeId?: string } = { updatedAt: new Date() };
+    const data: Partial<typeof roomsTable.$inferInsert> = { updatedAt: new Date() };
     const before: Record<string, unknown> = {};
     const after: Record<string, unknown> = {};
     const set = (key: string, was: unknown, now_: unknown, apply: () => void) => {
@@ -216,12 +230,12 @@ export async function updateRoom(
     };
     if (input.number !== undefined) {
       const number = cleanName(input.number, "room number", 12);
-      const clash = await db.room.findFirst({ where: { numberKey: number.toUpperCase(), NOT: { id } } });
+      const [clash] = await db.select({ id: roomsTable.id }).from(roomsTable).where(and(eq(roomsTable.numberKey, number.toUpperCase()), ne(roomsTable.id, id))).limit(1);
       if (clash) throw new AppError(`Room number ${number} already exists.`);
       set("number", room.number, number, () => Object.assign(data, { number, numberKey: number.toUpperCase() }));
     }
     if (input.roomTypeId !== undefined && input.roomTypeId !== room.roomTypeId) {
-      const type = await db.roomType.findUnique({ where: { id: input.roomTypeId } });
+      const [type] = await db.select().from(roomTypes).where(eq(roomTypes.id, input.roomTypeId)).limit(1);
       if (!type || type.hiddenAt) throw new AppError("Choose a room type that is shown.");
       set("roomTypeId", room.roomTypeId, input.roomTypeId, () => (data.roomTypeId = input.roomTypeId));
     }
@@ -243,7 +257,7 @@ export async function updateRoom(
       await assertDeductionsFit(db, hotel.id, { pricePaise: price, gstRateBp: rate }, room.deductions as DeductionRecord[]);
     }
     if (!Object.keys(after).length) return;
-    await db.room.updateMany({ where: { id }, data });
+    await db.update(roomsTable).set(data).where(eq(roomsTable.id, id));
     await recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "room.updated", entityType: "room", entityId: id, before, after });
   });
 }
@@ -259,14 +273,14 @@ export async function refreshRooms(actor: Actor): Promise<{ rated: number; clear
   const hotel = editor(actor);
   return withDb(scopeOf(actor), async (db) => {
     await lockHotelRooms(db, hotel.id);
-    const { gstRegistered } = await db.hotel.findUniqueOrThrow({ where: { id: hotel.id }, select: { gstRegistered: true } });
+    const [{ gstRegistered } = { gstRegistered: false }] = await db.select({ gstRegistered: hotels.gstRegistered }).from(hotels).where(eq(hotels.id, hotel.id));
     const now = new Date();
-    const unrated = gstRegistered ? await db.room.findMany({ where: { gstRateBp: 0 }, select: { id: true, pricePaise: true } }) : [];
+    const unrated = gstRegistered ? await db.select({ id: roomsTable.id, pricePaise: roomsTable.pricePaise }).from(roomsTable).where(eq(roomsTable.gstRateBp, 0)) : [];
     const low = unrated.filter((r) => usualGstRateBp(r.pricePaise) === USUAL_GST.belowBp).map((r) => r.id);
     const high = unrated.filter((r) => usualGstRateBp(r.pricePaise) !== USUAL_GST.belowBp).map((r) => r.id);
-    if (low.length) await db.room.updateMany({ where: { id: { in: low } }, data: { gstRateBp: USUAL_GST.belowBp, updatedAt: now } });
-    if (high.length) await db.room.updateMany({ where: { id: { in: high } }, data: { gstRateBp: USUAL_GST.aboveBp, updatedAt: now } });
-    const own = await db.room.updateMany({ where: { OR: [{ checkInTime: { not: null } }, { checkOutTime: { not: null } }] }, data: { checkInTime: null, checkOutTime: null, updatedAt: now } });
+    if (low.length) await db.update(roomsTable).set({ gstRateBp: USUAL_GST.belowBp, updatedAt: now }).where(inArray(roomsTable.id, low));
+    if (high.length) await db.update(roomsTable).set({ gstRateBp: USUAL_GST.aboveBp, updatedAt: now }).where(inArray(roomsTable.id, high));
+    const own = { count: (await db.update(roomsTable).set({ checkInTime: null, checkOutTime: null, updatedAt: now }).where(or(isNotNull(roomsTable.checkInTime), isNotNull(roomsTable.checkOutTime)))).rowCount ?? 0 };
     const rated = unrated.length;
     if (rated || own.count) {
       await recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "room.refreshed", entityType: "hotel", entityId: hotel.id, after: { ratedWithUsualGst: rated, ownTimesCleared: own.count } });
@@ -280,7 +294,8 @@ export async function refreshRooms(actor: Actor): Promise<{ rated: number; clear
 type HotelTerms = { gstRegistered: boolean; pricesIncludeGst: boolean };
 
 async function assertDeductionsFit(db: Db, hotelId: string, room: { pricePaise: number; gstRateBp: number }, deductions: DeductionRecord[], known?: HotelTerms) {
-  const hotel = known ?? await db.hotel.findUniqueOrThrow({ where: { id: hotelId }, select: { gstRegistered: true, pricesIncludeGst: true } });
+  const hotel = known ?? (await db.select({ gstRegistered: hotels.gstRegistered, pricesIncludeGst: hotels.pricesIncludeGst }).from(hotels).where(eq(hotels.id, hotelId)))[0];
+  if (!hotel) throw new AppError("This hotel was not found.");
   const economics = roomEconomics({ ...room, deductions }, hotel);
   if (economics.totalDeductionPaise > economics.price.basePaise) {
     throw new AppError("The deductions add up to more than the room's price before GST. Lower them, or raise the price.");
@@ -300,12 +315,12 @@ export async function addDeduction(actor: Actor, roomId: string, input: { name: 
   const parsed = parseDeduction(input);
   await withDb(scopeOf(actor), async (db) => {
     await lockHotelRooms(db, hotel.id);
-    const room = await db.room.findUnique({ where: { id: roomId }, include: { deductions: true } });
+    const room = await roomWithDeductions(db, roomId);
     if (!room) throw new AppError("That room was not found.");
     const all = [...(room.deductions as DeductionRecord[]), { id: "new", ...parsed } as DeductionRecord];
     await assertDeductionsFit(db, hotel.id, room, all);
     const id = randomUUID();
-    await db.roomDeduction.createMany({ data: { id, hotelId: hotel.id, roomId, ...parsed } });
+    await db.insert(roomDeductions).values({ id, hotelId: hotel.id, roomId, ...parsed });
     await recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "room.deduction_added", entityType: "room", entityId: roomId, after: { number: room.number, ...parsed } });
   });
 }
@@ -313,10 +328,11 @@ export async function addDeduction(actor: Actor, roomId: string, input: { name: 
 export async function removeDeduction(actor: Actor, deductionId: string): Promise<void> {
   const hotel = editor(actor);
   await withDb(scopeOf(actor), async (db) => {
-    const found = await db.roomDeduction.findUnique({ where: { id: deductionId }, include: { room: true } });
+    const [found] = await db.select({ roomId: roomDeductions.roomId, name: roomDeductions.name, kind: roomDeductions.kind, value: roomDeductions.value, number: roomsTable.number })
+      .from(roomDeductions).innerJoin(roomsTable, eq(roomsTable.id, roomDeductions.roomId)).where(eq(roomDeductions.id, deductionId)).limit(1);
     if (!found) throw new AppError("That deduction was not found.");
-    await db.roomDeduction.deleteMany({ where: { id: deductionId } });
-    await recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "room.deduction_removed", entityType: "room", entityId: found.roomId, before: { number: found.room.number, name: found.name, kind: found.kind, value: found.value } });
+    await db.delete(roomDeductions).where(eq(roomDeductions.id, deductionId));
+    await recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "room.deduction_removed", entityType: "room", entityId: found.roomId, before: { number: found.number, name: found.name, kind: found.kind, value: found.value } });
   });
 }
 
@@ -326,13 +342,14 @@ export async function copyDeductions(actor: Actor, fromRoomId: string, toRoomIds
   if (!toRoomIds.length) throw new AppError("Choose the rooms to copy to.");
   await withDb(scopeOf(actor), async (db) => {
     await lockHotelRooms(db, hotel.id);
-    const from = await db.room.findUnique({ where: { id: fromRoomId }, include: { deductions: true } });
+    const from = await roomWithDeductions(db, fromRoomId);
     if (!from) throw new AppError("That room was not found.");
     if (!from.deductions.length) throw new AppError("This room has no deductions to copy.");
     // All the target rooms and the hotel are read once, and the new rows are written together.
     const targetIds = [...new Set(toRoomIds.filter((x) => x !== fromRoomId))];
-    const targets = new Map((await db.room.findMany({ where: { id: { in: targetIds } }, include: { deductions: true } })).map((r) => [r.id, r]));
-    const hotelTerms = await db.hotel.findUniqueOrThrow({ where: { id: hotel.id }, select: { gstRegistered: true, pricesIncludeGst: true } });
+    const targets = new Map((await roomsWithDeductions(db, targetIds)).map((r) => [r.id, r]));
+    const [hotelTerms] = await db.select({ gstRegistered: hotels.gstRegistered, pricesIncludeGst: hotels.pricesIncludeGst }).from(hotels).where(eq(hotels.id, hotel.id));
+    if (!hotelTerms) throw new AppError("This hotel was not found.");
     const rows: { id: string; name: string; kind: string; value: number; hotelId: string; roomId: string }[] = [];
     const entries: Parameters<typeof recordAudits>[1] = [];
     for (const id of targetIds) {
@@ -348,7 +365,7 @@ export async function copyDeductions(actor: Actor, fromRoomId: string, toRoomIds
       rows.push(...copies.map((c) => ({ ...c, hotelId: hotel.id, roomId: id })));
       entries.push({ actorId: actor.userId, hotelId: hotel.id, action: "room.deductions_copied", entityType: "room", entityId: id, after: { from: from.number, to: to.number, count: copies.length } });
     }
-    await db.roomDeduction.createMany({ data: rows });
+    if (rows.length) await db.insert(roomDeductions).values(rows);
     await recordAudits(db, entries);
   });
 }

@@ -30,6 +30,7 @@ test("the owner sets up a room type, adds rooms in bulk, and sees what a room ea
 
   await page.goto("/admin/hotels/new");
   await page.getByLabel("Hotel name").fill(`Palm ${randomUUID().slice(0, 6)}`);
+  await page.getByLabel("Schema name").fill(`e2e_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`);
   await page.getByLabel("Subscription plan").selectOption({ label: "Starter: ₹999 per month" });
   await page.getByLabel("Owner name").fill("Asha");
   await page.getByLabel("Owner email").fill(ownerEmail);

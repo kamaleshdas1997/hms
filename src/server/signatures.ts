@@ -1,11 +1,13 @@
 import { randomBytes } from "node:crypto";
 import sharp from "sharp";
+import { and, desc, asc, eq, inArray, isNull } from "drizzle-orm";
 import { recordAudit } from "./audit";
 import { assertReady, type Actor } from "./auth";
 import type { Db } from "./db";
 import { AppError, ForbiddenError } from "./errors";
 import { decrypt, encrypt } from "./id-photos";
 import { photoStore } from "./photo-store";
+import { bookingSignatures, bookings } from "./schema";
 import { registerSyncTable } from "./sync";
 
 /** A signature is a few lines on a small canvas. This is far more than one needs and far less than a photo. */
@@ -40,9 +42,9 @@ export async function storeSignature(
   if (!input.consent) throw new AppError("The guest must agree to the signature being kept before it is saved.");
   const when = new Date(input.signedAt);
   if (Number.isNaN(when.getTime())) throw new AppError("The time of the signature is not valid.");
-  const booking = await db.booking.findUnique({ where: { id: input.bookingId }, select: { id: true, hotelId: true } });
+  const [booking] = await db.select({ id: bookings.id, hotelId: bookings.hotelId }).from(bookings).where(eq(bookings.id, input.bookingId)).limit(1);
   if (!booking || booking.hotelId !== hotel.id) throw new AppError("That booking is not in this hotel.");
-  const done = await db.bookingSignature.findUnique({ where: { id: input.id }, select: { hotelId: true } });
+  const [done] = await db.select({ hotelId: bookingSignatures.hotelId }).from(bookingSignatures).where(eq(bookingSignatures.id, input.id)).limit(1);
   if (done) {
     if (done.hotelId !== hotel.id) throw new ForbiddenError();
     return;
@@ -51,11 +53,10 @@ export async function storeSignature(
   const path = `${hotel.id}/sig-${randomBytes(24).toString("hex")}`;
   const stored = await photoStore(db).put(path, encrypt(clean));
   try {
-    const made = await db.bookingSignature.createMany({
-      skipDuplicates: true,
-      data: { id: input.id, hotelId: hotel.id, bookingId: input.bookingId, storagePath: stored, mime: "image/png", bytes: clean.length, consentAt: new Date(), signedAt: when, createdBy: actor.userId },
-    });
-    if (made.count !== 1) throw new ForbiddenError();
+    const made = await db.insert(bookingSignatures)
+      .values({ id: input.id, hotelId: hotel.id, bookingId: input.bookingId, storagePath: stored, mime: "image/png", bytes: clean.length, consentAt: new Date(), signedAt: when, createdBy: actor.userId })
+      .onConflictDoNothing();
+    if (made.rowCount !== 1) throw new ForbiddenError();
   } catch (error) {
     await photoStore(db).remove(stored).catch(() => {}); // no file is left behind without a record
     throw error;
@@ -66,10 +67,8 @@ export async function storeSignature(
 /** The newest signature of each booking that has one, as clear PNG bytes, for the police report. Reads the list in one query. */
 export async function readSignatures(db: Db, bookingIds: string[]): Promise<Map<string, Uint8Array>> {
   if (!bookingIds.length) return new Map();
-  const rows = await db.bookingSignature.findMany({
-    where: { bookingId: { in: bookingIds }, deletedAt: null }, orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-    select: { bookingId: true, storagePath: true },
-  });
+  const rows = await db.select({ bookingId: bookingSignatures.bookingId, storagePath: bookingSignatures.storagePath }).from(bookingSignatures)
+    .where(and(inArray(bookingSignatures.bookingId, bookingIds), isNull(bookingSignatures.deletedAt))).orderBy(desc(bookingSignatures.createdAt), asc(bookingSignatures.id));
   const newest = new Map<string, string>();
   for (const r of rows) if (!newest.has(r.bookingId)) newest.set(r.bookingId, r.storagePath);
   const out = new Map<string, Uint8Array>();

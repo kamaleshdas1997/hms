@@ -4,11 +4,12 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/auth";
 import { listBookings, saveBooking } from "@/server/bookings";
 import { countQueries, withDb } from "@/server/db";
+import { bookingSignatures } from "@/server/schema";
 import { memoryPhotoStore, setPhotoStore } from "@/server/photo-store";
 import { createRoomType, createRooms } from "@/server/rooms";
 import { cleanSignature, readSignatures, storeSignature } from "@/server/signatures";
 import { buildNights, type BookingData } from "@/shared/bookings";
-import { admin, createHotel, createSuperUser, type TestHotel } from "./helpers";
+import { createHotel, createSuperUser, type TestHotel, inHotel } from "./helpers";
 
 const store = memoryPhotoStore();
 let hotel: TestHotel;
@@ -73,7 +74,7 @@ describe("a booking's signature", () => {
     const input = { id, bookingId: booking.id, bytes, consent: true, signedAt: new Date().toISOString() };
     await run(owner, (db) => storeSignature(db, owner, input));
     await run(owner, (db) => storeSignature(db, owner, input)); // sent twice
-    const rows = (await admin.query("select storage_path, mime, bytes from hms.booking_signatures where booking_id = $1", [booking.id])).rows;
+    const rows = (await inHotel(hotel).query("select storage_path, mime, bytes from booking_signatures where booking_id = $1", [booking.id])).rows;
     expect(rows).toHaveLength(1);
     expect(rows[0].storage_path).toMatch(new RegExp(`^${hotel.id}/sig-[0-9a-f]{48}$`));
     expect(Buffer.from(store.files.get(rows[0].storage_path)!).subarray(1, 4).toString()).not.toBe("PNG"); // ciphertext, not a PNG
@@ -98,7 +99,7 @@ describe("a booking's signature", () => {
     await run(owner, (db) => saveBooking(db, owner, booking));
     await run(owner, (db) => storeSignature(db, owner, { id: randomUUID(), bookingId: booking.id, bytes: scribbled, consent: true, signedAt: new Date().toISOString() }));
     const stranger = await other.owner();
-    const seen = await withDb({ userId: stranger.userId, hotelId: other.id }, (db) => db.bookingSignature.findMany());
+    const seen = await withDb({ userId: stranger.userId, hotelId: other.id }, (db) => db.select().from(bookingSignatures));
     expect(seen.every((row) => row.hotelId === other.id)).toBe(true);
     expect(await run(stranger, (db) => readSignatures(db, [booking.id]))).toEqual(new Map());
   });

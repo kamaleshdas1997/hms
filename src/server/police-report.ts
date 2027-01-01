@@ -1,10 +1,13 @@
 import ExcelJS from "exceljs";
 import sharp from "sharp";
+import { and, asc, count, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { recordAudit } from "./audit";
 import { assertReady, scopeOf, type Actor } from "./auth";
 import { readTogether, withDb } from "./db";
 import { AppError, ForbiddenError } from "./errors";
+import { loadBookings } from "./bookings";
 import { decrypt } from "./id-photos";
+import { bookingNights, bookings as bookingsTable, guests as guestsTable, idPhotos } from "./schema";
 import { openText } from "./id-secret";
 import { assertHistoryAllowed } from "./limits";
 import { photoStoreFor, type PhotoStore } from "./photo-store";
@@ -28,14 +31,17 @@ function allowed(actor: Actor, month: string) {
   return { hotel: actor.hotel, range };
 }
 
-const dateOf = (day: string) => new Date(`${day}T00:00:00Z`);
-const nightsIn = (range: { from: string; to: string }) => ({ some: { night: { gte: dateOf(range.from), lte: dateOf(range.to) } } });
+/** Bookings that were stayed in, with a night in the range. The date columns are plain "YYYY-MM-DD" text. */
+const stayedIn = (range: { from: string; to: string }) => and(
+  inArray(bookingsTable.status, STAYED),
+  sql`exists (select 1 from ${bookingNights} where ${bookingNights.bookingId} = ${bookingsTable.id} and ${bookingNights.night} >= ${range.from} and ${bookingNights.night} <= ${range.to})`,
+);
 
 /** How many bookings the month has and how many files they make. Cheap: it counts, and reads no picture. */
 export async function policeReportInfo(actor: Actor, month: string): Promise<{ bookings: number; parts: number }> {
   const { range } = allowed(actor, month);
   await assertHistoryAllowed(actor, range);
-  const bookings = await withDb(scopeOf(actor), (db) => db.booking.count({ where: { status: { in: STAYED }, nights: nightsIn(range) } }), { retry: true });
+  const bookings = await withDb(scopeOf(actor), (db) => db.select({ n: count() }).from(bookingsTable).where(stayedIn(range)).then((r) => r[0]?.n ?? 0), { retry: true });
   return { bookings, parts: partCount(bookings) };
 }
 
@@ -76,19 +82,17 @@ export async function buildPoliceReport(actor: Actor, month: string, part = 1, n
 
   const loaded = await readTogether(scopeOf(actor), async () => {
     const ids = (await withDb(scopeOf(actor), (db) =>
-      db.booking.findMany({ where: { status: { in: STAYED }, nights: nightsIn(range) }, select: { id: true }, orderBy: [{ checkIn: "asc" }, { id: "asc" }] }),
+      db.select({ id: bookingsTable.id }).from(bookingsTable).where(stayedIn(range)).orderBy(asc(bookingsTable.checkIn), asc(bookingsTable.id)),
     )).map((b) => b.id);
     const parts = partCount(ids.length);
     if (!Number.isInteger(part) || part < 1 || part > parts) throw new AppError(`This month has ${parts} ${parts === 1 ? "file" : "files"}.`);
     const slice = ids.slice((part - 1) * ROWS_PER_PART, part * ROWS_PER_PART);
     // One read of each kind for the whole file, never one per booking.
-    const bookings = await withDb(scopeOf(actor), (db) =>
-      db.booking.findMany({ where: { id: { in: slice } }, include: { nights: { orderBy: { night: "asc" } }, guests: true }, orderBy: [{ checkIn: "asc" }, { id: "asc" }] }),
-    );
+    const bookings = slice.length ? await withDb(scopeOf(actor), (db) => loadBookings(db, inArray(bookingsTable.id, slice))) : [];
     const guestIds = [...new Set(bookings.flatMap((b) => b.guests.map((g) => g.guestId)))];
-    const guests = guestIds.length ? await withDb(scopeOf(actor), (db) => db.guest.findMany({ where: { id: { in: guestIds } } })) : [];
+    const guests = guestIds.length ? await withDb(scopeOf(actor), (db) => db.select().from(guestsTable).where(inArray(guestsTable.id, guestIds))) : [];
     const photos = guestIds.length
-      ? await withDb(scopeOf(actor), (db) => db.idPhoto.findMany({ where: { guestId: { in: guestIds }, deletedAt: null }, orderBy: [{ guestId: "asc" }, { slot: "asc" }], select: { guestId: true, storagePath: true } }))
+      ? await withDb(scopeOf(actor), (db) => db.select({ guestId: idPhotos.guestId, storagePath: idPhotos.storagePath }).from(idPhotos).where(and(inArray(idPhotos.guestId, guestIds), isNull(idPhotos.deletedAt))).orderBy(asc(idPhotos.guestId), asc(idPhotos.slot)))
       : [];
     const signatures = await withDb(scopeOf(actor), (db) => readSignatures(db, slice));
     const rooms = await listRooms(actor);
@@ -103,8 +107,8 @@ export async function buildPoliceReport(actor: Actor, month: string, part = 1, n
   const rows = policeRows(
     loaded.bookings.map((b) => ({
       id: b.id, guestName: b.guestName, guestPhone: b.guestPhone, guestAddress: b.guestAddress,
-      checkIn: b.checkIn.toISOString().slice(0, 10), checkOut: b.checkOut.toISOString().slice(0, 10),
-      nights: b.nights.map((n) => ({ roomId: n.roomId })), guests: b.guests.map((g) => ({ guestId: g.guestId, main: g.isMain })),
+      checkIn: b.checkIn, checkOut: b.checkOut,
+      nights: [...b.nights].sort((x, y) => x.night.localeCompare(y.night)).map((n) => ({ roomId: n.roomId })), guests: b.guests.map((g) => ({ guestId: g.guestId, main: g.isMain })),
     })),
     guestMap, (id) => roomNumber.get(id) ?? "?", (part - 1) * ROWS_PER_PART + 1,
   );

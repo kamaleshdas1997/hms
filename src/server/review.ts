@@ -1,7 +1,9 @@
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { recordAudit } from "./audit";
 import { assertReady, assertWritable, scopeOf, type Actor } from "./auth";
 import { withDb } from "./db";
 import { AppError, ForbiddenError } from "./errors";
+import { syncChanges, users } from "./schema";
 import { handlerFor } from "./sync";
 import type { SyncChange } from "@/shared/sync";
 
@@ -27,15 +29,13 @@ function assertOwner(actor: Actor) {
 export async function listHeld(actor: Actor): Promise<HeldChange[]> {
   assertOwner(actor);
   const rows = await withDb(scopeOf(actor), (db) =>
-    db.syncChange.findMany({
-      where: { status: "held" },
-      orderBy: { receivedAt: "asc" },
-      select: { id: true, tableName: true, recordId: true, op: true, payload: true, reason: true, deviceTime: true, receivedAt: true, review: true, user: { select: { name: true } } },
-    }),
+    db.select({ id: syncChanges.id, tableName: syncChanges.tableName, recordId: syncChanges.recordId, op: syncChanges.op, payload: syncChanges.payload, reason: syncChanges.reason, deviceTime: syncChanges.deviceTime, receivedAt: syncChanges.receivedAt, review: syncChanges.review, userName: users.name })
+      .from(syncChanges).innerJoin(users, eq(users.id, syncChanges.userId))
+      .where(eq(syncChanges.status, "held")).orderBy(asc(syncChanges.receivedAt)),
   );
   return rows.map((r) => ({
     id: r.id, table: r.tableName, recordId: r.recordId, op: r.op, record: r.payload,
-    reason: r.reason ?? "", userName: r.user.name, deviceTime: r.deviceTime, receivedAt: r.receivedAt, review: r.review,
+    reason: r.reason ?? "", userName: r.userName, deviceTime: r.deviceTime, receivedAt: r.receivedAt, review: r.review,
   }));
 }
 
@@ -48,8 +48,8 @@ export async function reviewHeld(actor: Actor, changeId: string, decision: "appr
   assertOwner(actor);
   const hotel = actor.hotel!;
   await withDb(scopeOf(actor), async (db) => {
-    await db.$executeRaw`select pg_advisory_xact_lock(hashtextextended(${changeId}, 2))`;
-    const row = await db.syncChange.findFirst({ where: { id: changeId, status: "held" } });
+    await db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${changeId}, 2))`);
+    const [row] = await db.select().from(syncChanges).where(and(eq(syncChanges.id, changeId), eq(syncChanges.status, "held"))).limit(1);
     if (!row) throw new AppError("That change was not found.");
     if (row.review) throw new AppError(`That change was already ${row.review}.`);
     if (decision === "approved") {
@@ -62,10 +62,7 @@ export async function reviewHeld(actor: Actor, changeId: string, decision: "appr
       };
       await handler.apply(db, actor, change);
     }
-    await db.syncChange.updateMany({
-      where: { id: changeId, review: null },
-      data: { review: decision, reviewedBy: actor.userId, reviewedAt: new Date() },
-    });
+    await db.update(syncChanges).set({ review: decision, reviewedBy: actor.userId, reviewedAt: new Date() }).where(and(eq(syncChanges.id, changeId), isNull(syncChanges.review)));
     await recordAudit(db, {
       actorId: actor.userId, hotelId: hotel.id, action: `sync.${decision}`, entityType: row.tableName,
       entityId: row.recordId, after: { changeId, madeBy: row.userId, deviceId: row.deviceId, deviceTime: row.deviceTime.toISOString() },

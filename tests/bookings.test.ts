@@ -8,7 +8,7 @@ import { buildNights, bookingTotals, freeRooms, type BookingData } from "@/share
 import { applyChanges } from "@/server/sync";
 import type { SyncBatch } from "@/shared/sync";
 import { updateProfile } from "@/server/hotel-profile";
-import { admin, createHotel, createSuperUser, newDevice, type TestHotel } from "./helpers";
+import { admin, createHotel, createSuperUser, newDevice, type TestHotel, inHotel } from "./helpers";
 
 let hotel: TestHotel;
 let owner: Actor;
@@ -30,7 +30,7 @@ const guest = { guestName: "Ravi", guestPhone: "9000000000" };
 const book = (roomId: string, checkIn: string, checkOut: string, extra: Record<string, unknown> = {}) =>
   createBooking(owner, { id: randomUUID(), roomId, checkIn, checkOut, ...guest, ...extra });
 const activeNights = async (roomId: string) =>
-  Number((await admin.query("select count(*) from hms.booking_nights where room_id = $1 and active", [roomId])).rows[0].count);
+  Number((await inHotel(hotel).query("select count(*) from booking_nights where room_id = $1 and active", [roomId])).rows[0].count);
 
 describe("a booking saves its prices", () => {
   it("keeps the price, GST rate and deductions of each night, and the listed price beside a changed charge", async () => {
@@ -69,7 +69,7 @@ describe("one active booking per room and night", () => {
     const results = await Promise.allSettled([1, 2, 3, 4].map(() => book(room, "2027-06-01", "2027-06-03")));
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     expect(await activeNights(room)).toBeGreaterThanOrEqual(2);
-    const dup = await admin.query("select room_id, night, count(*) from hms.booking_nights where active group by 1, 2 having count(*) > 1");
+    const dup = await inHotel(hotel).query("select room_id, night, count(*) from booking_nights where active group by 1, 2 having count(*) > 1");
     expect(dup.rows).toHaveLength(0);
   });
 
@@ -77,10 +77,10 @@ describe("one active booking per room and night", () => {
     const room = roomIds[1]!;
     const first = await book(room, "2027-07-01", "2027-07-02");
     const second = randomUUID();
-    await admin.query("insert into hms.bookings (id, hotel_id, guest_name, guest_phone, check_in, check_out) values ($1, $2, 'x', '1', '2027-07-01', '2027-07-02')", [second, hotel.id]);
+    await inHotel(hotel).query("insert into bookings (id, hotel_id, guest_name, guest_phone, check_in, check_out) values ($1, $2, 'x', '1', '2027-07-01', '2027-07-02')", [second, hotel.id]);
     await expect(
-      admin.query(
-        "insert into hms.booking_nights (booking_id, night, hotel_id, room_id, price_paise, listed_price_paise, prices_include_gst, gst_registered, gst_rate_bp) values ($1, '2027-07-01', $2, $3, 1, 1, false, false, 0)",
+      inHotel(hotel).query(
+        "insert into booking_nights (booking_id, night, hotel_id, room_id, price_paise, listed_price_paise, prices_include_gst, gst_registered, gst_rate_bp) values ($1, '2027-07-01', $2, $3, 1, 1, false, false, 0)",
         [second, hotel.id, room],
       ),
     ).rejects.toThrow(/booking_nights_one_active_per_room/);

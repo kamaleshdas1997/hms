@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { sql } from "drizzle-orm";
 import { withDb } from "@/server/db";
 import { hashedKey, sharedLimit, tooMany } from "@/server/rate-limit";
 import { admin } from "./helpers";
@@ -40,8 +41,8 @@ describe("the limit shared by every copy of the app", () => {
   });
 
   it("is not open to the app's own login except through the function", async () => {
-    await expect(withDb({}, (db) => db.$queryRaw`select * from hms.rate_limits`)).rejects.toThrow(/permission denied/);
-    await expect(withDb({}, (db) => db.$executeRaw`delete from hms.rate_limits`)).rejects.toThrow(/permission denied/);
+    await expect(withDb({}, (db) => db.execute(sql`select * from hms.rate_limits`))).rejects.toThrow(/permission denied/);
+    await expect(withDb({}, (db) => db.execute(sql`delete from hms.rate_limits`))).rejects.toThrow(/permission denied/);
   });
 
   it("lets people work when the database cannot count", async () => {

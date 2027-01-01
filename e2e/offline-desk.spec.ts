@@ -64,6 +64,7 @@ test.fixme("the front desk opens without the internet, also after a restart", as
   await logInAndChoosePassword(admin, superEmail, output.match(/shown once\): (\S+)/)![1]!);
   await admin.goto("/admin/hotels/new");
   await admin.getByLabel("Hotel name").fill(hotelName);
+  await admin.getByLabel("Schema name").fill(`e2e_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`);
   await admin.getByLabel("Subscription plan").selectOption({ label: "Starter: ₹999 per month" });
   await admin.getByLabel("Owner name").fill("Asha");
   await admin.getByLabel("Owner email").fill(ownerEmail);

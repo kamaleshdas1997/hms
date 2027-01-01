@@ -65,6 +65,7 @@ test("super user adds a hotel, its owner adds a manager and sets permissions", a
   await openMenu(page);
   await page.getByRole("navigation").getByRole("link", { name: "Add a hotel" }).click();
   await page.getByLabel("Hotel name").fill("Sea View");
+  await page.getByLabel("Schema name").fill(`e2e_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`);
   await page.getByLabel("Subscription plan").selectOption({ label: "Starter: ₹999 per month" });
   await page.getByLabel("Owner name").fill("Asha");
   await page.getByLabel("Owner email").fill(ownerEmail);

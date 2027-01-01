@@ -7,7 +7,7 @@ import { listGuests, saveGuest } from "@/server/guests";
 import { cleanPhoto, listGuestPhotos, openPhoto, storeIdPhoto, viewLink } from "@/server/id-photos";
 import { memoryPhotoStore, setPhotoStore } from "@/server/photo-store";
 import { applyChanges } from "@/server/sync";
-import { admin, createHotel, createSuperUser, newDevice, type TestHotel } from "./helpers";
+import { admin, createHotel, createSuperUser, newDevice, type TestHotel, inHotel } from "./helpers";
 
 const store = memoryPhotoStore();
 let hotel: TestHotel;
@@ -52,14 +52,14 @@ describe("saving an ID photo", () => {
 
     const guest = await newGuest();
     const id = await add(guest, original);
-    const row = (await admin.query("select storage_path, slot, mime from hms.id_photos where id = $1", [id])).rows[0];
+    const row = (await inHotel(hotel).query("select storage_path, slot, mime from id_photos where id = $1", [id])).rows[0];
     expect(row.storage_path).toMatch(new RegExp(`^${hotel.id}/[0-9a-f]{48}$`));
     expect(row).toMatchObject({ slot: 1, mime: "image/webp" });
     const stored = store.files.get(row.storage_path)!;
     expect(Buffer.from(stored).includes(Buffer.from([0xff, 0xd8, 0xff]))).toBe(false); // ciphertext, not a JPEG
     expect((await listGuests(owner)).find((g) => g.id === guest)).toMatchObject({ idPhotos: 1 });
     // The guest's agreement is not asked for and not kept: there is no such column any more.
-    expect((await admin.query("select 1 from information_schema.columns where table_schema = 'hms' and table_name = 'guests' and column_name = 'consent_at'")).rowCount).toBe(0);
+    expect((await inHotel(hotel).query("select 1 from information_schema.columns where table_schema = 'hms' and table_name = 'guests' and column_name = 'consent_at'")).rowCount).toBe(0);
   });
 
   it("compresses a large photo to a much smaller WebP that still opens as a picture", async () => {
@@ -89,7 +89,7 @@ describe("saving an ID photo", () => {
     await add(guest, photo);
     await add(guest, photo);
     await expect(add(guest, photo)).rejects.toThrow("already has 2");
-    expect((await admin.query("select slot from hms.id_photos where guest_id = $1 order by slot", [guest])).rows.map((r) => r.slot)).toEqual([1, 2]);
+    expect((await inHotel(hotel).query("select slot from id_photos where guest_id = $1 order by slot", [guest])).rows.map((r) => r.slot)).toEqual([1, 2]);
   });
 
   it("needs the guest permission, and refuses guests of another hotel", async () => {
@@ -149,9 +149,9 @@ describe("a photo taken offline", () => {
     const batch = { ...device, hotelId: hotel.id, sentAt: new Date().toISOString(), changes: [change] };
     expect((await applyChanges(owner, batch)).results[0]).toMatchObject({ status: "applied" });
     expect((await applyChanges(owner, batch)).results[0]).toMatchObject({ status: "applied" });
-    expect((await admin.query("select count(*) from hms.id_photos where guest_id = $1", [guest])).rows[0].count).toBe("1");
+    expect((await inHotel(hotel).query("select count(*) from id_photos where guest_id = $1", [guest])).rows[0].count).toBe("1");
     // The photo is not kept in the sync log or audit log.
-    const logged = await admin.query("select payload from hms.sync_changes where id = $1", [change.id]);
+    const logged = await inHotel(hotel).query("select payload from sync_changes where id = $1", [change.id]);
     expect(JSON.stringify(logged.rows[0].payload ?? {})).toContain("guestId");
   });
 });

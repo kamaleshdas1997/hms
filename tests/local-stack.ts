@@ -1,8 +1,9 @@
 import { execFileSync } from "./exec";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { Client } from "pg";
 import { ensureAppLogin } from "../scripts/app-login";
+import { migrate } from "../scripts/migrate";
 
 type Status = Record<"DB_URL" | "API_URL" | "PUBLISHABLE_KEY" | "SECRET_KEY" | "MAILPIT_URL", string>;
 
@@ -30,7 +31,7 @@ export function localEnv(database: string) {
   const status = localStatus();
   const direct = new URL(status.DB_URL);
   direct.pathname = `/${database}`;
-  direct.search = "?schema=hms";
+  direct.search = "";
   const app = new URL(direct);
   app.username = "hms_test_web";
   app.password = "test-only";
@@ -59,10 +60,8 @@ export async function rebuildDatabase(env: LocalEnv): Promise<void> {
   await server.query(`drop database if exists ${name} with (force)`);
   await server.query(`create database ${name}`);
   await server.end();
-  execFileSync("npx", ["prisma", "migrate", "deploy"], {
-    env: { ...process.env, ...env },
-    stdio: ["ignore", "ignore", "inherit"],
-  });
+  // The platform schema (`hms`). The hotels made by the tests each get their own schema from the hotel migrations, as in production.
+  await migrate(env.DIRECT_URL, { appVersion: "test" });
   await ensureAppLogin(env.DIRECT_URL, env.DATABASE_URL);
   await installPasswordHook(env);
 }
@@ -73,16 +72,13 @@ export async function rebuildDatabase(env: LocalEnv): Promise<void> {
  * be run again without harm.
  */
 async function installPasswordHook(env: LocalEnv): Promise<void> {
-  const migrations = path.join(import.meta.dirname, "../prisma/migrations");
-  const folder = readdirSync(migrations).find((name) => name.endsWith("_lockout"));
-  if (!folder) throw new Error("The lockout migration is missing.");
   const target = new URL(env.DIRECT_URL);
   target.pathname = "/postgres";
   target.search = "";
   const auth = new Client({ connectionString: target.href });
   await auth.connect();
   try {
-    await auth.query(readFileSync(path.join(migrations, folder, "migration.sql"), "utf8"));
+    await auth.query(readFileSync(path.join(import.meta.dirname, "../supabase/password-hook.sql"), "utf8"));
   } finally {
     await auth.end();
   }

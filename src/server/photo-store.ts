@@ -1,8 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
+import { eq } from "drizzle-orm";
 import { withDb, type Db, type DbScope } from "./db";
 import { env } from "./env";
 import { accessToken, DriveDisconnectedError, deleteFile, downloadFile, requireGoogleConfig, uploadFile } from "./google-drive";
 import { openText } from "./photo-crypto";
+import { hotelStorage } from "./schema";
 
 /**
  * Where encrypted ID photos and signatures live. `put` returns the reference to keep with the record, and `get` and `remove` take
@@ -48,11 +50,17 @@ export function supabasePhotoStore(): PhotoStore {
   };
 }
 
-type StoreDb = Pick<Db, "hotelStorage">;
+/** How the store finds a hotel's setting: the row of `hotel_storage`, or nothing. */
+export type StoreRow = { provider: string; folderId: string | null; refreshTokenEnc: string | null };
+export type StoreLookup = (hotelId: string) => Promise<StoreRow | null | undefined>;
+
+/** The lookup that reads inside a transaction the caller already has. */
+export const lookupIn = (db: Db): StoreLookup => async (hotelId) =>
+  (await db.select({ provider: hotelStorage.provider, folderId: hotelStorage.folderId, refreshTokenEnc: hotelStorage.refreshTokenEnc }).from(hotelStorage).where(eq(hotelStorage.hotelId, hotelId)).limit(1))[0];
 
 /** A hotel's store settings, or null when it has none (the hotel uses the private bucket). `connected` is false until its owner signs in with Google. */
-async function driveOf(db: StoreDb, hotelId: string) {
-  const row = await db.hotelStorage.findUnique({ where: { hotelId }, select: { provider: true, folderId: true, refreshTokenEnc: true } });
+async function driveOf(lookup: StoreLookup, hotelId: string) {
+  const row = await lookup(hotelId);
   if (!row) return null;
   const chosen = row.provider === "google_drive";
   return row.folderId && row.refreshTokenEnc
@@ -65,10 +73,10 @@ async function driveOf(db: StoreDb, hotelId: string) {
  * connected it they are refused (the booking screen switches photos off then), never put somewhere else. Files already stored are read and erased where they are, whatever the
  * hotel's setting is now. `db` reads the setting: use the person's own transaction, or the system's for the daily job.
  */
-export function routedPhotoStore(db: StoreDb, fallback: PhotoStore = supabasePhotoStore(), drive: typeof fetch = fetch): PhotoStore {
+export function routedPhotoStore(lookup: StoreLookup, fallback: PhotoStore = supabasePhotoStore(), drive: typeof fetch = fetch): PhotoStore {
   // One read of a hotel's setting for as long as this store is used, however many files it handles (no query per file).
   const known = new Map<string, ReturnType<typeof driveOf>>();
-  const connectionOf = (hotelId: string) => (known.has(hotelId) ? known : known.set(hotelId, driveOf(db, hotelId))).get(hotelId)!;
+  const connectionOf = (hotelId: string) => (known.has(hotelId) ? known : known.set(hotelId, driveOf(lookup, hotelId))).get(hotelId)!;
   const driveToken = async (hotelId: string) => {
     const connection = await connectionOf(hotelId);
     if (!connection?.connected) throw new DriveDisconnectedError();
@@ -114,13 +122,13 @@ export function memoryPhotoStore(): PhotoStore & { files: Map<string, Uint8Array
 
 /** For work that holds no transaction of its own (a report): each lookup of a hotel's setting runs in a short one of the person's. */
 export const photoStoreFor = (scope: DbScope): PhotoStore =>
-  photoStore({ hotelStorage: { findUnique: (args: never) => withDb(scope, (db) => db.hotelStorage.findUnique(args), { retry: true }) } } as unknown as StoreDb);
+  photoStore((hotelId) => withDb(scope, (db) => lookupIn(db)(hotelId), { retry: true }));
 
 let override: PhotoStore | undefined;
 /** The store for this request. It is made for each call, because it reads the hotel's setting through the caller's own transaction. */
-export const photoStore = (db: StoreDb): PhotoStore =>
+export const photoStore = (source: Db | StoreLookup): PhotoStore =>
   // PHOTO_STORE=memory is for tests against the local Supabase only: it is ignored for any other address.
   override ?? (process.env.PHOTO_STORE === "memory" && /^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(process.env.NEXT_SUPABASE_URL ?? "")
     ? (override = memoryPhotoStore())
-    : routedPhotoStore(db));
+    : routedPhotoStore(typeof source === "function" ? source : lookupIn(source)));
 export const setPhotoStore = (store: PhotoStore | undefined) => { override = store; };

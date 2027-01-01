@@ -4,6 +4,7 @@ import type { NewPerson } from "@/shared/validation";
 import type { Db } from "./db";
 import { env } from "./env";
 import { AppError } from "./errors";
+import { users } from "./schema";
 
 // Accounts in Supabase Auth, which keeps the passwords. Our own users table holds
 // the same id with the person's name and access.
@@ -71,7 +72,7 @@ export async function withNewAccount<T>(
 
 /** Stores the person as someone who must change their password. */
 export async function insertPerson(db: Db, userId: string, person: NewPerson): Promise<void> {
-  await db.user.createMany({ data: { id: userId, email: person.email, name: person.name } });
+  await db.insert(users).values({ id: userId, email: person.email, name: person.name });
 }
 
 export async function setTemporaryPassword(userId: string): Promise<string> {

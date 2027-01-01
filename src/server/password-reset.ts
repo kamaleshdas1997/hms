@@ -1,10 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { emailSchema, newPasswordSchema } from "@/shared/validation";
 import { visitorClient } from "./accounts";
 import { recordAudit } from "./audit";
 import { withDb } from "./db";
 import { AppError } from "./errors";
+import { sessions, users } from "./schema";
 
 const LINK_PROBLEM =
   "This link has expired or was already used. Ask for a new one on the login page.";
@@ -64,9 +66,9 @@ export async function resetPassword(
 
   // Our own sessions first: they decide who is logged in to the app.
   await withDb({ userId }, async (db) => {
-    await db.session.deleteMany({ where: { userId } });
+    await db.delete(sessions).where(eq(sessions.userId, userId));
     // They chose this password themselves, so a temporary one no longer applies.
-    await db.user.updateMany({ where: { id: userId }, data: { mustChangePassword: false } });
+    await db.update(users).set({ mustChangePassword: false }).where(eq(users.id, userId));
     await recordAudit(db, {
       actorId: userId,
       action: "password.reset",

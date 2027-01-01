@@ -1,12 +1,13 @@
 name: Deploy to dev
 
-# Runs when a database change reaches develop (anything under prisma/): lint, then the migrations are applied to the dev database.
+# Runs when a database change reaches develop (anything under drizzle/): lint, then the migrations are applied to the dev database:
+# the platform's to the `hms` schema, and the hotel migrations to the schema of every hotel (npm run db:migrate, see docs/migrations.md).
 # Nothing else runs here, and nothing touches production. The dev database is a separate Supabase project; its DIRECT_URL
-# (session pooler, port 5432, ?schema=hms) is the secret of the `development` environment, or a repository secret.
+# (session pooler, port 5432) is the secret of the `development` environment, or a repository secret.
 on:
   push:
     branches: [develop]
-    paths: ["prisma/**", ".github/workflows/deploy-dev.yml"]
+    paths: ["drizzle/**", "scripts/migrate.ts", "src/server/migrations.ts", ".github/workflows/deploy-dev.yml"]
   workflow_dispatch:
 
 permissions:
@@ -32,14 +33,16 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
-      - run: npx prisma validate
+      # What would be applied, listed first.
+      - name: Migrations waiting
+        if: env.DIRECT_URL != ''
+        run: npm run db:migrate -- --dry-run
       - name: Stop when there is no dev database
         if: env.DIRECT_URL == ''
         run: |
           echo "::error::The secret DIRECT_URL is not set, so the dev database was not migrated."
           exit 1
-      - run: npx prisma migrate deploy
-      - run: npx prisma migrate status
+      - run: npm run db:migrate
       # Creates the web app's own login from the DATABASE_URL secret (user hms_web.<project-ref>), or updates its password. Safe to repeat.
       - name: Create or update the web app login
         env:

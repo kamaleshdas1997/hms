@@ -99,7 +99,8 @@ jobs:
         run: npm run supabase:start
       # The bill tests read the PDFs they make with pdftotext.
       - run: sudo apt-get update && sudo apt-get install -y poppler-utils
-      # Applies all migrations to an empty database first, and checks that they match schema.prisma.
+      # Builds the database from the migrations first (the platform's, then one schema for each hotel the tests make), and checks that
+      # src/server/schema describes it (tests/drizzle-schema.test.ts).
       - run: npm test
 
   browser:

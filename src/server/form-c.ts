@@ -1,12 +1,16 @@
+import { and, eq, gt, inArray, lte, notInArray, sql } from "drizzle-orm";
 import { recordAudit } from "./audit";
 import { assertReady, scopeOf, type Actor } from "./auth";
 import { withDb } from "./db";
+import { loadBookings } from "./bookings";
+import { bookingGuests, bookings, guests, rooms } from "./schema";
 import { AppError, ForbiddenError } from "./errors";
 import { formCCsv, type FormCRow } from "@/shared/csv";
 import { FORM_C_NOTICE, FOREIGN_KEYS, foreignProblem, isForeign } from "@/shared/foreign-guest";
 import { rangeProblem } from "@/shared/reports";
 
-const day = (d: Date) => d.toISOString().slice(0, 10);
+// The date columns are plain "YYYY-MM-DD" text.
+const day = (d: string) => d;
 
 /**
  * The foreign guests of stays in a period (or one guest's stays) with their Form C details, as a CSV. The details
@@ -23,27 +27,31 @@ export async function exportFormC(actor: Actor, input: { guestId?: string; from?
     const problem = rangeProblem(range);
     if (problem) throw new AppError(problem);
   }
-  const stays = await withDb(scopeOf(actor), (db) =>
-    db.booking.findMany({
-      where: {
-        status: { notIn: ["cancelled", "no_show"] },
-        ...(range ? { checkIn: { lte: new Date(range.to) }, checkOut: { gt: new Date(range.from) } } : { guests: { some: { guestId: input.guestId } } }),
-      },
-      include: { guests: { include: { guest: true } }, nights: { include: { room: { select: { number: true } } } } },
-      orderBy: [{ checkIn: "asc" }, { id: "asc" }],
-    }),
-  );
+  // Four queries however many stays there are: the stays with their nights and guest links, then the guests and the rooms.
+  const { stays, guestRows, roomNumber } = await withDb(scopeOf(actor), async (db) => {
+    const ofGuest = sql`exists (select 1 from ${bookingGuests} where ${bookingGuests.bookingId} = ${bookings.id} and ${bookingGuests.guestId} = ${input.guestId ?? null})`;
+    const found = await loadBookings(db, and(
+      notInArray(bookings.status, ["cancelled", "no_show"]),
+      range ? and(lte(bookings.checkIn, range.to), gt(bookings.checkOut, range.from)) : ofGuest,
+    ));
+    const guestIds = [...new Set(found.flatMap((s) => s.guests.map((g) => g.guestId)))];
+    const roomIds = [...new Set(found.flatMap((s) => s.nights.map((n) => n.roomId)))];
+    const guestRows = guestIds.length ? await db.select().from(guests).where(inArray(guests.id, guestIds)) : [];
+    const roomRows = roomIds.length ? await db.select({ id: rooms.id, number: rooms.number }).from(rooms).where(inArray(rooms.id, roomIds)) : [];
+    return { stays: found, guestRows: new Map(guestRows.map((g) => [g.id, g])), roomNumber: new Map(roomRows.map((r) => [r.id, r.number])) };
+  });
   const rows: FormCRow[] = [];
   const incomplete = new Set<string>();
   for (const stay of stays) {
-    const rooms = [...new Set(stay.nights.map((n) => n.room.number))].join(" / ");
+    const roomNumbers = [...new Set(stay.nights.map((n) => roomNumber.get(n.roomId) ?? "?"))].join(" / ");
     for (const link of stay.guests) {
-      const g = link.guest;
+      const g = guestRows.get(link.guestId);
+      if (!g) continue;
       if (input.guestId && g.id !== input.guestId) continue;
       if (!isForeign(g.nationality)) continue;
       if (foreignProblem(g)) incomplete.add(g.name);
       rows.push({
-        name: g.name, nationality: g.nationality, phone: g.phone, roomNumbers: rooms, checkIn: day(stay.checkIn), checkOut: day(stay.checkOut),
+        name: g.name, nationality: g.nationality, phone: g.phone, roomNumbers, checkIn: day(stay.checkIn), checkOut: day(stay.checkOut),
         details: Object.fromEntries(FOREIGN_KEYS.map((k) => [k, g[k]])),
       });
     }

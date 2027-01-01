@@ -12,7 +12,7 @@ import { clockProblem, financialYear, formatBillNumber, parseBillNumber } from "
 import { billTotals, buildBillSnapshot } from "@/shared/bills";
 import { dayOf } from "@/shared/offline";
 import { listBookings } from "@/server/bookings";
-import { admin, createHotel, createSuperUser, newDevice, type TestHotel } from "./helpers";
+import { admin, createHotel, createSuperUser, newDevice, type TestHotel, inHotel } from "./helpers";
 
 describe("bill numbers", () => {
   it("restart each 1 April: the financial year comes from the bill date", () => {
@@ -132,8 +132,8 @@ describe("issuing a bill", () => {
     expect((await admin.query("select 1 from audit_log where entity_id = $1 and action = 'bill.issue'", [d.booking])).rows).toHaveLength(1);
     // Not by the app, not by the owner directly in the database.
     await expect(run(owner, (db) => saveBill(db, owner, { id: d.id, bookingId: d.booking, gstApplied: false, gstRemovedReason: "x" }))).rejects.toThrow("issued bill cannot be changed");
-    await expect(admin.query("update hms.bills set snapshot = '{}'::jsonb where id = $1", [d.id])).rejects.toThrow("cannot be changed");
-    await expect(admin.query("update hms.bills set gst_applied = false where id = $1", [d.id])).rejects.toThrow("cannot be changed");
+    await expect(inHotel(hotel).query("update bills set snapshot = '{}'::jsonb where id = $1", [d.id])).rejects.toThrow("cannot be changed");
+    await expect(inHotel(hotel).query("update bills set gst_applied = false where id = $1", [d.id])).rejects.toThrow("cannot be changed");
     // Sending it again changes nothing.
     expect((await send(device, d.id, await issueRecord(d, series, 1, { issuedAt: bill!.issuedAt! }))).status).toBe("applied");
   });

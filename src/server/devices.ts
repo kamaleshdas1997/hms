@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { recordAudit } from "./audit";
 import { assertReady, scopeOf, type Actor } from "./auth";
 import { withDb } from "./db";
 import { AppError, ForbiddenError } from "./errors";
+import { devices, users } from "./schema";
 import type { DeviceProblem } from "@/shared/sync";
 
 /** How long a device may work offline without a sync. Set OFFLINE_ACCESS_DAYS to change it. */
@@ -49,25 +51,22 @@ export async function registerDevice(
   if (!hotel) throw new AppError("Choose a hotel first.");
   if (input.secret.length < 16) throw new AppError("That device secret is too short.");
   return withDb(scopeOf(actor), async (db) => {
-    await db.$executeRaw`select pg_advisory_xact_lock(hashtextextended(${input.deviceId}, 1))`;
-    const found = await db.device.findUnique({ where: { id: input.deviceId }, select: { hotelId: true, userId: true, removedAt: true, billSeries: true } });
+    await db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${input.deviceId}, 1))`);
+    const [found] = await db.select({ hotelId: devices.hotelId, userId: devices.userId, removedAt: devices.removedAt, billSeries: devices.billSeries }).from(devices).where(eq(devices.id, input.deviceId)).limit(1);
     if (found) {
       if (found.hotelId !== hotel.id || found.userId !== actor.userId) throw new ForbiddenError();
       if (found.removedAt) throw new DeviceError("device_removed", "This device was removed by the hotel owner.");
-      await db.device.updateMany({ where: { id: input.deviceId }, data: { lastSeenAt: now } });
+      await db.update(devices).set({ lastSeenAt: now }).where(eq(devices.id, input.deviceId));
       return { registered: false, billSeries: found.billSeries };
     }
     // Its own bill number series, unique in the hotel and never given again.
-    const [allocated] = await db.$queryRaw<{ series: string }[]>`select hms.allocate_bill_series(${hotel.id}::uuid) as series`;
-    const series = allocated!.series;
-    const made = await db.device.createMany({
-      skipDuplicates: true, // an id someone else holds is skipped, and never shown
-      data: {
-        id: input.deviceId, hotelId: hotel.id, userId: actor.userId, name: cleanName(input.name),
-        secretHash: hashSecret(input.secret), registeredAt: now, lastSeenAt: now, billSeries: series,
-      },
-    });
-    if (made.count !== 1) throw new ForbiddenError();
+    const { rows } = await db.execute<{ series: string }>(sql`select hms.allocate_bill_series(${hotel.id}::uuid) as series`);
+    const series = rows[0]!.series;
+    const made = await db.insert(devices).values({
+      id: input.deviceId, hotelId: hotel.id, userId: actor.userId, name: cleanName(input.name),
+      secretHash: hashSecret(input.secret), registeredAt: now, lastSeenAt: now, billSeries: series,
+    }).onConflictDoNothing(); // an id someone else holds is skipped, and never shown
+    if (made.rowCount !== 1) throw new ForbiddenError();
     await recordAudit(db, {
       actorId: actor.userId, hotelId: hotel.id, action: "device.registered", entityType: "device",
       entityId: input.deviceId, after: { name: cleanName(input.name), billSeries: series },
@@ -82,12 +81,12 @@ export async function checkDevice(actor: Actor, deviceId: string, now = new Date
   if (!actor.hotel) throw new AppError("Choose a hotel first.");
   const hotelId = actor.hotel.id;
   await withDb(scopeOf(actor), async (db) => {
-    const found = await db.device.findUnique({ where: { id: deviceId }, select: { hotelId: true, userId: true, removedAt: true } });
+    const [found] = await db.select({ hotelId: devices.hotelId, userId: devices.userId, removedAt: devices.removedAt }).from(devices).where(eq(devices.id, deviceId)).limit(1);
     if (!found || found.hotelId !== hotelId || found.userId !== actor.userId) {
       throw new DeviceError("device_unknown", "This device is not registered. Log in again to register it.");
     }
     if (found.removedAt) throw new DeviceError("device_removed", "This device was removed by the hotel owner.");
-    await db.device.updateMany({ where: { id: deviceId }, data: { lastSeenAt: now } });
+    await db.update(devices).set({ lastSeenAt: now }).where(eq(devices.id, deviceId));
   });
 }
 
@@ -96,14 +95,13 @@ export async function listDevices(actor: Actor): Promise<DeviceInfo[]> {
   assertReady(actor);
   if (!actor.hotel) return [];
   const rows = await withDb(scopeOf(actor), (db) =>
-    db.device.findMany({
-      select: { id: true, name: true, registeredAt: true, lastSeenAt: true, removedAt: true, userId: true, user: { select: { name: true } } },
-      orderBy: [{ removedAt: { sort: "asc", nulls: "first" } }, { lastSeenAt: "desc" }],
-    }),
+    db.select({ id: devices.id, name: devices.name, registeredAt: devices.registeredAt, lastSeenAt: devices.lastSeenAt, removedAt: devices.removedAt, userId: devices.userId, userName: users.name })
+      .from(devices).innerJoin(users, eq(users.id, devices.userId))
+      .orderBy(sql`${devices.removedAt} asc nulls first`, desc(devices.lastSeenAt)),
   );
   return rows.map((r) => ({
     id: r.id, name: r.name, registeredAt: r.registeredAt, lastSeenAt: r.lastSeenAt,
-    removedAt: r.removedAt, userName: r.user.name, mine: r.userId === actor.userId,
+    removedAt: r.removedAt, userName: r.userName, mine: r.userId === actor.userId,
   }));
 }
 
@@ -113,10 +111,10 @@ export async function removeDevice(actor: Actor, deviceId: string): Promise<void
   const hotel = actor.hotel;
   if (!hotel || (hotel.role !== "owner" && !actor.isSuperUser)) throw new ForbiddenError();
   await withDb(scopeOf(actor), async (db) => {
-    const found = await db.device.findUnique({ where: { id: deviceId }, select: { name: true, removedAt: true } });
+    const [found] = await db.select({ name: devices.name, removedAt: devices.removedAt }).from(devices).where(eq(devices.id, deviceId)).limit(1);
     if (!found) throw new AppError("That device was not found.");
     if (found.removedAt) return;
-    await db.device.updateMany({ where: { id: deviceId, removedAt: null }, data: { removedAt: new Date(), removedBy: actor.userId } });
+    await db.update(devices).set({ removedAt: new Date(), removedBy: actor.userId }).where(and(eq(devices.id, deviceId), isNull(devices.removedAt)));
     await recordAudit(db, {
       actorId: actor.userId, hotelId: hotel.id, action: "device.removed", entityType: "device",
       entityId: deviceId, after: { name: found.name },

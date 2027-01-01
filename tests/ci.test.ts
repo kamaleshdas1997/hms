@@ -7,11 +7,11 @@ describe("which workflows a change runs", () => {
     expect(classify(["README.md", "docs/task-flow.md", "CLAUDE.md"])).toEqual({ app: false, db: false, ci: false });
   });
   it("runs only the database workflow for a migration or the database tools", () => {
-    expect(classify(["prisma/migrations/20270101000000_x/migration.sql", "prisma/migrations/20270101000000_x/down.sql"])).toEqual({ app: false, db: true, ci: false });
+    expect(classify(["drizzle/platform/0001_x.sql", "drizzle/hotel/0001_y.sql"])).toEqual({ app: false, db: true, ci: false });
     expect(classify(["supabase/config.jsonc", "scripts/backup-database.ts"])).toEqual({ app: false, db: true, ci: false });
   });
   it("runs both for a change of the schema, because the app is written against its types", () => {
-    expect(classify(["prisma/schema.prisma"])).toEqual({ app: true, db: true, ci: false });
+    expect(classify(["src/server/schema/hotel.ts", "drizzle/hotel/0001_x.sql"])).toEqual({ app: true, db: true, ci: false });
   });
   it("runs only the app for app code", () => {
     expect(classify(["src/app/page.tsx"])).toEqual({ app: true, db: false, ci: false });
@@ -22,7 +22,7 @@ describe("which workflows a change runs", () => {
     expect(classify(["scripts/release.mjs"])).toMatchObject({ ci: true });
   });
   it("runs each area a mixed change touches", () => {
-    expect(classify(["README.md", "src/a.ts", "prisma/schema.prisma"])).toEqual({ app: true, db: true, ci: false });
+    expect(classify(["README.md", "src/a.ts", "drizzle/platform/0001_x.sql"])).toEqual({ app: true, db: true, ci: false });
   });
 });
 

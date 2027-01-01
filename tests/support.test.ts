@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { findActor, logOut, SUSPENDED_MESSAGE } from "@/server/auth";
+import { eq } from "drizzle-orm";
+import { count } from "drizzle-orm";
 import { withDb } from "@/server/db";
+import { rolePermissions } from "@/server/schema";
 import { endSupport, reactivateHotel, startSupport, suspendHotel } from "@/server/hotels";
 import { getManagerPermissions, setManagerPermissions } from "@/server/manager-permissions";
 import { addManager, listManagers } from "@/server/staff";
@@ -43,7 +46,7 @@ describe("suspending a hotel", () => {
   it("is enforced by the database even if the app forgets", async () => {
     const { hotel, superActor } = await setup();
     const owner = await hotel.owner();
-    const read = () => withDb({ userId: owner.userId, hotelId: hotel.id }, (db) => db.rolePermission.count());
+    const read = () => withDb({ userId: owner.userId, hotelId: hotel.id }, (db) => db.select({ n: count() }).from(rolePermissions).then((r) => r[0]!.n));
     expect(await read()).toBeGreaterThan(0);
     await suspendHotel(await superActor(), hotel.id);
     expect(await read()).toBe(0);
@@ -199,12 +202,12 @@ describe("support access", () => {
     const { hotel } = await setup();
     const owner = await hotel.owner();
     const supportRows = await withDb({ userId: owner.userId, hotelId: hotel.id, support: true }, (db) =>
-      db.rolePermission.findMany({ where: { role: "owner" } }),
+      db.select().from(rolePermissions).where(eq(rolePermissions.role, "owner")),
     );
     // The owner is a real member, so this shows their own hotel and nothing more.
     expect(supportRows.every((r) => r.hotelId === hotel.id)).toBe(true);
     const stranger = await withDb({ userId: (await hotel.manager()).userId, hotelId: crypto.randomUUID(), support: true }, (db) =>
-      db.rolePermission.count(),
+      db.select({ n: count() }).from(rolePermissions).then((r) => r[0]!.n),
     );
     expect(stranger).toBe(0);
   });

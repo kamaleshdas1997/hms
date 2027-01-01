@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { AppError } from "@/server/errors";
 import { applyChanges, registerSyncTable } from "@/server/sync";
 import type { SyncBatch } from "@/shared/sync";
-import { admin, createHotel, createSuperUser, newDevice, type TestHotel } from "./helpers";
+import { admin, createHotel, createSuperUser, newDevice, type TestHotel, inHotel } from "./helpers";
 
 const applied: string[] = [];
 registerSyncTable("test_notes", {
@@ -63,7 +63,7 @@ describe("taking in synced changes", () => {
     expect(first.results[0]!.status).toBe("applied");
     expect(second.results[0]!.status).toBe("applied");
     expect(applied).toEqual([c.id]);
-    const { rows } = await admin.query("select count(*)::int as n from sync_changes where id = $1", [c.id]);
+    const { rows } = await inHotel(hotel).query("select count(*)::int as n from sync_changes where id = $1", [c.id]);
     expect(rows[0].n).toBe(1);
     const audit = await admin.query("select count(*)::int as n from audit_log where action = 'sync.applied' and entity_id = $1", [c.recordId]);
     expect(audit.rows[0].n).toBe(1);

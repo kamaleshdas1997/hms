@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Creates the first super user on a database, from your own computer. Run it once per database.
-#   bash scripts/create-super-user.sh [email] ["Full Name"]
-# It asks for what is missing: the connection settings of the project (typed, never saved to a file) and the email and name.
+# Makes the app owner's login (admin@hms.com, with the same id in every environment: src/shared/super-admin.ts) on a database, from your own
+# computer. Run `npm run db:migrate` on that database first: the migration makes the row in hms.users, this makes the login with the same id.
+#   bash scripts/create-super-user.sh
+# It asks for what is missing: the connection settings of the project (typed, never saved to a file).
 # Values already in your shell or in .env are used without asking. The temporary password is shown once: copy it, then
 # change it at the first login. Do not run this in CI: the password would end up in a public log.
 set -euo pipefail
@@ -21,25 +22,15 @@ ask() { # name, prompt, secret(yes|no)
 }
 
 echo "Super user for the database you point at below. Nothing typed here is saved."
-ask DIRECT_URL "DIRECT_URL (session pooler, port 5432, ending ?schema=hms)" yes
+ask DIRECT_URL "DIRECT_URL (session pooler, port 5432)" yes
 ask NEXT_SUPABASE_URL "NEXT_SUPABASE_URL (https://<project-ref>.supabase.co)"
 ask SUPABASE_SECRET_KEY "SUPABASE_SECRET_KEY (secret key, bypasses row-level security)" yes
 
-case "$DIRECT_URL" in
-  *schema=hms*) ;;
-  *) echo "DIRECT_URL must end with ?schema=hms" >&2; exit 1 ;;
-esac
-
-email=${1:-}
-name=${2:-}
-[ -n "$email" ] || read -r -p "Email of the super user: " email
-[ -n "$name" ] || read -r -p "Full name: " name
-
 host=$(printf '%s' "$DIRECT_URL" | sed -E 's#^[a-z]+://[^@]*@([^/?]+).*#\1#')
 echo
-echo "About to create a super user on: $host"
-read -r -p "Email $email, name \"$name\". Type yes to continue: " answer
+echo "About to create the super user login on: $host"
+read -r -p "Login for admin@hms.com. Type yes to continue: " answer
 [ "$answer" = yes ] || { echo "Cancelled."; exit 1; }
 
 [ -d node_modules ] || npm ci
-npm run --silent user:create-super -- "$email" "$name"
+npm run --silent user:create-super

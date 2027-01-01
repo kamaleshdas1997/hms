@@ -7,7 +7,7 @@ import { setManagerPermissions } from "@/server/manager-permissions";
 import { removeManager } from "@/server/staff";
 import { suspendHotel, reactivateHotel } from "@/server/hotels";
 import type { SyncBatch } from "@/shared/sync";
-import { admin, createHotel, createSuperUser, newDevice, type TestHotel } from "./helpers";
+import { admin, createHotel, createSuperUser, newDevice, type TestHotel, inHotel } from "./helpers";
 import type { Actor } from "@/server/auth";
 
 const applied: string[] = [];
@@ -144,6 +144,6 @@ describe("access that ends while a device is offline", () => {
     expect(held).toHaveLength(1);
     expect(held[0]!.userName).toBe("Manager");
     await reviewHeld(owner, held[0]!.id, "discarded");
-    expect((await admin.query("select count(*)::int as n from sync_changes where id = $1", [sent.changes[0]!.id])).rows[0].n).toBe(1);
+    expect((await inHotel(hotel).query("select count(*)::int as n from sync_changes where id = $1", [sent.changes[0]!.id])).rows[0].n).toBe(1);
   });
 });

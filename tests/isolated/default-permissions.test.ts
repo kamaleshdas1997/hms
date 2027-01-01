@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { OWNER_MUST_KEEP, getDefaults, setDefaults } from "@/server/default-permissions";
+import { eq } from "drizzle-orm";
 import { withDb } from "@/server/db";
+import { defaultRolePermissions } from "@/server/schema";
 import { setManagerPermissions, getManagerPermissions, resetManagerPermissions } from "@/server/manager-permissions";
 import { PERMISSIONS, type Permission } from "@/shared/permissions";
 import { admin, createHotel, createSuperUser } from "../helpers";
@@ -73,12 +75,12 @@ describe("default permissions", () => {
     await expect(setDefaults(await hotel.manager(), "manager", [])).rejects.toThrow("permission");
 
     const attempt = (db: Parameters<Parameters<typeof withDb>[1]>[0]) =>
-      db.defaultRolePermission.deleteMany({ where: { role: "manager" } });
+      db.delete(defaultRolePermissions).where(eq(defaultRolePermissions.role, "manager"));
     await withDb({ userId: owner.userId, hotelId: hotel.id }, attempt);
     expect((await getDefaults(superUser)).manager.length).toBeGreaterThan(0);
     await expect(
       withDb({ userId: owner.userId, hotelId: hotel.id }, (db) =>
-        db.defaultRolePermission.createMany({ data: [{ role: "manager", permissionCode: "payment.refund" }] }),
+        db.insert(defaultRolePermissions).values([{ role: "manager", permission: "payment.refund" }]),
       ),
     ).rejects.toThrow();
   });

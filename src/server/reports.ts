@@ -1,8 +1,10 @@
+import { and, asc, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { recordAudit } from "./audit";
 import { assertReady, scopeOf, type Actor } from "./auth";
 import { readTogether, withDb } from "./db";
 import { AppError, ForbiddenError } from "./errors";
-import { toBooking } from "./bookings";
+import { loadBookings, toBooking } from "./bookings";
+import { bookingNights, bookings, devices as devicesTable, expenseCategories, expenses as expensesTable, payments, users } from "./schema";
 import { listRoomTypes, listRooms } from "./rooms";
 import { listRoomStatuses } from "./room-status";
 import { assertHistoryAllowed } from "./limits";
@@ -12,8 +14,8 @@ import { buildReport, limitReport, rangeProblem, type LimitedReport, type Range,
 import { type BookingRecord } from "@/shared/bookings";
 import { profitPaise, summariseExpenses, type ExpenseSummary } from "@/shared/expenses";
 
-const dateOf = (day: string) => new Date(`${day}T00:00:00Z`);
-const dayOf = (value: Date) => value.toISOString().slice(0, 10);
+// The date columns are plain "YYYY-MM-DD" text.
+const dateOf = (day: string) => day;
 
 /** A device that has not been in touch for this long is pointed out, because its changes are not in the figures yet. */
 export const STALE_DEVICE_HOURS = 24;
@@ -44,19 +46,22 @@ export async function getReport(actor: Actor, range: Range, now = new Date()): P
   const { report, devices, spent } = await readTogether(scopeOf(actor), async () => ({
     report: await baseReport(actor, range),
     devices: await withDb(scopeOf(actor), (db) =>
-      db.device.findMany({ where: { removedAt: null, lastSeenAt: { lt: cutoff } }, select: { name: true, lastSeenAt: true, user: { select: { name: true } } }, orderBy: { lastSeenAt: "asc" } }),
+      db.select({ name: devicesTable.name, lastSeenAt: devicesTable.lastSeenAt, userName: users.name }).from(devicesTable).innerJoin(users, eq(users.id, devicesTable.userId))
+        .where(and(isNull(devicesTable.removedAt), lt(devicesTable.lastSeenAt, cutoff))).orderBy(asc(devicesTable.lastSeenAt)),
     ),
     spent: await withDb(scopeOf(actor), (db) =>
-      db.expense.findMany({ where: { hiddenAt: null, spentOn: { gte: from, lte: to } }, select: { categoryId: true, amountPaise: true, category: { select: { name: true } } } }),
+      db.select({ categoryId: expensesTable.categoryId, amountPaise: expensesTable.amountPaise, categoryName: expenseCategories.name }).from(expensesTable)
+        .innerJoin(expenseCategories, eq(expenseCategories.id, expensesTable.categoryId))
+        .where(and(isNull(expensesTable.hiddenAt), gte(expensesTable.spentOn, from), lte(expensesTable.spentOn, to))),
     ),
   }), { timeoutMs: 30_000 });
-  const expenses = summariseExpenses(spent.map((e) => ({ categoryId: e.categoryId, categoryName: e.category.name, amountPaise: e.amountPaise, hidden: false })));
+  const expenses = summariseExpenses(spent.map((e) => ({ categoryId: e.categoryId, categoryName: e.categoryName, amountPaise: e.amountPaise, hidden: false })));
   await withDb(scopeOf(actor), (db) =>
     recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "report.view", entityType: "hotel", entityId: hotel.id, after: { from: range.from, to: range.to } }),
   );
   return {
     ...report, madeAt: now.toISOString(), expenses, profitPaise: profitPaise(report.netIncomePaise, expenses.totalPaise),
-    staleDevices: devices.map((d) => ({ name: d.name, userName: d.user.name, lastSeenAt: d.lastSeenAt.toISOString() })),
+    staleDevices: devices.map((d) => ({ name: d.name, userName: d.userName, lastSeenAt: d.lastSeenAt.toISOString() })),
   };
 }
 
@@ -86,30 +91,29 @@ async function baseReport(actor: Actor, range: Range): Promise<ReportData> {
   const [rows, rooms, types, statuses] = await Promise.all([
     withDb(scopeOf(actor), async (db) => {
       // Stays with a night in the period, and stays whose extra charges fall in it.
-      const bookings = await db.booking.findMany({
-        where: { OR: [{ nights: { some: { night: { gte: from, lte: to } } } }, { checkIn: { gte: from, lte: to } }, { checkOut: { gte: from, lte: to } }] },
-        include: { nights: true, guests: true },
-      });
-      const ids = bookings.map((b) => b.id);
-      const first = await db.payment.findMany({ where: { OR: [{ bookingId: { in: ids } }, { paidOn: { gte: from, lte: to } }] } });
+      const inRange = (column: typeof bookings.checkIn | typeof bookings.checkOut) => and(gte(column, from), lte(column, to));
+      const withNight = sql`exists (select 1 from ${bookingNights} where ${bookingNights.bookingId} = ${bookings.id} and ${bookingNights.night} >= ${from} and ${bookingNights.night} <= ${to})`;
+      const found = await loadBookings(db, or(withNight, inRange(bookings.checkIn), inRange(bookings.checkOut)));
+      const ids = found.map((b) => b.id);
+      const first = await db.select().from(payments).where(or(ids.length ? inArray(payments.bookingId, ids) : undefined, and(gte(payments.paidOn, from), lte(payments.paidOn, to))));
       // A reversal needs the entry it undoes, which may be of another day or booking.
       const have = new Set(first.map((p) => p.id));
       const missing = first.flatMap((p) => (p.reversesId && !have.has(p.reversesId) ? [p.reversesId] : []));
-      const originals = missing.length ? await db.payment.findMany({ where: { id: { in: missing } } }) : [];
-      return { bookings, payments: [...first, ...originals] };
+      const originals = missing.length ? await db.select().from(payments).where(inArray(payments.id, missing)) : [];
+      return { bookings: found, payments: [...first, ...originals] };
     }, { timeoutMs: 30_000 }),
     listRooms(actor), listRoomTypes(actor), listRoomStatuses(actor),
   ]);
   const unseen = rows.payments.map((p) => p.bookingId).filter((id) => !rows.bookings.some((b) => b.id === id));
   const named = unseen.length
-    ? await withDb(scopeOf(actor), (db) => db.booking.findMany({ where: { id: { in: [...new Set(unseen)] } }, select: { id: true, guestName: true } }), { retry: true })
+    ? await withDb(scopeOf(actor), (db) => db.select({ id: bookings.id, guestName: bookings.guestName }).from(bookings).where(inArray(bookings.id, [...new Set(unseen)])), { retry: true })
     : [];
   const report = buildReport({
     range,
     bookings: rows.bookings.map((b) => ({ ...(toBooking(b) as unknown as BookingRecord) })),
     payments: rows.payments.map((p) => ({
       id: p.id, bookingId: p.bookingId, kind: p.kind as PaymentRecord["kind"], amountPaise: p.amountPaise, method: p.method as PaymentRecord["method"],
-      paidOn: dayOf(p.paidOn), reversesId: p.reversesId,
+      paidOn: p.paidOn, reversesId: p.reversesId,
     })),
     rooms, roomTypes: types, blocks: repairBlocks(statuses), names: Object.fromEntries(named.map((n) => [n.id, n.guestName])),
   });

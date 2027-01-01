@@ -11,7 +11,7 @@ import { formatBillNumber, financialYear } from "@/shared/bill-number";
 import { buildBillSnapshot } from "@/shared/bills";
 import { creditLeft, splitCredit } from "@/shared/credit-notes";
 import { dayOf } from "@/shared/offline";
-import { admin, createHotel, createSuperUser, newDevice, type TestHotel } from "./helpers";
+import { admin, createHotel, createSuperUser, newDevice, type TestHotel, inHotel } from "./helpers";
 
 describe("splitting a credit note", () => {
   const bill = { totalPaise: 420_000, gstPaise: 20_000 }; // ₹4,000 plus 5% GST
@@ -175,9 +175,9 @@ describe("a credit note", () => {
   it("cannot be changed or removed, and the database refuses more credit than the bill", async () => {
     const b = await issuedBill();
     const note = await credit({ billId: b.id, amountPaise: 100_000 });
-    await expect(admin.query("insert into hms.credit_notes (id, hotel_id, bill_id, number, fy, seq, reason, base_paise, cgst_paise, sgst_paise, total_paise, covers_all, snapshot, issued_by, issued_by_name) select $1, hotel_id, $2, 'CN-9999-000001', '9999', 1, 'x', 400000, 10000, 10000, 420000, false, '{}', $3, 'x' from hms.bills where id = $2", [randomUUID(), b.id, owner.userId])).rejects.toThrow("more than the bill");
-    await expect(admin.query("update hms.bills set status = 'cancelled' where id = $1", [b.id])).rejects.toThrow("cover all of it");
-    await expect(admin.query("update hms.bills set status = 'draft' where id = $1", [b.id])).rejects.toThrow("cannot be changed");
+    await expect(inHotel(hotel).query("insert into credit_notes (id, hotel_id, bill_id, number, fy, seq, reason, base_paise, cgst_paise, sgst_paise, total_paise, covers_all, snapshot, issued_by, issued_by_name) select $1, hotel_id, $2, 'CN-9999-000001', '9999', 1, 'x', 400000, 10000, 10000, 420000, false, '{}', $3, 'x' from bills where id = $2", [randomUUID(), b.id, owner.userId])).rejects.toThrow("more than the bill");
+    await expect(inHotel(hotel).query("update bills set status = 'cancelled' where id = $1", [b.id])).rejects.toThrow("cover all of it");
+    await expect(inHotel(hotel).query("update bills set status = 'draft' where id = $1", [b.id])).rejects.toThrow("cannot be changed");
     expect(note.totalPaise).toBe(100_000);
   });
 });

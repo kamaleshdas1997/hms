@@ -13,7 +13,7 @@ import { createRoomType, createRooms } from "@/server/rooms";
 import { storeSignature } from "@/server/signatures";
 import { buildNights } from "@/shared/bookings";
 import { monthRange, partCount, policeFilename, policeRows, ROWS_PER_PART, type PoliceGuest } from "@/shared/police-report";
-import { admin, createHotel, createSuperUser, type TestHotel } from "./helpers";
+import { admin, createHotel, createSuperUser, type TestHotel, inHotel } from "./helpers";
 
 describe("the police register's rows", () => {
   const guest = (id: string, name: string, over: Partial<PoliceGuest> = {}): PoliceGuest => ({
@@ -72,7 +72,7 @@ async function stayed(checkIn: string, checkOut: string, name: string, withExtra
     });
     if (withExtras) await storeSignature(db, owner, { id: randomUUID(), bookingId, bytes: await scribble(), consent: true, signedAt: new Date().toISOString() });
   });
-  await admin.query("update hms.bookings set status = 'checked_out', checked_out_at = $2 where id = $1", [bookingId, `${checkOut}T10:00:00Z`]);
+  await inHotel(hotel).query("update bookings set status = 'checked_out', checked_out_at = $2 where id = $1", [bookingId, `${checkOut}T10:00:00Z`]);
   return bookingId;
 }
 

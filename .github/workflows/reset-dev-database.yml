@@ -1,0 +1,44 @@
+name: Reset dev database
+
+# DESTRUCTIVE, by hand only. Drops every schema of the DEV database that is not Supabase's own (hms, every hotel schema, anything else)
+# and the leftover tables of `public`. It creates NOTHING: hms and the super user's row come back when the migrations run, which the
+# deploy of develop does (deploy-dev.yml, `npm run db:migrate`). Supabase Auth (the logins) is not touched.
+# It runs only in the `development` environment (the dev project's secrets), so it cannot reach production. To run it, type WIPE.
+# Secret of the `development` environment: DIRECT_URL.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type WIPE to delete ALL data of the dev database"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-development
+  cancel-in-progress: false
+
+jobs:
+  reset:
+    name: Wipe the dev database
+    if: inputs.confirm == 'WIPE'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: development
+    env:
+      CONFIRM_WIPE: ${{ inputs.confirm }}
+      DIRECT_URL: ${{ secrets.DIRECT_URL }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check the secret is set
+        run: |
+          if [ -z "$DIRECT_URL" ]; then echo "::error::The secret DIRECT_URL is not set in the development environment. Nothing was changed."; exit 1; fi
+      - name: Wipe the database
+        run: npm run db:reset

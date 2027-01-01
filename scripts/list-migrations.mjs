@@ -17,7 +17,7 @@ export function readChanges(diff) {
   const added = [], touched = [];
   for (const line of diff.split("\n").filter(Boolean)) {
     const [status, file] = line.split("\t");
-    const name = file.match(/^prisma\/migrations\/([^/]+)\/migration\.sql$/)?.[1];
+    const name = file.match(/^drizzle\/((?:platform|hotel)\/[^/]+)\.sql$/)?.[1];
     if (name) (status === "A" ? added : touched).push(name);
   }
   return { added: added.sort(), touched: touched.sort() };
@@ -39,9 +39,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (!from) say("The live release could not be read (this may be the first one), so every migration is listed. Those already applied are skipped.");
   // An empty tree stands for "nothing is live yet".
   const start = from ?? execFileSync("git", ["hash-object", "-t", "tree", "--stdin"], { input: "", encoding: "utf8" }).trim();
-  const { added, touched } = readChanges(git("diff", "--no-renames", "--name-status", start, "HEAD", "--", "prisma/migrations"));
+  const { added, touched } = readChanges(git("diff", "--no-renames", "--name-status", start, "HEAD", "--", "drizzle"));
   if (!added.length) say("None.");
-  for (const name of added) say(`- \`${name}\`${losesData(readFileSync(`prisma/migrations/${name}/migration.sql`, "utf8")) ? " ⚠️ **can remove data**: read it before approving" : ""}`);
+  for (const name of added) say(`- \`${name}\`${losesData(readFileSync(`drizzle/${name}.sql`, "utf8")) ? " ⚠️ **can remove data**: read it before approving" : ""}`);
   if (touched.length) {
     say(`\n**Stopped.** These migrations are already live and were edited or removed: ${touched.join(", ")}. Put them back and write a new migration.`);
     process.exitCode = 1;

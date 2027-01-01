@@ -1,10 +1,12 @@
+import { and, desc, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { recordAudit } from "./audit";
 import { assertReady, scopeOf, type Actor } from "./auth";
 import { mergeFields, NeedsAttention } from "./conflicts";
 import { withDb, type Db } from "./db";
 import { AppError, ForbiddenError } from "./errors";
 import { registerSyncTable } from "./sync";
-import { toBooking } from "./bookings";
+import { loadBookings, toBooking } from "./bookings";
+import { bills, bookings, devices, hotels } from "./schema";
 import { formatBillNumber, financialYear, CLOCK_TOLERANCE_MINUTES } from "@/shared/bill-number";
 import { billSchema, billTotals, chargesGst, gstChoiceProblem, type BillData, type BillRecord, type BillSnapshot, type BillStatus, type BillTotalsLine } from "@/shared/bills";
 import { dayOf } from "@/shared/offline";
@@ -34,8 +36,9 @@ const toRecord = (r: Row, hotelId: string): BillRecord => ({
 /** The hotel's bills, newest first. A voided bill is kept: it is history. */
 export async function listBills(actor: Actor, bookingIds?: string[]): Promise<BillRecord[]> {
   const hotel = viewer(actor);
+  if (bookingIds && !bookingIds.length) return [];
   const rows = await withDb(scopeOf(actor), (db) =>
-    db.bill.findMany({ where: bookingIds ? { bookingId: { in: bookingIds } } : {}, orderBy: [{ createdAt: "desc" }, { id: "asc" }] }),
+    db.select().from(bills).where(bookingIds ? inArray(bills.bookingId, bookingIds) : undefined).orderBy(desc(bills.createdAt), asc(bills.id)),
   );
   return rows.map((r) => toRecord(r, hotel.id));
 }
@@ -54,16 +57,16 @@ export async function saveBill(
   if (!parsed.success) throw new AppError(parsed.error.issues[0]?.message ?? "That bill is not valid.");
   const mine = parsed.data;
 
-  const profile = await db.hotel.findUnique({ where: { id: hotel.id }, select: { gstRegistered: true } });
+  const [profile] = await db.select({ gstRegistered: hotels.gstRegistered }).from(hotels).where(eq(hotels.id, hotel.id)).limit(1);
   const registered = profile?.gstRegistered ?? false;
   // A hotel that is not GST registered has no GST choice at all.
   if (!registered) Object.assign(mine, { gstApplied: true, gstRemovedReason: "" });
   const canRemove = actor.permissions.has("bill.remove_gst");
 
-  const booking = await db.booking.findUnique({ where: { id: mine.bookingId }, select: { id: true, hotelId: true } });
+  const [booking] = await db.select({ id: bookings.id, hotelId: bookings.hotelId }).from(bookings).where(eq(bookings.id, mine.bookingId)).limit(1);
   if (!booking || booking.hotelId !== hotel.id) throw new AppError("That booking does not exist.");
 
-  const existing = await db.bill.findUnique({ where: { id: mine.id } });
+  const [existing] = await db.select().from(bills).where(eq(bills.id, mine.id)).limit(1);
   if (existing && existing.hotelId !== hotel.id) throw new ForbiddenError();
 
   if (mine.issue) {
@@ -72,21 +75,18 @@ export async function saveBill(
   }
 
   if (!existing) {
-    const other = await db.bill.findFirst({ where: { bookingId: mine.bookingId, status: { in: ["draft", "issued"] } } });
+    const [other] = await db.select({ id: bills.id }).from(bills).where(and(eq(bills.bookingId, mine.bookingId), inArray(bills.status, ["draft", "issued"]))).limit(1);
     if (other) {
       throw new NeedsAttention("This stay already has a bill, made on another device. A stay can have only one active bill, so this one was not kept.", [{ label: "Dismiss" }]);
     }
     const problem = gstChoiceProblem(registered, mine, canRemove);
     if (problem) throw canRemove ? new AppError(problem) : new ForbiddenError(problem);
     const removed = registered && !mine.gstApplied;
-    const made = await db.bill.createMany({
-      skipDuplicates: true, // an id another hotel holds is skipped, never shown
-      data: {
+    const made = await db.insert(bills).values({
         id: mine.id, hotelId: hotel.id, bookingId: mine.bookingId, gstApplied: mine.gstApplied, gstRemovedReason: removed ? mine.gstRemovedReason : "",
         gstRemovedBy: removed ? actor.userId : null, gstRemovedByName: removed ? actor.name : "", gstRemovedAt: removed ? new Date() : null, createdBy: actor.userId,
-      },
-    });
-    if (made.count !== 1) throw new ForbiddenError();
+    }).onConflictDoNothing(); // an id that is already taken is skipped, never shown
+    if (made.rowCount !== 1) throw new ForbiddenError();
     await recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "bill.create", entityType: "booking", entityId: mine.bookingId, after: { billId: mine.id, gstApplied: mine.gstApplied } });
     if (removed) await recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "bill.gst_removed", entityType: "booking", entityId: mine.bookingId, after: { billId: mine.id, reason: mine.gstRemovedReason } });
     return { conflicts: [] };
@@ -103,18 +103,15 @@ export async function saveBill(
   const problem = gstChoiceProblem(registered, final, canRemove);
   if (problem) throw new AppError(problem);
 
-  const changed = await db.bill.updateMany({
-    where: { id: mine.id, hotelId: hotel.id, status: "draft" },
-    data: {
+  const changed = await db.update(bills).set({
       gstApplied: final.gstApplied,
       gstRemovedReason: nowRemoved ? final.gstRemovedReason : "",
       // Who and when are kept from the moment GST was taken off; a change of reason by someone else takes it over.
       ...(nowRemoved && (!wasRemoved || "gstRemovedReason" in apply) ? { gstRemovedBy: actor.userId, gstRemovedByName: actor.name, gstRemovedAt: new Date() } : {}),
       ...(!nowRemoved ? { gstRemovedBy: null, gstRemovedByName: "", gstRemovedAt: null } : {}),
       updatedAt: new Date(),
-    },
-  });
-  if (changed.count !== 1) throw new ForbiddenError();
+  }).where(and(eq(bills.id, mine.id), eq(bills.hotelId, hotel.id), eq(bills.status, "draft")));
+  if (changed.rowCount !== 1) throw new ForbiddenError();
   const action = nowRemoved ? "bill.gst_removed" : wasRemoved ? "bill.gst_restored" : "bill.update";
   await recordAudit(db, {
     actorId: actor.userId, hotelId: hotel.id, action, entityType: "booking", entityId: existing.bookingId,
@@ -146,16 +143,16 @@ async function issueBill(
   if (existing.status !== "draft") throw new AppError("This bill was thrown away, so it cannot be issued.");
 
   // The number must come from the series this very device was given, and agree with its own parts.
-  const device = context ? await db.device.findUnique({ where: { id: context.deviceId }, select: { billSeries: true } }) : null;
+  const [device] = context ? await db.select({ billSeries: devices.billSeries }).from(devices).where(eq(devices.id, context.deviceId)).limit(1) : [];
   if (!device?.billSeries || device.billSeries !== issue.series) throw new AppError("This bill number is not from this device's own series, so it was not accepted.");
   let expected: string;
   try { expected = formatBillNumber(issue.series, issue.fy, issue.seq); } catch (error) { throw new AppError((error as Error).message); }
   if (expected !== issue.number) throw new AppError("The bill number does not match its series, year and serial.");
-  const profile = await db.hotel.findUnique({ where: { id: hotel.id }, select: { timeZone: true } });
+  const [profile] = await db.select({ timeZone: hotels.timeZone }).from(hotels).where(eq(hotels.id, hotel.id)).limit(1);
   const billDay = dayOf(new Date(issue.issuedAt), profile?.timeZone ?? "Asia/Kolkata");
   if (financialYear(billDay) !== issue.fy) throw new AppError(`The bill dated ${billDay} belongs to financial year ${financialYear(billDay)}, not ${issue.fy}.`);
   if ((issue.snapshot as { number?: string }).number !== issue.number) throw new AppError("The bill does not show the number it was issued with.");
-  if (await db.bill.findFirst({ where: { number: issue.number }, select: { id: true } })) {
+  if ((await db.select({ id: bills.id }).from(bills).where(eq(bills.number, issue.number)).limit(1))[0]) {
     throw new AppError(`Bill number ${issue.number} has already been used, and a number is never used twice.`);
   }
 
@@ -164,7 +161,7 @@ async function issueBill(
   const issueNote = ahead > CLOCK_TOLERANCE_MINUTES ? `The device clock was ${Math.round(ahead)} minutes ahead of the server when this bill was received. Check the bill date.` : "";
 
   // The server works out the GST again from the booking.
-  const booking = await db.booking.findUnique({ where: { id: existing.bookingId }, include: { nights: true, guests: true } });
+  const [booking] = await loadBookings(db, eq(bookings.id, existing.bookingId));
   if (!booking || booking.hotelId !== hotel.id) throw new AppError("That booking does not exist.");
   const stay = toBooking(booking);
   const charge = chargesGst(registered, { gstApplied: existing.gstApplied });
@@ -173,15 +170,12 @@ async function issueBill(
   const issued = (issue.snapshot as { totals?: BillTotalsLine }).totals;
   const agrees = !!issued && same(issued, expectedTotals);
 
-  const changed = await db.bill.updateMany({
-    where: { id: existing.id, hotelId: hotel.id, status: "draft" },
-    data: {
+  const changed = await db.update(bills).set({
       status: "issued", number: issue.number, series: issue.series, fy: issue.fy, seq: issue.seq, issuedAt: new Date(issue.issuedAt),
       issuedBy: actor.userId, issuedByName: actor.name, issuedOnDevice: context?.deviceId ?? null, snapshot: issue.snapshot as never,
       gstCheck: agrees ? "ok" : "differs", gstDifference: agrees ? undefined : ({ issued: issued ?? null, expected: expectedTotals } as never), issueNote, updatedAt: new Date(),
-    },
-  });
-  if (changed.count !== 1) throw new ForbiddenError();
+  }).where(and(eq(bills.id, existing.id), eq(bills.hotelId, hotel.id), eq(bills.status, "draft")));
+  if (changed.rowCount !== 1) throw new ForbiddenError();
   await recordAudit(db, {
     actorId: actor.userId, hotelId: hotel.id, action: "bill.issue", entityType: "booking", entityId: existing.bookingId,
     after: { billId: existing.id, number: issue.number, issuedAt: issue.issuedAt, totalPaise: issued?.totalPaise },
@@ -200,11 +194,11 @@ async function issueBill(
 export async function voidDraftBill(db: Db, actor: Actor, id: string): Promise<void> {
   const hotel = viewer(actor);
   if (!actor.permissions.has("bill.create")) throw new ForbiddenError();
-  const existing = await db.bill.findUnique({ where: { id } });
+  const [existing] = await db.select().from(bills).where(eq(bills.id, id)).limit(1);
   if (!existing || existing.hotelId !== hotel.id) throw new ForbiddenError();
   if (existing.status === "void") return;
   if (existing.status !== "draft") throw new AppError("An issued bill cannot be thrown away. Cancel it with a credit note.");
-  await db.bill.updateMany({ where: { id, hotelId: hotel.id, status: "draft" }, data: { status: "void", updatedAt: new Date() } });
+  await db.update(bills).set({ status: "void", updatedAt: new Date() }).where(and(eq(bills.id, id), eq(bills.hotelId, hotel.id), eq(bills.status, "draft")));
   await recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "bill.void", entityType: "booking", entityId: existing.bookingId, after: { billId: id } });
 }
 

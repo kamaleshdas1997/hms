@@ -1,5 +1,7 @@
+import { eq } from "drizzle-orm";
 import type { Actor } from "./auth";
 import { withDb, type Db } from "./db";
+import { plans, subscriptions } from "./schema";
 import { planAccess, type PlanAccess } from "@/shared/access";
 import { dayOf } from "@/shared/offline";
 
@@ -14,8 +16,11 @@ export async function loadPlanAccess(actor: Pick<Actor, "userId" | "hotel" | "su
 
 /** The same, inside a transaction that already acts for the person and the hotel, so that it costs no extra round trips. */
 export async function planAccessIn(db: Db, hotel: { id: string; timeZone: string }, now = new Date()): Promise<PlanAccess | null> {
-  const sub = await db.subscription.findUnique({ where: { hotelId: hotel.id }, include: { plan: { select: { graceDays: true } } } });
+  const [sub] = await db
+    .select({ endsAt: subscriptions.endsAt, trialEndsAt: subscriptions.trialEndsAt, graceDays: plans.graceDays })
+    .from(subscriptions).innerJoin(plans, eq(plans.code, subscriptions.planCode))
+    .where(eq(subscriptions.hotelId, hotel.id)).limit(1);
   if (!sub) return null;
   const end = sub.endsAt ?? sub.trialEndsAt;
-  return planAccess({ endsOn: end ? dayBefore(end) : null, graceDays: sub.plan.graceDays }, dayOf(now, hotel.timeZone));
+  return planAccess({ endsOn: end ? dayBefore(end) : null, graceDays: sub.graceDays }, dayOf(now, hotel.timeZone));
 }

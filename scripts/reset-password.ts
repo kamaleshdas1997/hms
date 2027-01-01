@@ -1,4 +1,6 @@
+import { eq } from "drizzle-orm";
 import { setTemporaryPassword } from "../src/server/accounts";
+import { sessions, users } from "../src/server/schema";
 import { recordAudit } from "../src/server/audit";
 import { emailSchema } from "../src/shared/validation";
 import { runScript, withAdminDb } from "./admin-db";
@@ -12,12 +14,12 @@ runScript(async () => {
     );
   }
   await withAdminDb(async (db) => {
-    const user = await db.user.findUnique({ where: { email: email.data } });
+    const [user] = await db.select({ id: users.id }).from(users).where(eq(users.email, email.data)).limit(1);
     if (!user) throw new Error("No account uses this email.");
     // First, so that a half-finished reset leaves the person with less access, not more.
-    await db.$transaction(async (tx) => {
-      await tx.user.update({ where: { id: user.id }, data: { mustChangePassword: true } });
-      await tx.session.deleteMany({ where: { userId: user.id } });
+    await db.transaction(async (tx) => {
+      await tx.update(users).set({ mustChangePassword: true }).where(eq(users.id, user.id));
+      await tx.delete(sessions).where(eq(sessions.userId, user.id));
       await recordAudit(tx, {
         actorId: null,
         action: "password.reset_by_command",

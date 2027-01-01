@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { beforeAll, describe, expect, it } from "vitest";
 import { scopeOf, type Actor } from "@/server/auth";
 import { clearCache, cached } from "@/server/cache";
+import { sql } from "drizzle-orm";
 import { countQueries, readTogether, withDb } from "@/server/db";
 import { listHotels } from "@/server/hotels";
 import { listPlanOverview, listPlans } from "@/server/plans";
@@ -81,13 +82,13 @@ describe("the cache", () => {
 
   it("loads with no person and no hotel, so hotel data cannot get into it", async () => {
     // The loaders run with no person and no hotel, so they can only return what is true for everyone.
-    const seen = await withDb({}, (db) => db.$queryRaw<{ n: number }[]>`select count(*)::int as n from hms.rooms`);
-    expect(seen[0]!.n).toBe(0);
+    // With no hotel the search path is `hms`, where no hotel table exists: hotel data cannot even be named.
+    await expect(withDb({}, (db) => db.execute(sql`select count(*)::int as n from rooms`))).rejects.toThrow(/does not exist/);
   });
 });
 
 describe("reads that share a transaction", () => {
-  const txid = (scope: Parameters<typeof withDb>[0]) => withDb(scope, async (db) => (await db.$queryRaw<{ id: string }[]>`select txid_current()::text as id`)[0]!.id);
+  const txid = (scope: Parameters<typeof withDb>[0]) => withDb(scope, async (db) => (await db.execute<{ id: string }>(sql`select txid_current()::text as id`)).rows[0]!.id);
 
   it("run in one transaction, however many functions ask", async () => {
     const scope = scopeOf(owner);

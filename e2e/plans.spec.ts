@@ -26,6 +26,7 @@ test("the super user changes a hotel's plan, keeps a history, and makes and sett
 
   await page.goto("/admin/hotels/new");
   await page.getByLabel("Hotel name").fill(hotelName);
+  await page.getByLabel("Schema name").fill(`e2e_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`);
   await page.getByLabel("Subscription plan").selectOption({ label: "Starter: ₹999 per month" });
   await page.getByLabel("Owner name").fill("Asha");
   await page.getByLabel("Owner email").fill(newEmail());

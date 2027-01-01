@@ -62,6 +62,7 @@ test("pictures of the pages", async ({ page, browser }, info) => {
   await admin.goto("/admin/hotels/new");
   await shot(admin, "05-admin-new-hotel");
   await admin.getByLabel("Hotel name").fill(hotelName);
+  await admin.getByLabel("Schema name").fill(`e2e_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`);
   await admin.getByLabel("Subscription plan").selectOption({ label: "Starter: ₹999 per month" });
   await admin.getByLabel("Owner name").fill("Asha");
   await admin.getByLabel("Owner email").fill(ownerEmail);

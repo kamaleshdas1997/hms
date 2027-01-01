@@ -1,10 +1,11 @@
-import type { Prisma } from "@/generated/prisma/client";
+import { and, asc, count, eq, gte, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { recordAudit } from "./audit";
 import { assertReady, scopeOf, type Actor } from "./auth";
 import { mergeFields, NeedsAttention } from "./conflicts";
 import { withDb, type Db } from "./db";
-import { AppError, ForbiddenError } from "./errors";
+import { AppError, ForbiddenError, pgError } from "./errors";
 import { getProfile } from "./hotel-profile";
+import { bookingGuests, bookingNights, bookingSignatures, bookings, guests as guestsTable, roomStatus, rooms as roomsTable } from "./schema";
 import { listRooms } from "./rooms";
 import { markDirtyAfterCheckout } from "./room-status";
 import { registerSyncTable } from "./sync";
@@ -15,10 +16,24 @@ import {
 import { dayOf as hotelDay, type Day } from "@/shared/offline";
 import type { Choice, FieldConflict, SyncChange } from "@/shared/sync";
 
-const dateOf = (value: Day) => new Date(`${value}T00:00:00Z`);
-const dayOf = (value: Date): Day => value.toISOString().slice(0, 10);
+// The date columns are plain "YYYY-MM-DD" text, so a day needs no conversion.
+const dateOf = (value: Day): string => value;
+const dayOf = (value: string): Day => value;
 
-type BookingRow = Prisma.BookingGetPayload<{ include: { nights: true; guests: true } }>;
+export type BookingRow = typeof bookings.$inferSelect & {
+  nights: (typeof bookingNights.$inferSelect)[];
+  guests: (typeof bookingGuests.$inferSelect)[];
+};
+
+/** Bookings with their nights and guests, in three queries however many bookings there are. */
+export async function loadBookings(db: Db, where?: SQL): Promise<BookingRow[]> {
+  const rows = await db.select().from(bookings).where(where).orderBy(asc(bookings.checkIn), asc(bookings.id));
+  if (!rows.length) return [];
+  const ids = rows.map((r) => r.id);
+  const nights = await db.select().from(bookingNights).where(inArray(bookingNights.bookingId, ids));
+  const guests = await db.select().from(bookingGuests).where(inArray(bookingGuests.bookingId, ids));
+  return rows.map((r) => ({ ...r, nights: nights.filter((n) => n.bookingId === r.id), guests: guests.filter((g) => g.bookingId === r.id) }));
+}
 
 export function toBooking(row: BookingRow): BookingData {
   return {
@@ -56,30 +71,24 @@ function viewer(actor: Actor) {
 /** Bookings that touch the window (default: all), with their nights. */
 export async function listBookings(actor: Actor, window?: { from: Day; to: Day }): Promise<BookingRecord[]> {
   const hotel = viewer(actor);
-  const rows = await withDb(scopeOf(actor), (db) =>
-    db.booking.findMany({
-      where: window ? { checkOut: { gte: dateOf(window.from) }, checkIn: { lte: dateOf(window.to) } } : {},
-      // The signatures come in the same query: one row at most each, to tell that there is one.
-      include: { nights: true, guests: true, signatures: { where: { deletedAt: null }, select: { id: true }, take: 1 } },
-      orderBy: [{ checkIn: "asc" }, { id: "asc" }],
-    }),
-  );
-  return rows.map((r) => ({ ...toBooking(r), hotelId: hotel.id, updatedAt: r.updatedAt.toISOString(), ...(r.signatures.length ? { signed: true } : {}) }));
+  const { rows, signed } = await withDb(scopeOf(actor), async (db) => {
+    const rows = await loadBookings(db, window ? and(gte(bookings.checkOut, dateOf(window.from)), sql`${bookings.checkIn} <= ${dateOf(window.to)}`) : undefined);
+    // Which of them have a signature: one query for all.
+    const ids = rows.map((r) => r.id);
+    const marks = ids.length ? await db.selectDistinct({ bookingId: bookingSignatures.bookingId }).from(bookingSignatures).where(and(inArray(bookingSignatures.bookingId, ids), isNull(bookingSignatures.deletedAt))) : [];
+    return { rows, signed: new Set(marks.map((m) => m.bookingId)) };
+  });
+  return rows.map((r) => ({ ...toBooking(r), hotelId: hotel.id, updatedAt: r.updatedAt.toISOString(), ...(signed.has(r.id) ? { signed: true } : {}) }));
 }
 
-const isClash = (error: unknown) =>
-  typeof error === "object" && error !== null &&
-  ((error as { code?: string }).code === "P2002" || /booking_nights_one_active_per_room|duplicate key/i.test((error as Error).message ?? ""));
+const isClash = (error: unknown) => pgError(error)?.code === "23505" || /booking_nights_one_active_per_room|duplicate key/i.test((pgError(error) ?? (error as Error))?.message ?? "");
 
 /** Rooms nobody holds on any night of the stay, as the database sees it right now. */
 async function freeRoomIds(db: Db, nights: Day[], ignoreBookingId: string): Promise<string[]> {
-  const rooms = await db.room.findMany({ where: { hiddenAt: null }, select: { id: true, number: true } });
-  const taken = await db.bookingNight.findMany({
-    where: { active: true, bookingId: { not: ignoreBookingId }, night: { in: nights.map(dateOf) } },
-    select: { roomId: true },
-    distinct: ["roomId"],
-  });
-  const repairs = await db.roomStatus.findMany({ where: { status: "repair" } });
+  const rooms = await db.select({ id: roomsTable.id, number: roomsTable.number }).from(roomsTable).where(isNull(roomsTable.hiddenAt));
+  const taken = await db.selectDistinct({ roomId: bookingNights.roomId }).from(bookingNights)
+    .where(and(eq(bookingNights.active, true), ne(bookingNights.bookingId, ignoreBookingId), inArray(bookingNights.night, nights.map(dateOf))));
+  const repairs = await db.select().from(roomStatus).where(eq(roomStatus.status, "repair"));
   const busy = new Set([
     ...taken.map((t) => t.roomId),
     ...repairs.filter((r) => r.repairFrom && r.repairTo && nights.some((d) => d >= dayOf(r.repairFrom!) && d < dayOf(r.repairTo!))).map((r) => r.roomId),
@@ -89,10 +98,12 @@ async function freeRoomIds(db: Db, nights: Day[], ignoreBookingId: string): Prom
 
 /** A room under repair cannot be booked for the nights of the repair. */
 async function assertNoRepairs(db: Db, data: BookingData): Promise<void> {
-  const repairs = await db.roomStatus.findMany({ where: { status: "repair", roomId: { in: [...new Set(data.nights.map((n) => n.roomId))] } }, include: { room: { select: { number: true } } } });
+  const repairs = await db.select({ roomId: roomStatus.roomId, repairFrom: roomStatus.repairFrom, repairTo: roomStatus.repairTo, number: roomsTable.number })
+    .from(roomStatus).innerJoin(roomsTable, eq(roomsTable.id, roomStatus.roomId))
+    .where(and(eq(roomStatus.status, "repair"), inArray(roomStatus.roomId, [...new Set(data.nights.map((n) => n.roomId))])));
   for (const r of repairs) {
     const hit = data.nights.find((n) => n.roomId === r.roomId && r.repairFrom && r.repairTo && n.date >= dayOf(r.repairFrom) && n.date < dayOf(r.repairTo));
-    if (hit) throw await clashError(db, data, `Room ${r.room.number} is under repair on ${hit.date}.`);
+    if (hit) throw await clashError(db, data, `Room ${r.number} is under repair on ${hit.date}.`);
   }
 }
 
@@ -100,18 +111,16 @@ async function assertNoRepairs(db: Db, data: BookingData): Promise<void> {
 async function assertRoomsFree(db: Db, data: BookingData): Promise<void> {
   if (!holdsRoom(data.status)) return;
   await assertNoRepairs(db, data);
-  const clash = await db.bookingNight.findMany({
-    where: { active: true, bookingId: { not: data.id }, OR: data.nights.map((n) => ({ roomId: n.roomId, night: dateOf(n.date) })) },
-    include: { room: { select: { number: true } } },
-    orderBy: { night: "asc" },
-  });
+  const clash = await db.select({ night: bookingNights.night, number: roomsTable.number }).from(bookingNights).innerJoin(roomsTable, eq(roomsTable.id, bookingNights.roomId))
+    .where(and(eq(bookingNights.active, true), ne(bookingNights.bookingId, data.id), or(...data.nights.map((n) => and(eq(bookingNights.roomId, n.roomId), eq(bookingNights.night, dateOf(n.date)))))))
+    .orderBy(asc(bookingNights.night));
   if (!clash.length) return;
-  throw await clashError(db, data, `Room ${clash[0]!.room.number} is already booked on ${dayOf(clash[0]!.night)}.`);
+  throw await clashError(db, data, `Room ${clash[0]!.number} is already booked on ${dayOf(clash[0]!.night)}.`);
 }
 
 async function clashError(db: Db, data: BookingData, message: string): Promise<NeedsAttention> {
   const free = await freeRoomIds(db, data.nights.map((n) => n.date), data.id);
-  const rooms = await db.room.findMany({ where: { id: { in: free.slice(0, 8) } }, select: { id: true, number: true } });
+  const rooms = free.length ? await db.select({ id: roomsTable.id, number: roomsTable.number }).from(roomsTable).where(inArray(roomsTable.id, free.slice(0, 8))) : [];
   const choices: Choice[] = free.slice(0, 8).map((id) => ({
     label: `Move to room ${rooms.find((r) => r.id === id)!.number}`,
     patch: { nights: data.nights.map((n) => ({ ...n, roomId: id })) },
@@ -121,7 +130,7 @@ async function clashError(db: Db, data: BookingData, message: string): Promise<N
 
 async function assertRoomsExist(db: Db, data: BookingData): Promise<void> {
   const ids = [...new Set(data.nights.map((n) => n.roomId))];
-  const found = await db.room.count({ where: { id: { in: ids } } });
+  const [{ n: found } = { n: 0 }] = await db.select({ n: count() }).from(roomsTable).where(inArray(roomsTable.id, ids));
   if (found !== ids.length) throw new AppError("One of the rooms does not exist in this hotel.");
 }
 
@@ -138,13 +147,13 @@ const pick = (data: Record<string, unknown>) =>
 
 async function insertNights(db: Db, data: BookingData, hotelId: string): Promise<void> {
   try {
-    await db.bookingNight.createMany({
-      data: data.nights.map((n) => ({
+    if (data.nights.length) await db.insert(bookingNights).values(
+      data.nights.map((n) => ({
         bookingId: data.id, hotelId, night: dateOf(n.date), roomId: n.roomId, active: holdsRoom(data.status),
         pricePaise: n.pricePaise, listedPricePaise: n.listedPricePaise, pricesIncludeGst: n.pricesIncludeGst,
         gstRegistered: n.gstRegistered, gstRateBp: n.gstRateBp, deductions: n.deductions as never,
       })),
-    });
+    );
   } catch (error) {
     if (isClash(error)) throw new NeedsAttention("The room was taken by another booking at the same moment.", [{ label: "Dismiss" }]);
     throw error;
@@ -154,13 +163,11 @@ async function insertNights(db: Db, data: BookingData, hotelId: string): Promise
 /** Replaces who is on the booking. Needs the guest permission, and every guest must belong to this hotel. */
 async function writeGuests(db: Db, actor: Actor, bookingId: string, hotelId: string, guests: NonNullable<BookingData["guests"]>): Promise<void> {
   if (!actor.permissions.has("guest.edit")) throw new ForbiddenError("You need the guest permission to change who is on a booking.");
-  const found = await db.guest.count({ where: { id: { in: guests.map((g) => g.guestId) } } });
+  const [{ n: found } = { n: 0 }] = guests.length ? await db.select({ n: count() }).from(guestsTable).where(inArray(guestsTable.id, guests.map((g) => g.guestId))) : [];
   if (found !== guests.length) throw new AppError("One of the guests is not in this hotel.");
-  await db.bookingGuest.deleteMany({ where: { bookingId } });
+  await db.delete(bookingGuests).where(eq(bookingGuests.bookingId, bookingId));
   // The main guest goes in first, so the one-main rule is never broken part way.
-  await db.bookingGuest.createMany({
-    data: [...guests].sort((a, b) => Number(b.main) - Number(a.main)).map((g) => ({ bookingId, guestId: g.guestId, hotelId, isMain: g.main })),
-  });
+  if (guests.length) await db.insert(bookingGuests).values([...guests].sort((a, b) => Number(b.main) - Number(a.main)).map((g) => ({ bookingId, guestId: g.guestId, hotelId, isMain: g.main })));
 }
 
 /**
@@ -183,22 +190,19 @@ export async function saveBooking(
   if (guestProblem) throw new AppError(guestProblem);
   const cancelling = (s: string) => s === "cancelled" || s === "no_show";
 
-  const existing = await db.booking.findUnique({ where: { id: mine.id }, include: { nights: true, guests: true } });
+  const [existing] = await loadBookings(db, eq(bookings.id, mine.id));
   if (existing && existing.hotelId !== hotel.id) throw new ForbiddenError();
 
   if (!existing) {
     if (cancelling(mine.status) && !actor.permissions.has("booking.cancel")) throw new ForbiddenError();
     await assertRoomsFree(db, mine);
-    const made = await db.booking.createMany({
-      skipDuplicates: true, // an id another hotel already holds is skipped, never shown
-      data: {
+    const made = await db.insert(bookings).values({
         id: mine.id, hotelId: hotel.id, status: mine.status, guestName: mine.guestName, guestPhone: mine.guestPhone,
         guestAddress: mine.guestAddress, checkIn: dateOf(mine.checkIn), checkOut: dateOf(mine.checkOut),
         checkedInAt: mine.checkedInAt ? new Date(mine.checkedInAt) : null, checkedOutAt: mine.checkedOutAt ? new Date(mine.checkedOutAt) : null,
         charges: (mine.charges ?? []) as never,
-      },
-    });
-    if (made.count !== 1) throw new ForbiddenError();
+    }).onConflictDoNothing(); // an id that is already taken is skipped, never shown
+    if (made.rowCount !== 1) throw new ForbiddenError();
     await insertNights(db, mine, hotel.id);
     if (mine.guests) await writeGuests(db, actor, mine.id, hotel.id, mine.guests);
     await recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "booking.create", entityType: "booking", entityId: mine.id, after: pick(mine) });
@@ -230,9 +234,7 @@ export async function saveBooking(
 
   const scalars = Object.keys(apply).filter((k) => k !== "nights" && k !== "guests");
   try {
-    const changed = await db.booking.updateMany({
-      where: { id: mine.id, hotelId: hotel.id },
-      data: {
+    const changed = await db.update(bookings).set({
         ...("status" in apply ? { status: final.status } : {}),
         ...("guestName" in apply ? { guestName: final.guestName } : {}),
         ...("guestPhone" in apply ? { guestPhone: final.guestPhone } : {}),
@@ -244,22 +246,21 @@ export async function saveBooking(
         ...("cancelReason" in apply ? { cancelReason: final.cancelReason ?? "" } : {}),
         ...("charges" in apply ? { charges: (final.charges ?? []) as never } : {}),
         updatedAt: new Date(),
-      },
-    });
-    if (changed.count !== 1) throw new ForbiddenError();
+    }).where(and(eq(bookings.id, mine.id), eq(bookings.hotelId, hotel.id)));
+    if (changed.rowCount !== 1) throw new ForbiddenError();
   } catch (error) {
     // Putting a cancelled booking back takes its room again, which the database checks.
     if (isClash(error)) throw await clashError(db, final, "The room was taken by another booking at the same moment.");
     throw error;
   }
   if (nightsChanged) {
-    await db.bookingNight.deleteMany({ where: { bookingId: mine.id } });
+    await db.delete(bookingNights).where(eq(bookingNights.bookingId, mine.id));
     await insertNights(db, final, hotel.id);
   }
   if ("status" in apply && final.status === "checked_out" && server.status !== "checked_out") {
     // A guest who arrived and left on the same day is still billed that night, but it no longer holds the room.
     const left = final.checkedOutAt ? hotelDay(new Date(final.checkedOutAt), hotel.timeZone) : null;
-    if (left) await db.bookingNight.updateMany({ where: { bookingId: mine.id, night: { gte: dateOf(left) } }, data: { active: false } });
+    if (left) await db.update(bookingNights).set({ active: false }).where(and(eq(bookingNights.bookingId, mine.id), gte(bookingNights.night, dateOf(left))));
     const last = [...server.nights].sort((a, b) => a.date.localeCompare(b.date)).pop();
     if (last) await markDirtyAfterCheckout(db, actor, last.roomId);
   }

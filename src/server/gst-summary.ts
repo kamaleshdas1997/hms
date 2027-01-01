@@ -1,14 +1,16 @@
+import { and, eq, gte, inArray, lt } from "drizzle-orm";
 import { recordAudit } from "./audit";
 import { assertReady, scopeOf, type Actor } from "./auth";
 import { withDb } from "./db";
 import { assertHistoryAllowed } from "./limits";
 import { AppError, ForbiddenError } from "./errors";
+import { bills as billsTable, creditNotes as creditNotesTable, devices as devicesTable } from "./schema";
 import type { BillSnapshot } from "@/shared/bills";
 import { buildGstSummary, type GstSummary, type SummaryBill } from "@/shared/gst-summary";
 import { addDays } from "@/shared/bookings";
 import { rangeProblem, type Range } from "@/shared/reports";
 
-const dateOf = (day: string) => new Date(`${day}T00:00:00Z`);
+const dateOf = (day: string) => new Date(`${day}T00:00:00Z`); // for the bills' timestamps, which are exact moments
 
 /**
  * The GST summary for a period, from the bills and credit notes as they were issued (never from the booking as it is
@@ -27,11 +29,13 @@ export async function getGstSummary(actor: Actor, range: Range): Promise<GstSumm
   const to = new Date(dateOf(addDays(range.to, 1)).getTime() + 86_400_000);
 
   const rows = await withDb(scopeOf(actor), async (db) => {
-    const bills = await db.bill.findMany({ where: { status: { in: ["issued", "cancelled"] }, issuedAt: { gte: from, lt: to } } });
-    const notes = await db.creditNote.findMany({ where: { issuedAt: { gte: from, lt: to } }, include: { bill: { select: { number: true, snapshot: true } } } });
+    const bills = await db.select().from(billsTable).where(and(inArray(billsTable.status, ["issued", "cancelled"]), gte(billsTable.issuedAt, from), lt(billsTable.issuedAt, to)));
+    const joined = await db.select({ note: creditNotesTable, billNumber: billsTable.number, billSnapshot: billsTable.snapshot }).from(creditNotesTable)
+      .innerJoin(billsTable, eq(billsTable.id, creditNotesTable.billId)).where(and(gte(creditNotesTable.issuedAt, from), lt(creditNotesTable.issuedAt, to)));
+    const notes = joined.map((j) => ({ ...j.note, bill: { number: j.billNumber, snapshot: j.billSnapshot } }));
     const years = [...new Set(bills.map((b) => b.fy).filter((f): f is string => !!f))];
-    const known = years.length ? await db.bill.findMany({ where: { fy: { in: years }, status: { in: ["issued", "cancelled"] } }, select: { series: true, fy: true, seq: true } }) : [];
-    const devices = await db.device.findMany({ select: { id: true, name: true } });
+    const known = years.length ? await db.select({ series: billsTable.series, fy: billsTable.fy, seq: billsTable.seq }).from(billsTable).where(and(inArray(billsTable.fy, years), inArray(billsTable.status, ["issued", "cancelled"]))) : [];
+    const devices = await db.select({ id: devicesTable.id, name: devicesTable.name }).from(devicesTable);
     await recordAudit(db, { actorId: actor.userId, hotelId: hotel.id, action: "report.view", entityType: "hotel", entityId: hotel.id, after: { gst: true, from: range.from, to: range.to } });
     return { bills, notes, known, devices };
   }, { timeoutMs: 30_000 });

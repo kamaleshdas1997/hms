@@ -8,15 +8,14 @@ import { storeIdPhoto } from "@/server/id-photos";
 import { memoryPhotoStore, setPhotoStore, type PhotoStore } from "@/server/photo-store";
 import { getRetentionDays, runPhotoRetention, setRetentionDays } from "@/server/retention";
 import { expiredWaitingPhotos } from "@/shared/retention";
-import { PrismaClient } from "@/generated/prisma/client";
-import { PrismaPg } from "@prisma/adapter-pg";
-import { admin, createHotel, createSuperUser, type TestHotel } from "./helpers";
+import { Pool } from "pg";
+import { admin, createHotel, createSuperUser, type TestHotel, inHotel } from "./helpers";
 
 const store = memoryPhotoStore();
 let superUser: Actor;
 let hotel: TestHotel;
 let owner: Actor;
-let system: PrismaClient;
+let system: Pool;
 const NOW = new Date("2027-06-01T00:00:00Z");
 
 beforeAll(async () => {
@@ -26,7 +25,7 @@ beforeAll(async () => {
   owner = await hotel.owner();
   const url = new URL(process.env.DIRECT_URL ?? process.env.DATABASE_URL!);
   url.searchParams.delete("schema");
-  system = new PrismaClient({ adapter: new PrismaPg({ connectionString: url.toString() }) });
+  system = new Pool({ connectionString: url.toString(), max: 2 });
 });
 beforeEach(async () => { await admin.query("update hms.retention_settings set photo_retention_days = null"); });
 
@@ -39,19 +38,19 @@ async function guestWithPhoto(opts: { status?: string; checkedOut?: string; save
     await saveGuest(db, owner, { id: guest, name: "Retention Guest", phone: "1" });
     await storeIdPhoto(db, owner, { id: photo, guestId: guest, bytes: await picture() });
   });
-  if (opts.savedOn) await admin.query("update hms.id_photos set created_at = $2 where id = $1", [photo, opts.savedOn]);
+  if (opts.savedOn) await inHotel(hotel).query("update id_photos set created_at = $2 where id = $1", [photo, opts.savedOn]);
   if (opts.status) {
     const booking = randomUUID();
-    await admin.query(
-      "insert into hms.bookings (id, hotel_id, status, guest_name, guest_phone, check_in, check_out, checked_out_at) values ($1, $2, $3, 'x', '1', '2027-01-01', '2027-01-02', $4)",
+    await inHotel(hotel).query(
+      "insert into bookings (id, hotel_id, status, guest_name, guest_phone, check_in, check_out, checked_out_at) values ($1, $2, $3, 'x', '1', '2027-01-01', '2027-01-02', $4)",
       [booking, hotel.id, opts.status, opts.checkedOut ?? null],
     );
-    await admin.query("insert into hms.booking_guests (booking_id, guest_id, hotel_id, is_main) values ($1, $2, $3, true)", [booking, guest, hotel.id]);
+    await inHotel(hotel).query("insert into booking_guests (booking_id, guest_id, hotel_id, is_main) values ($1, $2, $3, true)", [booking, guest, hotel.id]);
   }
-  const path = (await admin.query("select storage_path from hms.id_photos where id = $1", [photo])).rows[0].storage_path as string;
+  const path = (await inHotel(hotel).query("select storage_path from id_photos where id = $1", [photo])).rows[0].storage_path as string;
   return { guest, photo, path };
 }
-const erasedAt = async (id: string) => (await admin.query("select deleted_at from hms.id_photos where id = $1", [id])).rows[0].deleted_at as Date | null;
+const erasedAt = async (id: string) => (await inHotel(hotel).query("select deleted_at from id_photos where id = $1", [id])).rows[0].deleted_at as Date | null;
 
 describe("the retention period", () => {
   it("starts off, is changed only by the super user, and each change is in the audit log", async () => {
@@ -91,7 +90,7 @@ describe("the daily job", () => {
     expect(await erasedAt(recent.photo)).toBeNull();
     const guest = (await listGuests(owner)).find((g) => g.id === old.guest)!;
     expect(guest).toMatchObject({ name: "Retention Guest", idPhotos: 0, idPhotosErased: 1 });
-    expect((await admin.query("select count(*)::int as n from hms.booking_guests where guest_id = $1", [old.guest])).rows[0].n).toBe(1);
+    expect((await inHotel(hotel).query("select count(*)::int as n from booking_guests where guest_id = $1", [old.guest])).rows[0].n).toBe(1);
     const log = (await admin.query("select actor_user_id, hotel_id from hms.audit_log where action = 'id_photo.erase' and entity_id = $1", [old.guest])).rows;
     expect(log).toEqual([{ actor_user_id: null, hotel_id: hotel.id }]);
     // A second run has nothing left to do.
@@ -105,7 +104,7 @@ describe("the daily job", () => {
     const first = await runPhotoRetention(system, broken, NOW);
     expect(first.failed).toBeGreaterThanOrEqual(1);
     expect(await erasedAt(a.photo)).toBeNull();
-    const row = (await admin.query("select erase_attempts, erase_error from hms.id_photos where id = $1", [a.photo])).rows[0];
+    const row = (await inHotel(hotel).query("select erase_attempts, erase_error from id_photos where id = $1", [a.photo])).rows[0];
     expect(row).toEqual({ erase_attempts: 1, erase_error: "storage is down" });
     expect((await admin.query("select 1 from hms.audit_log where action = 'id_photo.erase_failed' and entity_id = $1", [a.guest])).rowCount).toBe(1);
     const second = await runPhotoRetention(system, store, NOW);
@@ -132,27 +131,27 @@ describe("the ID number and the signature go with the photos", () => {
     const guest = randomUUID();
     await withDb({ userId: owner.userId, hotelId: hotel.id }, (db) => saveGuest(db, owner, { id: guest, name: "Number Guest", phone: "1", idType: "aadhaar", idNumber: "123456789012" }));
     const booking = randomUUID();
-    await admin.query(
-      "insert into hms.bookings (id, hotel_id, status, guest_name, guest_phone, check_in, check_out, checked_out_at) values ($1, $2, 'checked_out', 'x', '1', '2027-01-01', '2027-01-02', '2027-01-02T10:00:00Z')",
+    await inHotel(hotel).query(
+      "insert into bookings (id, hotel_id, status, guest_name, guest_phone, check_in, check_out, checked_out_at) values ($1, $2, 'checked_out', 'x', '1', '2027-01-01', '2027-01-02', '2027-01-02T10:00:00Z')",
       [booking, hotel.id],
     );
-    await admin.query("insert into hms.booking_guests (booking_id, guest_id, hotel_id, is_main) values ($1, $2, $3, true)", [booking, guest, hotel.id]);
+    await inHotel(hotel).query("insert into booking_guests (booking_id, guest_id, hotel_id, is_main) values ($1, $2, $3, true)", [booking, guest, hotel.id]);
     const sigPath = `${hotel.id}/sig-${randomUUID()}`;
     await store.put(sigPath, new Uint8Array([1, 2, 3]));
-    await admin.query(
-      "insert into hms.booking_signatures (id, hotel_id, booking_id, storage_path, mime, bytes, consent_at, signed_at, created_by) values ($1, $2, $3, $4, 'image/png', 3, now(), now(), $5)",
+    await inHotel(hotel).query(
+      "insert into booking_signatures (id, hotel_id, booking_id, storage_path, mime, bytes, consent_at, signed_at, created_by) values ($1, $2, $3, $4, 'image/png', 3, now(), now(), $5)",
       [randomUUID(), hotel.id, booking, sigPath, owner.userId],
     );
     // Off: nothing is erased.
     expect(await runPhotoRetention(system, store, NOW)).toMatchObject({ erased: 0, failed: 0 });
-    expect((await admin.query("select id_last4 from hms.guests where id = $1", [guest])).rows[0].id_last4).toBe("9012");
+    expect((await inHotel(hotel).query("select id_last4 from guests where id = $1", [guest])).rows[0].id_last4).toBe("9012");
     // On, with the checkout well past the period.
     await setRetentionDays(superUser, 30);
     const run = await runPhotoRetention(system, store, NOW);
     expect(run.numbers).toBeGreaterThanOrEqual(1);
     expect(run.signatures).toBeGreaterThanOrEqual(1);
-    expect((await admin.query("select id_number_enc, id_last4 from hms.guests where id = $1", [guest])).rows[0]).toEqual({ id_number_enc: "", id_last4: "" });
-    expect((await admin.query("select deleted_at from hms.booking_signatures where storage_path = $1", [sigPath])).rows[0].deleted_at).not.toBeNull();
+    expect((await inHotel(hotel).query("select id_number_enc, id_last4 from guests where id = $1", [guest])).rows[0]).toEqual({ id_number_enc: "", id_last4: "" });
+    expect((await inHotel(hotel).query("select deleted_at from booking_signatures where storage_path = $1", [sigPath])).rows[0].deleted_at).not.toBeNull();
     expect(store.files.has(sigPath)).toBe(false);
   });
 });

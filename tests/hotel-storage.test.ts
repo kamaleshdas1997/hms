@@ -10,8 +10,8 @@ import { checkConnection, disconnect, finishConnect, getStorage, listStorage, se
 import { openPhoto, storeIdPhoto, viewLink } from "@/server/id-photos";
 import { openText } from "@/server/photo-crypto";
 import { photosOff } from "@/shared/id-photos";
-import { memoryPhotoStore, routedPhotoStore, setPhotoStore } from "@/server/photo-store";
-import { admin, createHotel, createSuperUser, type TestHotel } from "./helpers";
+import { lookupIn, memoryPhotoStore, routedPhotoStore, setPhotoStore } from "@/server/photo-store";
+import { admin, createHotel, createSuperUser, type TestHotel, inHotel } from "./helpers";
 import { FakeGoogle } from "./fake-google";
 
 process.env.GOOGLE_CLIENT_ID = "client-id";
@@ -39,9 +39,9 @@ beforeEach(() => {
   forgetAccessTokens();
   // The photo store of a request, with this test's Google and the private bucket in memory. A real request makes a new one each time, so
   // that what it knows of a hotel's setting is never older than the request: this one does the same.
-  const request = () => routedPhotoStore({
-    hotelStorage: { findUnique: (args: never) => withDb({ userId: owner.userId, hotelId: hotel.id }, (db) => db.hotelStorage.findUnique(args)) },
-  } as never, fallback, google.fetch);
+  const request = () => routedPhotoStore(
+  // One read of the hotel's setting, as the request would make.
+  (hotelId) => withDb({ userId: owner.userId, hotelId: hotel.id }, (db) => lookupIn(db)(hotelId)), fallback, google.fetch);
   setPhotoStore({ put: (path, bytes) => request().put(path, bytes), get: (ref) => request().get(ref), remove: (ref) => request().remove(ref) });
 });
 
@@ -55,7 +55,7 @@ async function addPhoto(): Promise<{ id: string; path: string }> {
     await saveGuest(db, owner, { id: guestId, name: "Drive Guest", phone: "1" });
     await storeIdPhoto(db, owner, { id, guestId, bytes: await picture() });
   });
-  const row = (await admin.query("select storage_path from hms.id_photos where id = $1", [id])).rows[0] as { storage_path: string };
+  const row = (await inHotel(hotel).query("select storage_path from id_photos where id = $1", [id])).rows[0] as { storage_path: string };
   return { id, path: row.storage_path };
 }
 
@@ -215,6 +215,6 @@ describe("photos of a hotel on Drive", () => {
       await saveGuest(db, owner, { id: guestId, name: "Retry Guest", phone: "1" });
       await storeIdPhoto(db, owner, { id: randomUUID(), guestId, bytes: await picture() });
     })).rejects.toMatchObject({ message: expect.stringContaining("tried again") });
-    expect((await admin.query("select count(*)::int as n from hms.id_photos where guest_id = $1", [guestId])).rows[0].n).toBe(0); // no record without its file
+    expect((await inHotel(hotel).query("select count(*)::int as n from id_photos where guest_id = $1", [guestId])).rows[0].n).toBe(0); // no record without its file
   });
 });

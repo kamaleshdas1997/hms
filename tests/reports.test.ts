@@ -8,7 +8,7 @@ import { getReport } from "@/server/reports";
 import { createRoomType, createRooms } from "@/server/rooms";
 import { buildNights } from "@/shared/bookings";
 import { buildReport, daysIn, rangeFor, rangeProblem } from "@/shared/reports";
-import { admin, createHotel, createSuperUser, type TestHotel } from "./helpers";
+import { admin, createHotel, createSuperUser, type TestHotel, inHotel } from "./helpers";
 
 describe("periods", () => {
   it("are worked out in whole days: week Monday to Sunday, month, and the financial year", () => {
@@ -161,7 +161,7 @@ describe("the report on the server", () => {
     // Booked, not yet stayed: no revenue yet.
     let r = await getReport(owner, { from: "2027-06-01", to: "2027-06-30" });
     expect(r).toMatchObject({ revenuePaise: 0, bookedNotStayedPaise: 400_000 });
-    await admin.query("update hms.bookings set status = 'checked_in' where id = $1", [made.id]);
+    await inHotel(hotel).query("update bookings set status = 'checked_in' where id = $1", [made.id]);
     await run(owner, (db) => addPaymentEntry(db, owner, { id: randomUUID(), bookingId: made.id, kind: "payment", amountPaise: 150_000, method: "upi", paidOn: "2027-06-01" }));
     r = await getReport(owner, { from: "2027-06-01", to: "2027-06-30" });
     // ₹4,000 for 2 nights before GST.

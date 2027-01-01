@@ -1,4 +1,6 @@
+import { eq } from "drizzle-orm";
 import { getRetentionDays } from "./retention";
+import { devices, plans, subscriptions } from "./schema";
 import { loadPlanAccess } from "./plan-state";
 import { assertReady, scopeOf, type Actor } from "./auth";
 import { getDataVersion } from "./data-version";
@@ -22,8 +24,8 @@ import { keepWindow, type Snapshot } from "@/shared/offline";
 /** When the plan ends and how many days of grace follow, for the device. */
 async function planTerms(actor: Actor): Promise<{ endsOn: string | null; graceDays: number }> {
   const a = await loadPlanAccess(actor);
-  const sub = actor.hotel ? await withDb(scopeOf(actor), (db) => db.subscription.findUnique({ where: { hotelId: actor.hotel!.id }, include: { plan: { select: { graceDays: true } } } })) : null;
-  return { endsOn: a?.endsOn ?? null, graceDays: sub?.plan.graceDays ?? 7 };
+  const [sub] = actor.hotel ? await withDb(scopeOf(actor), (db) => db.select({ graceDays: plans.graceDays }).from(subscriptions).innerJoin(plans, eq(plans.code, subscriptions.planCode)).where(eq(subscriptions.hotelId, actor.hotel!.id)).limit(1)) : [];
+  return { endsOn: a?.endsOn ?? null, graceDays: sub?.graceDays ?? 7 };
 }
 
 export async function buildSnapshot(actor: Actor, now = new Date(), deviceId?: string): Promise<Snapshot> {
@@ -39,7 +41,7 @@ export async function buildSnapshot(actor: Actor, now = new Date(), deviceId?: s
     listRoomTypes(actor), listRooms(actor), listBookings(actor, keepWindow(now, hotel.timeZone)), listGuests(actor), listPayments(actor), listRoomStatuses(actor), listBills(actor), listCreditNotes(actor),
   ]);
   // The bill series of the device asking, so it can number bills offline.
-  const series = deviceId ? await withDb(scopeOf(actor), (db) => db.device.findUnique({ where: { id: deviceId }, select: { billSeries: true } })) : null;
+  const [series] = deviceId ? await withDb(scopeOf(actor), (db) => db.select({ billSeries: devices.billSeries }).from(devices).where(eq(devices.id, deviceId)).limit(1)) : [];
   const own = { hotelId: hotel.id, updatedAt: now.toISOString() };
   const takenAt = now.toISOString();
   return {

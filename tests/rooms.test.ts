@@ -3,13 +3,14 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/auth";
 import { setManagerPermissions } from "@/server/manager-permissions";
 import { updateProfile } from "@/server/hotel-profile";
+import { sql } from "drizzle-orm";
 import { withDb } from "@/server/db";
 import {
   addDeduction, copyDeductions, createRoomType, createRooms, listRoomTypes, listRooms, removeDeduction, updateRoom, updateRoomType,
 } from "@/server/rooms";
 import { createBooking, listBookings } from "@/server/bookings";
 import { roomEconomics } from "@/shared/rooms";
-import { admin, createHotel, createSuperUser, type TestHotel } from "./helpers";
+import { admin, createHotel, createSuperUser, type TestHotel, inHotel } from "./helpers";
 
 let superUser: Actor;
 let hotel: TestHotel;
@@ -50,7 +51,7 @@ describe("room types", () => {
     await expect(createRooms(owner, [room({ number: "S2", roomTypeId: type })])).rejects.toThrow("hidden");
     await updateRoomType(owner, type, { hidden: false });
     await updateRoomType(owner, other, { hidden: false }); // already shown: nothing to do
-    await expect(withDb({ userId: owner.userId, hotelId: hotel.id }, (db) => db.$executeRaw`delete from hms.room_types`)).rejects.toThrow(/permission denied/);
+    await expect(withDb({ userId: owner.userId, hotelId: hotel.id }, (db) => db.execute(sql`delete from room_types`))).rejects.toThrow(/permission denied/);
   });
 });
 
@@ -91,11 +92,11 @@ describe("rooms", () => {
   it("keep working for the previous release, which saves a bracket instead of a rate", async () => {
     const type = await newType("Old release");
     const bracket = async (name: string) => (await admin.query("select id from hms.gst_brackets where name = $1", [name])).rows[0].id as string;
-    const row = async () => (await admin.query("select r.gst_rate_bp, b.name from hms.rooms r left join hms.gst_brackets b on b.id = r.gst_bracket_id where r.id = $1", [id])).rows[0];
+    const row = async () => (await inHotel(hotel).query("select r.gst_rate_bp, b.name from rooms r left join hms.gst_brackets b on b.id = r.gst_bracket_id where r.id = $1", [id])).rows[0];
     const id = randomUUID();
-    await admin.query("insert into hms.rooms (id, hotel_id, number, number_key, room_type_id, price_paise, gst_bracket_id) values ($1, $2, 'OLD', 'OLD', $3, 100, $4)", [id, hotel.id, type, await bracket("5%")]);
+    await inHotel(hotel).query("insert into rooms (id, hotel_id, number, number_key, room_type_id, price_paise, gst_bracket_id) values ($1, $2, 'OLD', 'OLD', $3, 100, $4)", [id, hotel.id, type, await bracket("5%")]);
     expect(await row()).toEqual({ gst_rate_bp: 500, name: "5%" });
-    await admin.query("update hms.rooms set gst_bracket_id = $2 where id = $1", [id, await bracket("18%")]);
+    await inHotel(hotel).query("update rooms set gst_bracket_id = $2 where id = $1", [id, await bracket("18%")]);
     expect(await row()).toEqual({ gst_rate_bp: 1800, name: "18%" });
     // A typed rate points at a bracket with that rate, or at none, never at one with another rate.
     await updateRoom(owner, id, { gstRateBp: 0 });
@@ -146,7 +147,7 @@ describe("rooms", () => {
     await setManagerPermissions(owner, ["booking.edit"]);
     // The database says no too.
     const m = await hotel.manager();
-    await expect(withDb({ userId: m.userId, hotelId: hotel.id }, (db) => db.$executeRaw`update hms.rooms set price_paise = 1, gst_rate_bp = 0`)).resolves.toBe(0);
+    await expect(withDb({ userId: m.userId, hotelId: hotel.id }, async (db) => (await db.execute(sql`update rooms set price_paise = 1, gst_rate_bp = 0`)).rowCount)).resolves.toBe(0);
   });
 });
 

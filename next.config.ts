@@ -11,6 +11,8 @@ const config: NextConfig = {
   },
   poweredByHeader: false,
   serverExternalPackages: ["pg"],
+  // The migrations are read from disk when a hotel is made (src/server/provision.ts), so they must travel with the app.
+  outputFileTracingIncludes: { "/**": ["./drizzle/**/*"] },
   generateBuildId: async () => buildId,
   env: { BUILD_ID: buildId },
 };

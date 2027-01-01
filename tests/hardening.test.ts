@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { sql } from "drizzle-orm";
 import { withDb } from "@/server/db";
 import { describeRequestError } from "@/server/error-report";
 import { AppError, ServerBusyError, isTransientDbError, withoutValues } from "@/server/errors";
@@ -46,7 +47,7 @@ describe("errors in the log", () => {
   it("never carry a guest's details out of the database layer", async () => {
     const value = "Secret Guest Name 9876501234";
     // Postgres repeats the bad value in its message: the layer under every query must not pass it on.
-    const caught = await withDb({}, (db) => db.$executeRaw`select cast(${value} as integer)`).catch((e: unknown) => e);
+    const caught = await withDb({}, (db) => db.execute(sql`select cast(${value} as integer)`)).catch((e: unknown) => e);
     expect(caught).toBeInstanceOf(Error);
     expect((caught as Error).message).not.toContain("Secret");
     expect((caught as Error).message).not.toContain("9876501234");
@@ -54,7 +55,7 @@ describe("errors in the log", () => {
   });
 
   it("keeps what a refused row or a missing permission says, because it names no values", async () => {
-    const caught = await withDb({}, (db) => db.$executeRaw`insert into hms.security_settings (id) values (true)`).catch((e: unknown) => e);
+    const caught = await withDb({}, (db) => db.execute(sql`insert into hms.security_settings (id) values (true)`)).catch((e: unknown) => e);
     expect((caught as Error).message).toBe("Database error 42501: permission denied for table security_settings");
   });
 

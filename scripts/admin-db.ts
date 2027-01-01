@@ -1,14 +1,20 @@
-import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "../src/generated/prisma/client";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
+import type { Db } from "../src/server/db";
 import { env } from "../src/server/env";
 
-/** Runs `work` as the login that owns the tables. Never used by the web app. */
-export async function withAdminDb<T>(work: (db: PrismaClient) => Promise<T>): Promise<T> {
-  const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: env("DIRECT_URL") }) });
+/**
+ * Runs `work` as the login that owns the tables. Never used by the web app. It gets a Drizzle client (which skips row-level security,
+ * and has no hotel's schema as its search path) and the pool under it, for jobs that go through the hotels one by one.
+ */
+export async function withAdminDb<T>(work: (db: Db, pool: Pool) => Promise<T>): Promise<T> {
+  const url = new URL(env("DIRECT_URL"));
+  url.searchParams.delete("schema");
+  const pool = new Pool({ connectionString: url.href, max: 2 });
   try {
-    return await work(db);
+    return await work(drizzle(pool) as unknown as Db, pool);
   } finally {
-    await db.$disconnect();
+    await pool.end();
   }
 }
 

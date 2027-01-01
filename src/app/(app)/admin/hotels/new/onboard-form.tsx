@@ -13,6 +13,7 @@ export function OnboardForm({ plans, owners }: OnboardingChoices) {
   // Kept in state, because React clears a form's own values after each submit.
   const [values, setValues] = useState({
     hotelName: "",
+    schemaName: "",
     planCode: plans[0]?.code ?? "",
     ownerKind: "new",
     ownerName: "",
@@ -27,10 +28,12 @@ export function OnboardForm({ plans, owners }: OnboardingChoices) {
   });
 
   if (state.done) {
-    const { hotelName, ownerEmail, temporaryPassword } = state.done;
+    const { hotelName, ownerEmail, temporaryPassword, schemaName, ready, problem } = state.done;
     return (
       <Card as="section" role="status">
-        <h2>{hotelName} is ready</h2>
+        <h2>{ready ? `${hotelName} is ready` : `${hotelName} is saved, but not open yet`}</h2>
+        <p>Its data is kept in the schema <code>{schemaName}</code>.</p>
+        {!ready && <p>{problem ?? "Its schema could not be made."} The owner&apos;s login is made. Open the hotel in the list and choose Finish setting up.</p>}
         {temporaryPassword ? (
           <TemporaryPassword email={ownerEmail} password={temporaryPassword} />
         ) : (
@@ -46,6 +49,12 @@ export function OnboardForm({ plans, owners }: OnboardingChoices) {
       <FormError message={state.error} />
       <h2>Hotel</h2>
       <Field label="Hotel name" {...bind("hotelName")} />
+      <Field
+        label="Schema name"
+        {...bind("schemaName")}
+        autoComplete="off" spellCheck={false} maxLength={40} pattern="[a-z][a-z0-9_]{2,39}"
+        hint="Where this hotel keeps its rooms, bookings, guests and money in the database. Lowercase letters, digits and underscores, starting with a letter, 3 to 40 characters, for example grand_palace. It cannot be changed later."
+      />
       <Labeled>
         <span>Subscription plan</span>
         <select {...bind("planCode")}>
