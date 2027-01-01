@@ -25,9 +25,11 @@ export async function migrate(connectionString: string, { dryRun = false, appVer
     done.push({ schema: "hms", applied: await applyMigrations(client, { schema: "hms", files: migrationFiles(PLATFORM_DIR), appVersion, dryRun }) });
     await client.query(dryRun ? "rollback" : "commit");
 
-    const { rows: hotels } = await client.query<{ id: string; schema_name: string }>(
-      "select id, schema_name from hms.hotels where deleted_at is null and status <> 'provisioning' order by schema_name",
-    );
+    // On a database with no platform yet (a first run, or a dry run that rolled the platform back) there are no hotels to migrate.
+    const { rows: [found] } = await client.query<{ there: boolean }>("select to_regclass('hms.hotels') is not null as there");
+    const { rows: hotels } = found?.there
+      ? await client.query<{ id: string; schema_name: string }>("select id, schema_name from hms.hotels where deleted_at is null and status <> 'provisioning' order by schema_name")
+      : { rows: [] };
     const files = migrationFiles(HOTEL_DIR);
     for (const hotel of hotels) {
       await client.query("begin");
