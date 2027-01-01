@@ -156,7 +156,8 @@ test("a GST bill starts with GST on, and unticking GST bill leaves who and when"
   await expect(gstSummary.getByRole("note")).toContainText("not a GST return", { timeout: 30_000 });
   await expect(gstSummary.getByText(/1 bill issued in this period/)).toBeVisible();
   await expect(gstSummary.getByText("The table adds up to the bills.")).toBeVisible();
-  await expect(gstSummary.getByRole("table", { name: "Credit notes taken off" })).toBeVisible();
+  // An issued bill is final and is not credited any more, so there is no table of credit notes to show.
+  await expect(gstSummary.getByRole("table", { name: "Credit notes taken off" })).toHaveCount(0);
   await expect(gstSummary.getByRole("region", { name: "Bills by device series" })).toContainText(/Series [A-Z]+, year \d{4}/);
 
   // The same period as an Excel file: a real .xlsx (a zip), downloaded as an attachment.

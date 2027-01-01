@@ -34,7 +34,15 @@ export async function loadBookings(db: Db, where?: SQL): Promise<BookingRow[]> {
   const same = db.select({ id: bookings.id }).from(bookings).where(where);
   const nights = await db.select().from(bookingNights).where(inArray(bookingNights.bookingId, same));
   const guests = await db.select().from(bookingGuests).where(inArray(bookingGuests.bookingId, same));
-  return rows.map((r) => ({ ...r, nights: nights.filter((n) => n.bookingId === r.id), guests: guests.filter((g) => g.bookingId === r.id) }));
+  // Grouped once by booking: a filter for each booking would compare every booking with every night (12,000 x 36,000 for a year of a big hotel).
+  const group = <T extends { bookingId: string }>(list: T[]) => {
+    const by = new Map<string, T[]>();
+    for (const item of list) (by.get(item.bookingId) ?? by.set(item.bookingId, []).get(item.bookingId)!).push(item);
+    return by;
+  };
+  const nightsOf = group(nights);
+  const guestsOf = group(guests);
+  return rows.map((r) => ({ ...r, nights: nightsOf.get(r.id) ?? [], guests: guestsOf.get(r.id) ?? [] }));
 }
 
 export function toBooking(row: BookingRow): BookingData {

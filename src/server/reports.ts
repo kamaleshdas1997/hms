@@ -105,7 +105,8 @@ async function baseReport(actor: Actor, range: Range): Promise<ReportData> {
     }, { timeoutMs: 30_000 }),
     listRooms(actor), listRoomTypes(actor), listRoomStatuses(actor),
   ]);
-  const unseen = rows.payments.map((p) => p.bookingId).filter((id) => !rows.bookings.some((b) => b.id === id));
+  const seen = new Set(rows.bookings.map((b) => b.id));
+  const unseen = rows.payments.map((p) => p.bookingId).filter((id) => !seen.has(id));
   const named = unseen.length
     ? await withDb(scopeOf(actor), (db) => db.select({ id: bookings.id, guestName: bookings.guestName }).from(bookings).where(inArray(bookings.id, [...new Set(unseen)])), { retry: true })
     : [];

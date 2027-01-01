@@ -40,9 +40,10 @@ export function UserMenu({ name, role, logOut }: { name: string; role?: string; 
       <form ref={form} action={logOut} hidden />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label="Account menu" className="rounded-full">
+          <Button variant="ghost" size="icon" // The name holds the initials the button shows: a name must contain the text that can be seen (WCAG 2.5.3).
+            aria-label={`Account menu ${initials(name)}`} className="rounded-full">
             <Avatar className="size-8">
-              <AvatarFallback aria-hidden="true" className="bg-primary text-xs font-semibold text-primary-foreground">{initials(name)}</AvatarFallback>
+              <AvatarFallback className="bg-primary text-xs font-semibold text-primary-foreground">{initials(name)}</AvatarFallback>
             </Avatar>
           </Button>
         </DropdownMenuTrigger>
