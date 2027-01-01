@@ -26,7 +26,8 @@ runScript(async () => {
   const db = new Client({ connectionString: ownerUrl() });
   await db.connect();
   try {
-    const hasHotels = (await db.query("select to_regclass('hms.hotels') is not null as there")).rows[0].there as boolean;
+    // The old layout has no hotel schemas (its hotels table has no schema_name), and its hotel tables are inside hms: dropped with it.
+    const hasHotels = (await db.query("select exists (select 1 from information_schema.columns where table_schema = 'hms' and table_name = 'hotels' and column_name = 'schema_name') as there")).rows[0].there as boolean;
     const hotelSchemas = hasHotels ? (await db.query("select schema_name from hms.hotels")).rows.map((r) => r.schema_name as string) : [];
     await db.query("begin");
     for (const schema of hotelSchemas) await db.query(`drop schema if exists ${ident(schema)} cascade`);
