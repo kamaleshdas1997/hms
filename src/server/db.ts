@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { env } from "./env";
-import { ServerBusyError, isTransientDbError, withoutValues } from "./errors";
+import { ServerBusyError, isTransientDbError, pgError, withoutValues } from "./errors";
 import * as schema from "./schema";
 
 /**
@@ -124,7 +124,12 @@ async function schemaOfHotel(tx: Db, hotelId: string): Promise<string> {
 }
 
 /** A timeout becomes ServerBusyError, anything else loses the values it carried. */
-const translate = (error: unknown): unknown => (isTransientDbError(error) ? new ServerBusyError() : withoutValues(error));
+const translate = (error: unknown): unknown => {
+  // A deadlock names only process numbers and tables, never values: kept in the log so that it can be understood.
+  const driver = pgError(error);
+  if (driver?.code === "40P01") console.error(`Deadlock: ${(driver as { detail?: string }).detail ?? driver.message.split("\n")[0]}`);
+  return isTransientDbError(error) ? new ServerBusyError() : withoutValues(error);
+};
 
 /**
  * Runs `work` in one transaction that acts for the given user and hotel.

@@ -21,8 +21,8 @@ describe("withDb", () => {
     expect(mine).toEqual({ s: hotel.schema, p: hotel.schema });
     expect(await withDb({}, (db) => first(db, sql`select current_schema() as s`))).toEqual({ s: "hms" });
     // A name without a table in the schema of the hotel is this hotel's table: `rooms` is its own, and the platform is named in full.
-    const rooms = await withDb({ userId: owner.userId, hotelId: hotel.id }, (db) => first(db, sql`select to_regclass('rooms')::text as t, to_regclass('hms.hotels')::text as h`));
-    expect(rooms).toEqual({ t: `${hotel.schema}.rooms`, h: "hms.hotels" });
+    const rooms = await withDb({ userId: owner.userId, hotelId: hotel.id }, (db) => first(db, sql`select (to_regclass('rooms') = to_regclass(${hotel.schema + ".rooms"})) as mine, to_regclass('hms.hotels')::text as h`));
+    expect(rooms).toEqual({ mine: true, h: "hms.hotels" });
   });
 
   it("finds the schema of a hotel from its id, so the request cannot choose another", async () => {
@@ -120,8 +120,8 @@ describe("the audit log", () => {
     const scope = { userId: owner.userId, hotelId: hotel.id };
     await withDb(scope, (db) => recordAudit(db, { actorId: owner.userId, hotelId: hotel.id, action: "test.first", entityType: "test", entityId: "a", after: { token: "secret", note: "kept" } }));
     await withDb(scope, (db) => recordAudit(db, { actorId: owner.userId, hotelId: hotel.id, action: "test.second", entityType: "test", entityId: "b" }));
-    const { rows } = await admin.query("select action, entity_id, after from hms.audit_log where hotel_id = $1 and action in ('test.first', 'test.prisma') order by action", [hotel.id]);
-    expect(rows.map((r) => r.action)).toEqual(["test.first", "test.prisma"]);
+    const { rows } = await admin.query("select action, entity_id, after from hms.audit_log where hotel_id = $1 and action in ('test.first', 'test.second') order by action", [hotel.id]);
+    expect(rows.map((r) => r.action)).toEqual(["test.first", "test.second"]);
     expect(rows[0].after).toEqual({ token: "[hidden]", note: "kept" }); // a secret never reaches the log
   });
 

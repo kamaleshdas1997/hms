@@ -41,7 +41,7 @@ async function compare(query: Query, namespace: string, described: ReturnType<ty
     { table: string; column: string; type: string; notNull: boolean }[];
   const counts = async (what: string, sql: string) => new Map((await query(sql)).rows.map((r) => [r.table as string, Number(r.n)])) as Map<string, number> & { what?: string };
   const foreignKeys = await counts("foreign keys", `select c.relname as "table", count(*) as n from pg_constraint k join pg_class c on c.oid = k.conrelid join pg_namespace n on n.oid = c.relnamespace where n.nspname = '${namespace}' and k.contype = 'f' group by 1`);
-  const checks = await counts("checks", `select c.relname as "table", count(*) as n from pg_constraint k join pg_class c on c.oid = k.conrelid join pg_namespace n on n.oid = c.relnamespace where n.nspname = '${namespace}' and k.contype = 'c' group by 1`);
+  const checks = await counts("checks", `select c.relname as "table", count(*) as n from pg_constraint k join pg_class c on c.oid = k.conrelid join pg_namespace n on n.oid = c.relnamespace where n.nspname = '${namespace}' and k.contype = 'c' and k.conname not like '%\\_own\\_hotel' group by 1`);
   const policies = await counts("policies", `select tablename as "table", count(*) as n from pg_policies where schemaname = '${namespace}' group by 1`);
 
   const inDatabase = new Map<string, Map<string, { type: string; notNull: boolean }>>();

@@ -108,8 +108,8 @@ describe("a secret kept in the database", () => {
 /** The hotel's row of settings, as the store reads it. Counts the reads. */
 function settings(rows: Record<string, { provider: string; folderId: string | null; refreshTokenEnc: string | null }>) {
   const reads: string[] = [];
-  const db = { hotelStorage: { findUnique: async ({ where }: { where: { hotelId: string } }) => { reads.push(where.hotelId); return rows[where.hotelId] ?? null; } } };
-  return { db: db as never, reads, rows };
+  const lookup = async (hotelId: string) => { reads.push(hotelId); return rows[hotelId] ?? null; };
+  return { db: lookup as never, reads, rows };
 }
 const connected = (provider = "google_drive") => ({ provider, folderId: "folder-1", refreshTokenEnc: sealText("r1-long-refresh-token-value") });
 

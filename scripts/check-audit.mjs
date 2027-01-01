@@ -3,6 +3,8 @@
 import { execFileSync } from "node:child_process";
 
 const IGNORED = {
+  "GHSA-f763-mv98-7rv9": "mysql2 comes with the Drizzle command line tool (drizzle-kit, a dev tool). This app uses PostgreSQL only and never loads mysql2. Recheck when drizzle-kit is upgraded.",
+  "GHSA-7589-6fvf-x4pw": "effect comes with the Drizzle command line tool (drizzle-kit, a dev tool) to read its config file. It is not loaded by the running app. Recheck when drizzle-kit is upgraded.",
   "GHSA-2756-j7rr-9464": "unzipper comes with ExcelJS and is used only to read an Excel file into memory and to extract zip files to disk. This app only writes Excel files (the police report) and never opens one, so no zip is ever extracted. Recheck when ExcelJS is upgraded.",
 };
 

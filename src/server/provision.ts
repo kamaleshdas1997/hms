@@ -4,6 +4,9 @@ import { AppError } from "./errors";
 import { withoutValues } from "./errors";
 import { HOTEL_DIR, applyMigrations, forHotel, migrationFiles, ownerUrl } from "./migrations";
 
+/** The advisory lock that makes one hotel at a time: its schema takes locks on the platform tables that every hotel points to. */
+export const HOTEL_CREATION_LOCK = 7_301_001;
+
 /**
  * Makes the schema of a hotel and opens the hotel. In ONE transaction, by the login that may create tables (never the app's own
  * `hms_web`): the schema, every hotel migration, their records, and the hotel's status going from `provisioning` to `active`. If any step
@@ -16,8 +19,8 @@ export async function provisionHotelSchema(hotelId: string, schemaName: string):
   await client.connect();
   try {
     await client.query("begin");
-    // One at a time for a name, so that two tries cannot make the same schema together.
-    await client.query("select pg_advisory_xact_lock(hashtextextended($1, 3))", [`provision:${schemaName}`]);
+    // One hotel at a time, so that two tries cannot make the same schema together and no two wait for each other's locks.
+    await client.query("select pg_advisory_xact_lock($1)", [HOTEL_CREATION_LOCK]);
     const { rows } = await client.query<{ schema_name: string; status: string }>("select schema_name, status::text from hms.hotels where id = $1", [hotelId]);
     if (!rows[0] || rows[0].schema_name !== schemaName) throw new AppError("This hotel was not found.");
     if (rows[0].status !== "provisioning") {

@@ -36,7 +36,7 @@ describe("making a hotel's own schema", () => {
   });
 
   it("refuses a name that is not lowercase, is kept by the system, or is taken, and changes nothing", async () => {
-    const before = (await admin.query("select count(*)::int as n from hotels")).rows[0].n;
+    const before = (await admin.query("select count(*)::int as n from hotels where name = 'Schema Hotel'")).rows[0].n;
     await expect(onboardHotel(superUser, input("Mixed_Case"))).rejects.toThrow(/lowercase/);
     await expect(onboardHotel(superUser, input("public"))).rejects.toThrow(/kept for the system/);
     await expect(onboardHotel(superUser, input("hms"))).rejects.toThrow(/kept for the system/);
@@ -47,7 +47,8 @@ describe("making a hotel's own schema", () => {
     await admin.query("create schema if not exists already_there_for_other_reasons");
     await expect(onboardHotel(superUser, input("already_there_for_other_reasons"))).rejects.toThrow(/already a schema/);
     await admin.query("drop schema already_there_for_other_reasons");
-    expect((await admin.query("select count(*)::int as n from hotels")).rows[0].n - 1).toBe(before); // only the "Taken" hotel made above
+    // None of the refused tries left a hotel behind (other test files make hotels too, so only this test's name is counted).
+    expect((await admin.query("select count(*)::int as n from hotels where name = 'Schema Hotel'")).rows[0].n).toBe(before);
   });
 
   it("is refused to anyone but the super user", async () => {
@@ -102,8 +103,8 @@ describe("the walls between hotels' schemas", () => {
     const a = await createHotel(superUser, "Path A");
     const b = await createHotel(superUser, "Path B");
     const owner = await a.owner();
-    const mine = await withDb({ userId: owner.userId, hotelId: a.id }, async (db) => (await db.execute<{ t: string | null }>(sql`select to_regclass('rooms')::text as t`)).rows[0]);
-    expect(mine).toEqual({ t: `${a.schema}.rooms` });
+    const mine = await withDb({ userId: owner.userId, hotelId: a.id }, async (db) => (await db.execute<{ same: boolean }>(sql`select (to_regclass('rooms') = to_regclass(${a.schema + ".rooms"})) as same`)).rows[0]);
+    expect(mine).toEqual({ same: true });
     const rows = await withDb({ userId: owner.userId, hotelId: a.id }, async (db) => (await db.execute(sql.raw(`select * from ${b.schema}.rooms`))).rows);
     expect(rows).toEqual([]); // row-level security, the third wall
   });

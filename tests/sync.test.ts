@@ -43,7 +43,7 @@ describe("taking in synced changes", () => {
     expect(applied).toEqual([a.id, b.id]);
     expect(reply.clockSkewSeconds).toBe(1);
 
-    const { rows } = await admin.query(
+    const { rows } = await inHotel(hotel).query(
       "select status, device_time, received_at, sent_at, device_id from sync_changes where id = $1", [a.id]);
     expect(rows[0]).toMatchObject({ status: "applied", device_id: device });
     expect(rows[0].device_time.toISOString()).toBe("2027-03-10T06:00:00.000Z");

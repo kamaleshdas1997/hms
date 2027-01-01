@@ -9,7 +9,7 @@ import { recordAudit } from "./audit";
 import { assertSuperUser, recordSupportEnd, scopeOf, type Actor } from "./auth";
 import { withDb, type Db } from "./db";
 import { AppError } from "./errors";
-import { provisionHotelSchema } from "./provision";
+import { HOTEL_CREATION_LOCK, provisionHotelSchema } from "./provision";
 import { defaultRolePermissions, hotelMembers, hotels, plans, rolePermissions, sessions, subscriptionChanges, subscriptions, users, type HotelStatus } from "./schema";
 import { hotelProfileSchema, type HotelProfile } from "@/shared/hotel-profile";
 
@@ -96,6 +96,8 @@ export async function onboardHotel(actor: Actor, input: OnboardHotel): Promise<O
 
   const save = (ownerId: string, temporaryPassword: string | null) =>
     withDb({ userId: actor.userId, hotelId }, async (db) => {
+      // One hotel at a time is made, with provisionHotelSchema: its schema takes locks on the tables every hotel points to.
+      await db.execute(sql`select pg_advisory_xact_lock(${HOTEL_CREATION_LOCK})`);
       const [plan] = await db.select().from(plans).where(eq(plans.code, planCode)).limit(1);
       if (!plan) throw new AppError("Choose a plan from the list.");
       // The name is checked here and again by the database (a unique name, and a schema that does not exist yet).
