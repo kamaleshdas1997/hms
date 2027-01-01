@@ -1,20 +1,13 @@
-// Wipes the dev database completely and builds it again: `npm run db:reset` with CONFIRM_WIPE=WIPE. Used by the manual workflow
-// `.github/workflows/reset-dev-database.yml`, never by a deploy.
+// Wipes the dev database and builds it again: `npm run db:reset` with CONFIRM_WIPE=WIPE. Used by the manual workflow
+// `.github/workflows/reset-dev-database.yml`, never by a deploy. It touches the database only: Supabase Auth (the logins) is left as it is.
 //   1. Drops every hotel's schema, the `hms` schema, and any table left in `public` (a leftover of older versions).
-//   2. Deletes every login in Supabase Auth.
-//   3. Applies all the migrations: the platform's (no hotel exists yet, so no hotel schema).
-//   4. Creates the super user's login in Supabase Auth with the fixed id of src/shared/super-admin.ts (admin@hms.com), which is the id of the
-//      row that the migration 0001_super_admin.sql put in `hms.users`. A login cannot be made by SQL, so this step does it; the first
-//      password comes from SUPER_ADMIN_PASSWORD.
-// It never prints the password, because the logs of a public repository are public. The super user must change it at the first login.
-import { createClient } from "@supabase/supabase-js";
+//   2. Applies all the migrations. The migration 0001_super_admin.sql puts the super user's row back in `hms.users`, with the same fixed id
+//      as their login in Supabase Auth (src/shared/super-admin.ts).
+//   3. Says whether Supabase Auth has a login with that id, so that the two match.
 import { Client } from "pg";
-import { env } from "../src/server/env";
 import { ownerUrl } from "../src/server/migrations";
 import { SUPER_ADMIN } from "../src/shared/super-admin";
 import { migrate } from "./migrate";
-
-const PASSWORD_RULE = "Use at least 10 characters, with a letter and a number.";
 
 /** Runs the job, and ends the process with an error when it fails. */
 function runScript(main: () => Promise<void>): void {
@@ -28,10 +21,6 @@ const ident = (name: string) => `"${name.replace(/"/g, '""')}"`;
 
 runScript(async () => {
   if (process.env.CONFIRM_WIPE !== "WIPE") throw new Error("Nothing was changed. Set CONFIRM_WIPE=WIPE to wipe the database.");
-  const password = env("SUPER_ADMIN_PASSWORD");
-  if (password.length < 10 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) throw new Error(`SUPER_ADMIN_PASSWORD is too weak. ${PASSWORD_RULE}`);
-
-  const auth = createClient(env("NEXT_SUPABASE_URL"), env("SUPABASE_SECRET_KEY"), { auth: { persistSession: false, autoRefreshToken: false } }).auth.admin;
 
   // 1. The database.
   const db = new Client({ connectionString: ownerUrl() });
@@ -53,35 +42,22 @@ runScript(async () => {
     await db.end();
   }
 
-  // 2. The logins.
-  let removed = 0;
-  for (;;) {
-    const { data, error } = await auth.listUsers({ page: 1, perPage: 200 });
-    if (error) throw error;
-    if (!data.users.length) break;
-    for (const user of data.users) {
-      const done = await auth.deleteUser(user.id);
-      if (done.error) throw done.error;
-      removed += 1;
-    }
-  }
-  console.log(`Deleted ${removed} login(s) in Supabase Auth.`);
-
-  // 3. The tables.
+  // 2. The tables, and the super user's row.
   for (const { schema, applied } of await migrate(ownerUrl(), { appVersion: process.env.GITHUB_SHA?.slice(0, 7) ?? "reset" })) {
     console.log(`${schema}: applied ${applied.length ? applied.join(", ") : "nothing"}`);
   }
 
-  // 4. The super user: the row came with the migration, and the login is made with the same id.
+  // 3. Does the login match the row?
   const check = new Client({ connectionString: ownerUrl() });
   await check.connect();
   try {
-    const { rows } = await check.query("select 1 from hms.users where id = $1 and email = $2 and is_super_user", [SUPER_ADMIN.id, SUPER_ADMIN.email]);
-    if (!rows.length) throw new Error("The migrations did not create the super user's row.");
+    const row = await check.query("select 1 from hms.users where id = $1 and email = $2 and is_super_user", [SUPER_ADMIN.id, SUPER_ADMIN.email]);
+    if (!row.rows.length) throw new Error("The migrations did not create the super user's row.");
+    const login = await check.query("select 1 from auth.users where id = $1 and email = $2", [SUPER_ADMIN.id, SUPER_ADMIN.email]);
+    console.log(login.rows.length
+      ? `The super user ${SUPER_ADMIN.email} (id ${SUPER_ADMIN.id}) is in hms.users and in Supabase Auth: they match.`
+      : `::warning::hms.users has ${SUPER_ADMIN.email} (id ${SUPER_ADMIN.id}), but Supabase Auth has no login with that id. Create it with: npm run user:create-super`);
   } finally {
     await check.end();
   }
-  const made = await auth.createUser({ id: SUPER_ADMIN.id, email: SUPER_ADMIN.email, password, email_confirm: true });
-  if (made.error) throw made.error;
-  console.log(`The super user (${SUPER_ADMIN.email}, id ${SUPER_ADMIN.id}) has a login that matches its row. They must choose a new password at the first login.`);
 });

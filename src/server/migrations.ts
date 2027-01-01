@@ -20,7 +20,9 @@ export function migrationFiles(dir: string): MigrationFile[] {
     .sort()
     .map((f) => {
       const sql = readFileSync(path.join(dir, f), "utf8");
-      return { name: f.replace(/\.sql$/, ""), sql, checksum: createHash("sha256").update(sql).digest("hex") };
+      // Line endings do not count, so a checkout on Windows and one on Linux give the same checksum.
+      const checksum = createHash("sha256").update(sql.replace(/\r\n/g, "\n")).digest("hex");
+      return { name: f.replace(/\.sql$/, ""), sql, checksum };
     });
 }
 

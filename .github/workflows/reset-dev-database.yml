@@ -1,17 +1,16 @@
 name: Reset dev database
 
-# DESTRUCTIVE, by hand only. Drops every hotel schema, the `hms` schema and the leftover tables of `public` in the DEV database, deletes
-# every login in the dev Supabase project, builds everything again from the migrations, and creates the super user.
+# DESTRUCTIVE, by hand only. Drops every hotel schema, the `hms` schema and the leftover tables of `public` in the DEV database, then
+# builds everything again from the migrations. Supabase Auth (the logins) is NOT touched.
+# The migration 0001_super_admin.sql puts the super user's row back in hms.users (admin@hms.com, the fixed id in src/shared/super-admin.ts),
+# and the run says whether the login in Supabase Auth has the same id.
 # It runs only in the `development` environment (the dev project's secrets), so it cannot reach production. To run it, type WIPE.
-# The super user is always admin@hms.com with the fixed id in src/shared/super-admin.ts: the migration makes the row in hms.users, and this
-# makes the login in Supabase Auth with the same id.
-# Secrets of the `development` environment: DIRECT_URL, DATABASE_URL, NEXT_SUPABASE_URL, SUPABASE_SECRET_KEY, and for the first password
-# SUPER_ADMIN_PASSWORD (at least 10 characters, with a letter and a number; changed at first login).
+# Secrets of the `development` environment: DIRECT_URL and DATABASE_URL (the same as deploy-dev.yml).
 on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: "Type WIPE to delete ALL data of the dev database and all dev logins"
+        description: "Type WIPE to delete ALL data of the dev database"
         required: true
         type: string
 
@@ -33,9 +32,6 @@ jobs:
       CONFIRM_WIPE: ${{ inputs.confirm }}
       DIRECT_URL: ${{ secrets.DIRECT_URL }}
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
-      NEXT_SUPABASE_URL: ${{ secrets.NEXT_SUPABASE_URL }}
-      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
-      SUPER_ADMIN_PASSWORD: ${{ secrets.SUPER_ADMIN_PASSWORD }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -43,13 +39,16 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Check the secrets are set
+      - name: Check the secret is set
         run: |
-          for name in DIRECT_URL DATABASE_URL NEXT_SUPABASE_URL SUPABASE_SECRET_KEY SUPER_ADMIN_PASSWORD; do
-            if [ -z "${!name}" ]; then echo "::error::The secret $name is not set in the development environment. Nothing was changed."; exit 1; fi
-          done
-      - name: Wipe, migrate and create the super user
+          if [ -z "$DIRECT_URL" ]; then echo "::error::The secret DIRECT_URL is not set in the development environment. Nothing was changed."; exit 1; fi
+      - name: Wipe the database and migrate
         run: npm run db:reset
       # The web app's own login is made again, because the migration grants hms_app to it.
       - name: Create or update the web app login
-        run: npm run db:app-login
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::warning::The secret DATABASE_URL is not set, so the web app login was not created."
+          else
+            npm run db:app-login
+          fi
