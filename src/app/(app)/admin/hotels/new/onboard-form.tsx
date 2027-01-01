@@ -6,6 +6,7 @@ import { onboardHotelAction } from "@/app/actions";
 import { Field, FormError, SubmitButton, TemporaryPassword } from "@/components/form";
 import type { OnboardingChoices } from "@/server/hotels";
 import { formatPlanPrice } from "@/shared/format";
+import { schemaNameProblem } from "@/shared/schema-name";
 import { Card, Labeled, buttonClass } from "@/components/ui";
 
 export function OnboardForm({ plans, owners }: OnboardingChoices) {
@@ -52,6 +53,7 @@ export function OnboardForm({ plans, owners }: OnboardingChoices) {
       <Field
         label="Schema name"
         {...bind("schemaName")}
+        error={values.schemaName ? (schemaNameProblem(values.schemaName) ?? undefined) : undefined}
         autoComplete="off" spellCheck={false} maxLength={40} pattern="[a-z][a-z0-9_]{2,39}"
         hint="Where this hotel keeps its rooms, bookings, guests and money in the database. Lowercase letters, digits and underscores, starting with a letter, 3 to 40 characters, for example grand_palace. It cannot be changed later."
       />

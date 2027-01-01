@@ -1,22 +1,42 @@
 "use client";
 
-import { useId, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useId, useRef, type InputHTMLAttributes, type ReactNode } from "react";
 import { toast } from "sonner";
 import { useFormStatus } from "react-dom";
 import { Button, Notice, inputClass, type ButtonVariant } from "./ui";
 
+/**
+ * A labelled text field. `error` is a problem found as the person types: it is shown under the field, and the browser refuses to send
+ * the form while it is set (the server checks again).
+ */
 export function Field({
   label,
   hint,
+  error,
   ...input
-}: { label: string; hint?: string } & InputHTMLAttributes<HTMLInputElement>) {
+}: { label: string; hint?: string; error?: string } & InputHTMLAttributes<HTMLInputElement>) {
   const hintId = useId();
+  const errorId = useId();
+  const box = useRef<HTMLInputElement>(null);
+  useEffect(() => box.current?.setCustomValidity(error ?? ""), [error]);
   return (
     <div className="mb-4">
       <label className="block">
         <span className="mb-1 block text-sm font-semibold">{label}</span>
-        <input required aria-describedby={hint && hintId} className={inputClass} {...input} />
+        <input
+          ref={box}
+          required
+          aria-invalid={error ? true : undefined}
+          aria-describedby={[hint && hintId, error && errorId].filter(Boolean).join(" ") || undefined}
+          className={inputClass}
+          {...input}
+        />
       </label>
+      {error && (
+        <small id={errorId} role="alert" className="mt-1 block font-semibold text-danger-700">
+          {error}
+        </small>
+      )}
       {hint && (
         <small id={hintId} className="mt-1 block text-muted-foreground">
           {hint}

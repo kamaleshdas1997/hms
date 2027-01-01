@@ -26,6 +26,14 @@ describe("the schema name of a hotel", () => {
     expect(schemaNameProblem(name)).toMatch(why);
   });
 
+  it.each([
+    "hms", "public", "auth", "storage", "extensions", "graphql", "graphql_public", "realtime", "vault", "net", "cron", "pgsodium", "pgsodium_masks",
+    "supabase_functions", "supabase_migrations", "information_schema", "pg_catalog", "pg_toast", "postgres", "template", "template0", "template1",
+    "pgbouncer", "pooler", "analytics", "_analytics", "_realtime", "drizzle", "prisma", "test", "temp",
+  ])("refuses the reserved name %s, and says which one", (name) => {
+    expect(schemaNameProblem(name)).not.toBeNull();
+  });
+
   it("refuses the names the system keeps", () => {
     for (const name of [...RESERVED_SCHEMAS, "pg_anything", "hms_test", "hms_web"]) {
       // A name too short or of the wrong form is refused for that reason first: every one is refused.

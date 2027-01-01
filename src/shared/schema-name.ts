@@ -19,6 +19,8 @@ export function schemaNameProblem(raw: string): string | null {
   if (name.length < 3 || name.length > 40) return "A schema name has 3 to 40 characters.";
   if (!/^[a-z]/.test(name)) return "A schema name must start with a letter.";
   if (!SCHEMA_NAME_PATTERN.test(name)) return "A schema name can only have lowercase letters, digits and underscores.";
-  if (name.startsWith("pg_") || name.startsWith("hms_") || RESERVED_SCHEMAS.has(name)) return "That name is kept for the system. Choose another one.";
+  if (name.startsWith("pg_")) return "A schema name cannot start with pg_: Postgres keeps that. Choose another one.";
+  if (name.startsWith("hms_")) return "A schema name cannot start with hms_: the app keeps that. Choose another one.";
+  if (RESERVED_SCHEMAS.has(name)) return `The name ${name} is kept for the system (it is a name Postgres or Supabase uses). Choose another one.`;
   return null;
 }
