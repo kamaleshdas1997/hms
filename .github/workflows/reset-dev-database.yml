@@ -1,11 +1,10 @@
 name: Reset dev database
 
-# DESTRUCTIVE, by hand only. Drops every hotel schema, the `hms` schema and the leftover tables of `public` in the DEV database, then
-# builds everything again from the migrations. Supabase Auth (the logins) is NOT touched.
-# The migration 0001_super_admin.sql puts the super user's row back in hms.users (admin@hms.com, the fixed id in src/shared/super-admin.ts),
-# and the run says whether the login in Supabase Auth has the same id.
+# DESTRUCTIVE, by hand only. Drops every schema of the DEV database that is not Supabase's own (hms, every hotel schema, anything else)
+# and the leftover tables of `public`. It creates NOTHING: hms and the super user's row come back when the migrations run, which the
+# deploy of develop does (deploy-dev.yml, `npm run db:migrate`). Supabase Auth (the logins) is not touched.
 # It runs only in the `development` environment (the dev project's secrets), so it cannot reach production. To run it, type WIPE.
-# Secrets of the `development` environment: DIRECT_URL and DATABASE_URL (the same as deploy-dev.yml).
+# Secret of the `development` environment: DIRECT_URL.
 on:
   workflow_dispatch:
     inputs:
@@ -23,7 +22,7 @@ concurrency:
 
 jobs:
   reset:
-    name: Wipe and rebuild the dev database
+    name: Wipe the dev database
     if: inputs.confirm == 'WIPE'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -31,7 +30,6 @@ jobs:
     env:
       CONFIRM_WIPE: ${{ inputs.confirm }}
       DIRECT_URL: ${{ secrets.DIRECT_URL }}
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -42,13 +40,5 @@ jobs:
       - name: Check the secret is set
         run: |
           if [ -z "$DIRECT_URL" ]; then echo "::error::The secret DIRECT_URL is not set in the development environment. Nothing was changed."; exit 1; fi
-      - name: Wipe the database and migrate
+      - name: Wipe the database
         run: npm run db:reset
-      # The web app's own login is made again, because the migration grants hms_app to it.
-      - name: Create or update the web app login
-        run: |
-          if [ -z "$DATABASE_URL" ]; then
-            echo "::warning::The secret DATABASE_URL is not set, so the web app login was not created."
-          else
-            npm run db:app-login
-          fi

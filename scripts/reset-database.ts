@@ -1,13 +1,9 @@
-// Wipes the dev database and builds it again: `npm run db:reset` with CONFIRM_WIPE=WIPE. Used by the manual workflow
-// `.github/workflows/reset-dev-database.yml`, never by a deploy. It touches the database only: Supabase Auth (the logins) is left as it is.
-//   1. Drops every schema that is not Supabase's own (`hms`, every hotel's schema, and any other), and any table left in `public`.
-//   2. Applies all the migrations. The migration 0001_super_admin.sql puts the super user's row back in `hms.users`, with the same fixed id
-//      as their login in Supabase Auth (src/shared/super-admin.ts).
-//   3. Says whether Supabase Auth has a login with that id, so that the two match.
+// Wipes the dev database: `npm run db:reset` with CONFIRM_WIPE=WIPE. Used by the manual workflow `.github/workflows/reset-dev-database.yml`,
+// never by a deploy. It only wipes and creates nothing, and it touches the database only: Supabase Auth (the logins) is left as it is.
+// It drops every schema that is not Supabase's own (`hms`, every hotel's schema, and any other), and any table left in `public`.
+// `hms` and the super user's row come back when `npm run db:migrate` runs (the deploy of develop does it when drizzle/ changes).
 import { Client } from "pg";
 import { ownerUrl } from "../src/server/migrations";
-import { SUPER_ADMIN } from "../src/shared/super-admin";
-import { migrate } from "./migrate";
 
 /** Runs the job, and ends the process with an error when it fails. */
 function runScript(main: () => Promise<void>): void {
@@ -48,23 +44,5 @@ runScript(async () => {
   } finally {
     await db.end();
   }
-
-  // 2. The tables, and the super user's row.
-  for (const { schema, applied } of await migrate(ownerUrl(), { appVersion: process.env.GITHUB_SHA?.slice(0, 7) ?? "reset" })) {
-    console.log(`${schema}: applied ${applied.length ? applied.join(", ") : "nothing"}`);
-  }
-
-  // 3. Does the login match the row?
-  const check = new Client({ connectionString: ownerUrl() });
-  await check.connect();
-  try {
-    const row = await check.query("select 1 from hms.users where id = $1 and email = $2 and is_super_user", [SUPER_ADMIN.id, SUPER_ADMIN.email]);
-    if (!row.rows.length) throw new Error("The migrations did not create the super user's row.");
-    const login = await check.query("select 1 from auth.users where id = $1 and email = $2", [SUPER_ADMIN.id, SUPER_ADMIN.email]);
-    console.log(login.rows.length
-      ? `The super user ${SUPER_ADMIN.email} (id ${SUPER_ADMIN.id}) is in hms.users and in Supabase Auth: they match.`
-      : `::warning::hms.users has ${SUPER_ADMIN.email} (id ${SUPER_ADMIN.id}), but Supabase Auth has no login with that id. Create it with: npm run user:create-super`);
-  } finally {
-    await check.end();
-  }
+  console.log("The database is empty. Nothing was created: the next `npm run db:migrate` (the deploy of develop) builds hms and the super user's row.");
 });
