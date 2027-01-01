@@ -100,14 +100,17 @@ describe("taking in synced changes", () => {
     await expect(applyChanges(owner, batch([change()], { hotelId: randomUUID() }), NOW)).rejects.toThrow("another hotel");
   });
 
-  it("does not let one hotel replay or read another's change id", async () => {
+  it("keeps one hotel's change ids apart from another's: the same id is a separate change in each", async () => {
     const other = await createHotel(await createSuperUser(), "Other Hotel");
     const otherDevice = await newDevice(await other.owner());
     const c = change();
     await applyChanges(await hotel.owner(), batch([c]), NOW);
-    await expect(
-      applyChanges(await other.owner(), { ...batch([c], otherDevice), hotelId: other.id }, NOW),
-    ).rejects.toThrow("permission");
+    // Each hotel keeps its changes in its own schema, so the other hotel's owner sending the same id is a new change there: it is applied for
+    // them, and it neither reads nor replaces the first hotel's.
+    const reply = await applyChanges(await other.owner(), { ...batch([c], otherDevice), hotelId: other.id }, NOW);
+    expect(reply.results[0]).toMatchObject({ id: c.id, status: "applied" });
+    expect((await inHotel(hotel).query("select hotel_id from sync_changes where id = $1", [c.id])).rows).toEqual([{ hotel_id: hotel.id }]);
+    expect((await inHotel(other).query("select hotel_id from sync_changes where id = $1", [c.id])).rows).toEqual([{ hotel_id: other.id }]);
   });
 
   it("keeps the device's time but marks a wrong clock", async () => {

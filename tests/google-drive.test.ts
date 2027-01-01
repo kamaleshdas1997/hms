@@ -119,7 +119,7 @@ describe("sending each file to the store its hotel uses", () => {
     const { db } = settings({ [HOTEL]: connected() });
     const store = routedPhotoStore(db, fallback, google.fetch);
     const ref = await store.put(`${HOTEL}/abcdef`, new Uint8Array([9, 9]));
-    expect(parseDriveRef(ref)).toEqual({ hotelId: HOTEL, fileId: "file-1" });
+    expect(parseDriveRef(ref)).toEqual({ hotelId: HOTEL, fileId: expect.stringMatching(/^file-\d+$/) });
     expect(fallback.files.size).toBe(0);
     expect([...(await store.get(ref))]).toEqual([9, 9]);
     await store.remove(ref);

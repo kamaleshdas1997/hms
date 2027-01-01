@@ -242,6 +242,7 @@ export const hotels = hms.table("hotels", {
 	check("hotels_currency", sql`currency ~ '^[A-Z]{3}$'::text`),
 	check("hotels_gstin_format", sql`(gstin IS NULL) OR (gstin ~ '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$'::text)`),
 	check("hotels_gstin_when_registered", sql`(NOT gst_registered) OR (gstin IS NOT NULL)`),
+	check("hotels_schema_name_format", sql`(schema_name ~ '^[a-z][a-z0-9_]{2,39}$'::text) AND (schema_name !~ '^(pg_|hms_)'::text) AND (schema_name <> ALL (ARRAY['hms'::text, 'public'::text]))`),
 	check("hotels_times", sql`(check_in_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'::text) AND (check_out_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'::text)`),
 ]);
 

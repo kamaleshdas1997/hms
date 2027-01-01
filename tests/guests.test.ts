@@ -99,10 +99,13 @@ describe("guests of a booking", () => {
     await run(owner, (db) => saveGuest(db, owner, a));
     const stranger = await other.owner();
     expect((await listGuests(stranger)).map((g) => g.id)).not.toContain(a.id);
-    // Using the id of a guest of another hotel is refused, and so is claiming it as a new guest.
+    // Using the id of a guest of another hotel finds nothing: that hotel's guests are in its own schema.
     await expect(run(stranger, (db) => saveBooking(db, stranger, { ...stay([{ guestId: a.id, main: true }]), nights: [] } as never))).rejects.toThrow();
-    await expect(run(stranger, (db) => saveGuest(db, stranger, { ...guest("Taken"), id: a.id }))).rejects.toThrow("permission");
+    // Each hotel has its own guests, so the same id made in the other hotel is a separate guest there and never touches this one.
+    await run(stranger, (db) => saveGuest(db, stranger, { ...guest("Taken"), id: a.id }));
     expect((await inHotel(hotel).query("select name from guests where id = $1", [a.id])).rows[0].name).toBe("Private Person");
+    expect((await inHotel(other).query("select name from guests where id = $1", [a.id])).rows[0].name).toBe("Taken");
+    expect((await listGuests(owner)).find((g) => g.id === a.id)?.name).toBe("Private Person");
   });
 
   it("finds a returning guest by name or phone", () => {
